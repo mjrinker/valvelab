@@ -1,4 +1,4 @@
-# AmpBench
+# ValveLab
 
 A catalog of classic guitar-amp circuits as **interactive schematics**, with build guides, biasing help, parts sourcing, and an editor for modifying circuits or designing new ones. Desktop-first, works on mobile.
 

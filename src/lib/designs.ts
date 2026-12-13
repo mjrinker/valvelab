@@ -24,7 +24,7 @@ export interface DesignStore {
   remove(id: string): Promise<void>;
 }
 
-const KEY = "ampbench.designs.v1";
+const KEY = "valvelab.designs.v1";
 
 function readAll(): Design[] {
   if (typeof window === "undefined") return [];

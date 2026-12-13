@@ -3,7 +3,7 @@ import Link from "next/link";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "AmpBench: build a classic tube amp", template: "%s · AmpBench" },
+  title: { default: "ValveLab: build a classic tube amp", template: "%s · ValveLab" },
   description: "Interactive tube-amp schematics, step-by-step build guides, biasing help and parts sourcing.",
 };
 
@@ -25,7 +25,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div className="mx-auto max-w-[1600px] px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-2">
             <Link href="/" className="flex items-center gap-2 text-lg font-black tracking-tight">
               <span className="inline-block h-3 w-3 rounded-full bg-amber-500 shadow-[0_0_10px_3px_rgba(245,158,11,0.6)]" />
-              AmpBench
+              ValveLab
             </Link>
             <nav className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-stone-300">
               {NAV.map((n) => (
@@ -43,7 +43,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <main className="flex-1 mx-auto w-full max-w-[1600px] px-4 py-6">{children}</main>
         <footer className="border-t border-stone-200 text-xs text-stone-500 px-4 py-6 text-center">
           Fender®, Marshall®, Vox® and Gibson® are trademarks of their respective owners and are used only to identify the
-          original circuits. AmpBench is not affiliated with or endorsed by them.
+          original circuits. ValveLab is not affiliated with or endorsed by them.
         </footer>
       </body>
     </html>

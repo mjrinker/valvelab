@@ -59,7 +59,7 @@ export default function AmpTabs({ amp }: { amp: AmpEntry }) {
 }
 
 function BuildGuide({ amp }: { amp: AmpEntry }) {
-  const key = `ampbench.progress.${amp.slug}`;
+  const key = `valvelab.progress.${amp.slug}`;
   const [done, setDone] = useState<number[]>([]);
   useEffect(() => {
     try {
