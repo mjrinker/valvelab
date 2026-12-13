@@ -9,7 +9,15 @@ import { PartInfo, Section } from "./PartInfo";
 
 type Sel = { type: "part"; id: string } | { type: "net"; id: string } | null;
 
-export default function SchematicViewer({ schematic, editHref }: { schematic: Schematic; editHref?: string }) {
+export default function SchematicViewer({
+  schematic,
+  editHref,
+  editLabel = "Open a copy in the editor",
+}: {
+  schematic: Schematic;
+  editHref?: string;
+  editLabel?: string;
+}) {
   const [sel, setSel] = useState<Sel>(null);
   const [volts, setVolts] = useState(true);
   const [pinNums, setPinNums] = useState(true);
@@ -57,7 +65,7 @@ export default function SchematicViewer({ schematic, editHref }: { schematic: Sc
           <span className="text-stone-500 hidden sm:inline">Click a part for details · click a wire to trace its node · scroll/pinch to zoom · drag to pan</span>
           {editHref && (
             <Link href={editHref} className="ml-auto rounded-md bg-stone-900 px-3 py-1.5 font-medium text-white hover:bg-stone-700">
-              Open a copy in the editor
+              {editLabel}
             </Link>
           )}
         </div>

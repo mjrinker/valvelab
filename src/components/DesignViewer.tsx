@@ -1,0 +1,53 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { getAmp } from "@/data/catalog";
+import SchematicViewer from "./SchematicViewer";
+import BomTable from "./BomTable";
+import DesignStatus from "./DesignStatus";
+import { useDesign } from "./useDesign";
+
+export default function DesignViewer({ id }: { id: string }) {
+  const state = useDesign(id);
+  const [tab, setTab] = useState<"Schematic" | "Parts">("Schematic");
+  if (state.status !== "ok") return <DesignStatus state={state} />;
+  const d = state.design;
+  const base = d.basedOn ? getAmp(d.basedOn) : undefined;
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <Link href="/designs" className="text-sm text-stone-500 hover:underline">← My designs</Link>
+        <h1 className="text-3xl font-black tracking-tight">{d.name}</h1>
+        <p className="text-sm text-stone-500">
+          Updated {new Date(d.updatedAt).toLocaleString()}
+          {d.basedOn && (
+            <>
+              {" · based on "}
+              {base ? <Link href={`/amps/${base.slug}`} className="underline">{base.name}</Link> : d.basedOn}
+            </>
+          )}
+        </p>
+      </div>
+      <div className="flex gap-1 border-b border-stone-300">
+        {(["Schematic", "Parts"] as const).map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            className={`px-4 py-2 text-sm font-semibold border-b-2 -mb-px ${tab === t ? "border-amber-600 text-stone-900" : "border-transparent text-stone-500 hover:text-stone-800"}`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      {tab === "Schematic" ? (
+        <SchematicViewer schematic={d.schematic} editHref={`/editor?id=${d.id}`} editLabel="Edit" />
+      ) : (
+        <div className="max-w-5xl">
+          <BomTable schematic={d.schematic} />
+        </div>
+      )}
+    </div>
+  );
+}

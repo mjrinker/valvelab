@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { AmpEntry } from "@/data/types";
-import { buildBom, supplierLinks } from "@/lib/knowledge";
-import { SYMBOLS } from "@/lib/schematic/symbols";
+import BomTable from "./BomTable";
 import SchematicViewer from "./SchematicViewer";
 import BiasCalculator from "./BiasCalculator";
 
@@ -98,42 +97,9 @@ function BuildGuide({ amp }: { amp: AmpEntry }) {
 }
 
 function Parts({ amp }: { amp: AmpEntry }) {
-  const bom = buildBom(amp.schematic);
   return (
     <div className="space-y-6 max-w-5xl">
-      <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
-        <table className="w-full text-sm">
-          <thead className="bg-stone-50 text-left text-xs uppercase tracking-wide text-stone-500">
-            <tr>
-              <th className="px-3 py-2">Qty</th>
-              <th className="px-3 py-2">Part</th>
-              <th className="px-3 py-2">Refs</th>
-              <th className="px-3 py-2">Find it</th>
-            </tr>
-          </thead>
-          <tbody>
-            {bom.map((l) => (
-              <tr key={`${l.kind}${l.value}${l.rating}`} className="border-t border-stone-100 align-top">
-                <td className="px-3 py-2 font-bold">{l.qty}</td>
-                <td className="px-3 py-2">
-                  <div className="font-semibold">{l.value} <span className="font-normal text-stone-500">{l.rating}</span></div>
-                  <div className="text-xs text-stone-500">{SYMBOLS[l.kind].name}</div>
-                </td>
-                <td className="px-3 py-2 text-stone-600">{l.refs.join(", ")}</td>
-                <td className="px-3 py-2">
-                  <div className="flex flex-wrap gap-1">
-                    {supplierLinks(l).map((s) => (
-                      <a key={s.name} href={s.url} target="_blank" rel="noreferrer" className="rounded-full border border-stone-300 px-2 py-0.5 text-xs hover:bg-stone-100">
-                        {s.name} ↗
-                      </a>
-                    ))}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <BomTable schematic={amp.schematic} />
       <div>
         <h3 className="font-bold mb-2">Also needed (not on the schematic)</h3>
         <ul className="grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-stone-700 list-disc pl-5">

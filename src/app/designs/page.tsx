@@ -87,12 +87,13 @@ export default function DesignsPage() {
           {designs.map((d) => (
             <li key={d.id} className="flex flex-wrap items-center gap-3 p-4">
               <div className="flex-1 min-w-0">
-                <Link href={`/editor?id=${d.id}`} className="font-semibold hover:underline">{d.name}</Link>
+                <Link href={`/designs/${d.id}`} className="font-semibold hover:underline">{d.name}</Link>
                 <div className="text-xs text-stone-500">
                   {d.schematic.parts.length} parts · updated {new Date(d.updatedAt).toLocaleString()}
                   {d.basedOn && <> · based on {getAmp(d.basedOn)?.name ?? d.basedOn}</>}
                 </div>
               </div>
+              <Link href={`/designs/${d.id}`} className="rounded-md border border-stone-300 px-3 py-1 text-sm">View</Link>
               <Link href={`/editor?id=${d.id}`} className="rounded-md border border-stone-300 px-3 py-1 text-sm">Edit</Link>
               <button onClick={() => remove(d)} className="rounded-md border border-red-200 px-3 py-1 text-sm text-red-700">Delete</button>
             </li>

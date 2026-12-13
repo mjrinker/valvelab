@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import type { Part, PartKind, Rotation, Schematic, Wire } from "@/lib/schematic/types";
 import { PALETTE, SYMBOLS } from "@/lib/schematic/symbols";
 import { orthoPath, resolvePin, snap, type Pt } from "@/lib/schematic/geometry";
@@ -330,6 +331,11 @@ export default function Editor({
         <button onClick={save} className="rounded-md bg-amber-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-amber-700">
           Save
         </button>
+        {id && !dirty && (
+          <Link href={`/designs/${id}`} className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-stone-50">
+            View
+          </Link>
+        )}
         <ToolBtn onClick={exportJson}>Export</ToolBtn>
         <ToolBtn onClick={() => fileInput.current?.click()}>Import</ToolBtn>
         <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
