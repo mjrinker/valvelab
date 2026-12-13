@@ -1,4 +1,5 @@
 import type { Schematic } from "@/lib/schematic/types";
+import type { Layout } from "@/lib/layout/types";
 
 export interface AmpEntry {
   slug: string;
@@ -33,6 +34,8 @@ export interface AmpEntry {
   mods: { title: string; body: string }[];
   extraBom: { item: string; qty: number }[];
   schematic: Schematic;
+  /** Physical wiring layout linked to the schematic */
+  layout?: Layout;
 }
 
 /** Circuits planned for the catalog but not yet transcribed. */

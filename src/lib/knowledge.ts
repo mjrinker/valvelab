@@ -36,7 +36,7 @@ export const KIND_INFO: Partial<Record<PartKind, KindInfo>> = {
   pot: {
     what: "Potentiometers are variable resistors used for volume and tone. The wiper slides along the resistance track.",
     buying: "Use 'audio' (log, A) taper for volume and most tone controls, and 'linear' (B) where a schematic calls for it. Full-size 24mm pots (CTS, Alpha) fit vintage-style chassis.",
-    tips: ["Looking at the pot from the back with the lugs facing up, lug 1 is usually on the right (CCW end). Check with a meter."],
+    tips: ["Lug 1 is the counter-clockwise end, lug 2 the wiper, lug 3 the clockwise end. With the shaft pointing at you and the lugs down, lug 1 is on the left. Confirm with a meter: turn the shaft fully counter-clockwise and lug 1 to lug 2 reads near 0Ω."],
   },
   diode: {
     what: "Silicon diodes let current flow one way only. In amps they're used as solid-state rectifiers or as protection for tube rectifiers.",

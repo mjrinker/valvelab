@@ -38,13 +38,22 @@ Everything else is derived from this data: rendering, click-for-info, node traci
 | `src/components/Editor.tsx` | Editor: move/rotate/wire/add/delete, undo/redo, save, import/export JSON |
 | `src/lib/designs.ts` | `DesignStore` interface with browser (localStorage) and account (Supabase) implementations |
 
+## Wiring layouts
+
+Each catalog amp can include a physical wiring layout (`src/data/amps/*-layout.ts`, types in `src/lib/layout/types.ts`), linked to its schematic:
+
+- **Boards** (eyelet, turret, tag strip) with terminals like `MB.t5`; **fixtures** (tube sockets drawn as bottom views, pots, jacks, transformers with lead colors, ground lugs) with terminals like `V2.5` or `PT.red1`.
+- **Placements** put schematic parts on board terminals (`R3: lead 1 → MB.t6`); fixtures map their terminals to schematic pins (`V2.5 → V2.G1`).
+- **Wires** connect terminals, with a color and optional bend points. Coordinates are in inches for future 1:1 printing.
+- `buildLayoutModel` (in `src/lib/layout/geometry.ts`) computes the physical connections and **checks them against the schematic**, reporting missing connections, shorts, unknown terminals and unplaced parts. The viewer shows the result, and selections highlight in both views.
+
 ## Adding a catalog amp
 
-Copy `src/data/amps/5f1.ts`, transcribe the circuit, add it to `CATALOG` in `src/data/catalog.ts`. Leave `verification: "draft"` until someone has checked every value against a reference schematic.
+Copy `src/data/amps/5f1.ts` (and optionally `5f1-layout.ts`), transcribe the circuit, add it to `CATALOG` in `src/data/catalog.ts`. The Wiring view's check must show no errors. Leave `verification: "draft"` until someone has checked every value against a reference schematic.
 
 ## Roadmap
 
 - AI-assisted import: upload a scanned schematic, Claude vision drafts the JSON, a human reviews it in the editor
 - More catalog circuits (see "Coming next" on the home page)
-- Layout/wiring diagrams (eyelet board and chassis views) alongside schematics
+- Wiring layouts: guided step-by-step wiring mode, 1:1 printing, and a layout editor for user designs
 - Sharing/forking public designs; electrical rule checks (unconnected pins, cap voltage ratings vs. node voltage)

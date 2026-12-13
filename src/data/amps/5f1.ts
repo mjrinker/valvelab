@@ -1,5 +1,6 @@
 import type { Part, PartKind, Rotation, Schematic, Wire } from "@/lib/schematic/types";
 import type { AmpEntry } from "../types";
+import { layout5F1 } from "./5f1-layout";
 
 let wn = 0;
 const p = (kind: PartKind, id: string, x: number, y: number, rot: Rotation, extra: Partial<Part> = {}): Part => ({
@@ -342,4 +343,5 @@ export const amp5F1: AmpEntry = {
     { item: "Speaker cabinet / combo cab", qty: 1 },
   ],
   schematic: schematic5F1,
+  layout: layout5F1,
 };

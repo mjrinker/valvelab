@@ -6,7 +6,7 @@ import BomTable from "./BomTable";
 import SchematicViewer from "./SchematicViewer";
 import BiasCalculator from "./BiasCalculator";
 
-const TABS = ["Schematic", "Build guide", "Parts", "Biasing", "Mods"] as const;
+const TABS = ["Schematic", "Wiring", "Build guide", "Parts", "Biasing", "Mods"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function AmpTabs({ amp }: { amp: AmpEntry }) {
@@ -14,7 +14,7 @@ export default function AmpTabs({ amp }: { amp: AmpEntry }) {
   return (
     <div>
       <div className="mb-4 flex gap-1 overflow-x-auto border-b border-stone-300">
-        {TABS.map((t) => (
+        {TABS.filter((t) => t !== "Wiring" || amp.layout).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -24,7 +24,15 @@ export default function AmpTabs({ amp }: { amp: AmpEntry }) {
           </button>
         ))}
       </div>
-      {tab === "Schematic" && <SchematicViewer schematic={amp.schematic} editHref={`/editor?from=${amp.slug}`} />}
+      {(tab === "Schematic" || tab === "Wiring") && (
+        <SchematicViewer
+          key={tab}
+          schematic={amp.schematic}
+          layout={amp.layout}
+          initialView={tab === "Wiring" ? "layout" : "schematic"}
+          editHref={`/editor?from=${amp.slug}`}
+        />
+      )}
       {tab === "Build guide" && <BuildGuide amp={amp} />}
       {tab === "Parts" && <Parts amp={amp} />}
       {tab === "Biasing" && (

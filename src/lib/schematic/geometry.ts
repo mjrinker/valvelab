@@ -124,7 +124,7 @@ export function computeNets(s: Schematic): { nets: Net[]; netOfPin: Map<PinRef, 
     groups.get(r)?.wires.push(w.id);
   }
 
-  // Name nets
+  // Name nets: "Ground", a net label, or what the node connects ("R3, C2, V1a plate (pin 1)")
   const partById = new Map(s.parts.map((p) => [p.id, p]));
   let n = 1;
   for (const net of groups.values()) {
@@ -134,7 +134,14 @@ export function computeNets(s: Schematic): { nets: Net[]; netOfPin: Map<PinRef, 
       if (part?.kind === "ground") name = "Ground";
       else if (part?.kind === "netlabel" && !name) name = part.label ?? "";
     }
-    net.name = name || `Node ${n++}`;
+    if (!name) {
+      const members = net.pins
+        .filter((pin) => !["junction", "ground", "netlabel"].includes(partById.get(splitRef(pin)[0])?.kind ?? ""))
+        .map((pin) => describePin(s, pin));
+      const uniq = [...new Set(members)];
+      name = uniq.length ? uniq.slice(0, 3).join(", ") + (uniq.length > 3 ? "…" : "") : `Node ${n++}`;
+    }
+    net.name = name;
   }
   return { nets: [...groups.values()], netOfPin, netOfWire };
 }
