@@ -1,17 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import type { Part, PartKind, Rotation, Schematic, Wire } from "@/lib/schematic/types";
 import { PALETTE, SYMBOLS } from "@/lib/schematic/symbols";
 import { orthoPath, resolvePin, snap, type Pt } from "@/lib/schematic/geometry";
 import { buildBom } from "@/lib/knowledge";
-import { designStore, newId, type Design } from "@/lib/designs";
+import { newId, type Design } from "@/lib/designs";
+import { useAuth, useDesignStore } from "./AuthProvider";
 import SchematicCanvas, { type Target } from "./SchematicCanvas";
 import { PartInfo } from "./PartInfo";
 
 type Tool = { t: "select" } | { t: "wire" } | { t: "place"; kind: PartKind };
 type Sel = { type: "part" | "wire"; id: string } | null;
+
+/** Short ids for parts and wires inside one schematic. */
+const uid = (prefix: string) => `${prefix}${Math.random().toString(36).slice(2, 10)}`;
 
 const blank = (): Schematic => ({ title: "Untitled", parts: [], wires: [], annotations: [] });
 
@@ -26,7 +29,8 @@ export default function Editor({
   basedOn?: string;
   initialName?: string;
 }) {
-  const router = useRouter();
+  const { store, ready } = useDesignStore();
+  const { configured, user, signIn } = useAuth();
   const [hist, setHist] = useState<{ doc: Schematic; past: Schematic[]; future: Schematic[] }>(() => ({
     doc: structuredClone(initial ?? blank()),
     past: [],
@@ -109,7 +113,7 @@ export default function Editor({
   const placePart = (kind: PartKind, pt: Pt) => {
     const d = SYMBOLS[kind].defaults;
     const part: Part = {
-      id: newId("p"),
+      id: uid("p"),
       kind,
       x: snap(pt.x),
       y: snap(pt.y),
@@ -161,7 +165,7 @@ export default function Editor({
       if (t.type === "pin") {
         if (!pending) setPending({ a: t.ref, via: [] });
         else if (t.ref !== pending.a) {
-          const wire: Wire = { id: newId("w"), a: pending.a, b: t.ref, via: pending.via.length ? pending.via : undefined };
+          const wire: Wire = { id: uid("w"), a: pending.a, b: t.ref, via: pending.via.length ? pending.via : undefined };
           commit((d) => ({ ...d, wires: [...d.wires, wire] }));
           setPending(null);
         }
@@ -212,19 +216,27 @@ export default function Editor({
 
   /* ---------- persistence ---------- */
   const save = async () => {
+    if (!ready) return;
     const design: Omit<Design, "createdAt" | "updatedAt"> = {
       id: id ?? newId(),
       name,
       basedOn,
       schematic: { ...doc, title: name },
     };
-    await designStore.save(design);
-    setDirty(false);
-    setStatus("Saved ✓");
-    setTimeout(() => setStatus(""), 2000);
-    if (!id) {
-      setId(design.id);
-      router.replace(`/editor?id=${design.id}`);
+    setStatus("Saving…");
+    try {
+      const saved = await store.save(design);
+      setDirty(false);
+      setStatus(store.kind === "account" ? "Saved to your account ✓" : "Saved in this browser ✓");
+      setTimeout(() => setStatus(""), 2500);
+      if (saved.id !== id) {
+        setId(saved.id);
+        // Update the URL without remounting the editor (keeps undo history and status).
+        window.history.replaceState(null, "", `/editor?id=${saved.id}`);
+      }
+    } catch (e) {
+      console.error(e);
+      setStatus("Save failed. Check your connection and try again.");
     }
   };
 
@@ -323,6 +335,13 @@ export default function Editor({
         <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
         <span className="text-sm text-stone-500">{status || (dirty ? "Unsaved changes" : "")}</span>
       </div>
+      {configured && ready && !user && (
+        <div className="text-xs text-stone-500">
+          Designs are saved in this browser.{" "}
+          <button onClick={signIn} className="underline font-medium text-stone-700">Sign in with Google</button> to keep them in your account
+          {dirty ? " (save first: you'll leave this page to sign in)" : ""}.
+        </div>
+      )}
       <div className="text-xs text-stone-500">{hint}</div>
 
       <div className="flex flex-col lg:flex-row gap-4">

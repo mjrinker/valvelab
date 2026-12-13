@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "./globals.css";
+import { AuthProvider } from "@/components/AuthProvider";
+import AuthButton from "@/components/AuthButton";
 
 export const metadata: Metadata = {
   title: { default: "ValveLab: build a classic tube amp", template: "%s · ValveLab" },
@@ -21,6 +23,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased">
       <body className="min-h-full flex flex-col bg-stone-100 text-stone-900">
+        <AuthProvider>
         <header className="bg-stone-900 text-stone-100">
           <div className="mx-auto max-w-[1600px] px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-2">
             <Link href="/" className="flex items-center gap-2 text-lg font-black tracking-tight">
@@ -34,6 +37,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 </Link>
               ))}
             </nav>
+            <AuthButton />
           </div>
         </header>
         <div className="bg-red-700 text-white text-xs sm:text-sm text-center px-4 py-1.5">
@@ -45,6 +49,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           Fender®, Marshall®, Vox® and Gibson® are trademarks of their respective owners and are used only to identify the
           original circuits. ValveLab is not affiliated with or endorsed by them.
         </footer>
+        </AuthProvider>
       </body>
     </html>
   );
