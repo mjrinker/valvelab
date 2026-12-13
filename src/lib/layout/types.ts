@@ -91,8 +91,18 @@ export interface LayoutWire {
   note?: string;
 }
 
+/**
+ * Where a layout comes from. Policy: follow the manufacturer's original layout
+ * (Fender, Marshall, Vox, Gibson...) whenever one has been provided; a ValveLab
+ * layout is an interim stand-in until then, or the layout for an original design.
+ */
+export type LayoutSource =
+  | { kind: "manufacturer"; maker: string; reference: string }
+  | { kind: "valvelab"; note?: string };
+
 export interface Layout {
   title: string;
+  source: LayoutSource;
   /** Chassis interior, inches */
   chassis: { w: number; h: number; frontLabel?: string; rearLabel?: string };
   boards: Board[];

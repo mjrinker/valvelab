@@ -45,6 +45,7 @@ Each catalog amp can include a physical wiring layout (`src/data/amps/*-layout.t
 - **Boards** (eyelet, turret, tag strip) with terminals like `MB.t5`; **fixtures** (tube sockets drawn as bottom views, pots, jacks, transformers with lead colors, ground lugs) with terminals like `V2.5` or `PT.red1`.
 - **Placements** put schematic parts on board terminals (`R3: lead 1 → MB.t6`); fixtures map their terminals to schematic pins (`V2.5 → V2.G1`).
 - **Wires** connect terminals, with a color and optional bend points. Coordinates are in inches for future 1:1 printing.
+- **Source policy:** follow the manufacturer's original layout (Fender, Marshall, Vox, Gibson…) whenever one has been provided, and record it in `source`. A `valvelab` source marks an interim layout or one for an original design.
 - `buildLayoutModel` (in `src/lib/layout/geometry.ts`) computes the physical connections and **checks them against the schematic**, reporting missing connections, shorts, unknown terminals and unplaced parts. The viewer shows the result, and selections highlight in both views.
 
 ## Adding a catalog amp

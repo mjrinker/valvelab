@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   description: "Interactive tube-amp schematics, step-by-step build guides, biasing help and parts sourcing.",
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#1c1917" };
 
 const NAV = [
   { href: "/", label: "Catalog" },
@@ -27,7 +27,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <header className="bg-stone-900 text-stone-100">
           <div className="mx-auto max-w-[1600px] px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-2">
             <Link href="/" className="flex items-center gap-2 text-lg font-black tracking-tight">
-              <span className="inline-block h-3 w-3 rounded-full bg-amber-500 shadow-[0_0_10px_3px_rgba(245,158,11,0.6)]" />
+              {/* eslint-disable-next-line @next/next/no-img-element -- tiny static logo */}
+              <img src="/logo.png" alt="" width={32} height={32} className="h-8 w-8" />
               ValveLab
             </Link>
             <nav className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-stone-300">

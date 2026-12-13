@@ -189,6 +189,19 @@ export default function SchematicViewer({
           )}
         </div>
 
+        {view !== "schematic" && layout && (
+          <div className="mb-2 text-xs text-stone-600">
+            {layout.source.kind === "manufacturer" ? (
+              <>
+                <span className="font-semibold text-stone-800">Layout source:</span> original {layout.source.maker} layout ({layout.source.reference}).
+              </>
+            ) : (
+              <>
+                <span className="font-semibold text-stone-800">Layout source:</span> ValveLab{layout.source.note ? `. ${layout.source.note}` : "."}
+              </>
+            )}
+          </div>
+        )}
         {view === "schematic" && schematicCanvas}
         {view === "layout" && layoutCanvas}
         {view === "split" && (

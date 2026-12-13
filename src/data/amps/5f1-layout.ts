@@ -10,12 +10,17 @@ const w = (a: string, b: string, color: WireColor, extra: Partial<LayoutWire> = 
 });
 
 /**
- * 5F1-style layout, drawn for ValveLab (not a copy of the factory drawing).
+ * Interim 5F1-style layout drawn by ValveLab. To be replaced by a transcription
+ * of the original Fender 5F1 layout once it's uploaded.
  * View: looking into the upturned chassis. Front panel along the bottom edge.
  * Main board columns (x = 1.0 + 0.6·(col−1)), rows t (y=3.4) and b (y=4.4).
  */
 export const layout5F1: Layout = {
   title: "5F1-style wiring layout",
+  source: {
+    kind: "valvelab",
+    note: "Interim layout drawn by ValveLab from the schematic. Part positions differ from the original Fender 5F1 layout, which will replace this once it's transcribed.",
+  },
   chassis: { w: 14, h: 8, frontLabel: "FRONT PANEL", rearLabel: "REAR (transformers & tubes on top of chassis)" },
   boards: [
     { id: "MB", kind: "eyelet", label: "Main board", x: 1.0, y: 3.4, rows: ["t", "b"], cols: 12, pitch: 0.6, rowPitch: 1.0 },
