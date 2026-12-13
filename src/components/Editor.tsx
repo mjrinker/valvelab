@@ -1,0 +1,451 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { Part, PartKind, Rotation, Schematic, Wire } from "@/lib/schematic/types";
+import { PALETTE, SYMBOLS } from "@/lib/schematic/symbols";
+import { orthoPath, resolvePin, snap, type Pt } from "@/lib/schematic/geometry";
+import { buildBom } from "@/lib/knowledge";
+import { designStore, newId, type Design } from "@/lib/designs";
+import SchematicCanvas, { type Target } from "./SchematicCanvas";
+import { PartInfo } from "./PartInfo";
+
+type Tool = { t: "select" } | { t: "wire" } | { t: "place"; kind: PartKind };
+type Sel = { type: "part" | "wire"; id: string } | null;
+
+const blank = (): Schematic => ({ title: "Untitled", parts: [], wires: [], annotations: [] });
+
+export default function Editor({
+  initial,
+  designId,
+  basedOn,
+  initialName,
+}: {
+  initial?: Schematic;
+  designId?: string;
+  basedOn?: string;
+  initialName?: string;
+}) {
+  const router = useRouter();
+  const [hist, setHist] = useState<{ doc: Schematic; past: Schematic[]; future: Schematic[] }>(() => ({
+    doc: structuredClone(initial ?? blank()),
+    past: [],
+    future: [],
+  }));
+  const { doc, past, future } = hist;
+  const [name, setName] = useState(initialName ?? initial?.title ?? "Untitled design");
+  const [id, setId] = useState(designId);
+  const [tool, setTool] = useState<Tool>({ t: "select" });
+  const [sel, setSel] = useState<Sel>(null);
+  const [pending, setPending] = useState<{ a: string; via: [number, number][] } | null>(null);
+  const [hover, setHover] = useState<Pt | null>(null);
+  const [panel, setPanel] = useState<"props" | "info" | "bom">("props");
+  const [status, setStatus] = useState<string>("");
+  const [dirty, setDirty] = useState(false);
+  const drag = useRef<{ id: string; dx: number; dy: number; started: boolean } | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  /* ---------- history ---------- */
+  const commit = useCallback(
+    (next: Schematic | ((d: Schematic) => Schematic), record = true) => {
+      setHist((s) => {
+        const n = typeof next === "function" ? next(s.doc) : next;
+        return record ? { doc: n, past: [...s.past.slice(-99), s.doc], future: [] } : { ...s, doc: n };
+      });
+      setDirty(true);
+    },
+    [],
+  );
+  const undo = useCallback(() => {
+    setHist((s) => (s.past.length ? { doc: s.past[s.past.length - 1], past: s.past.slice(0, -1), future: [s.doc, ...s.future] } : s));
+    setDirty(true);
+  }, []);
+  const redo = useCallback(() => {
+    setHist((s) => (s.future.length ? { doc: s.future[0], past: [...s.past, s.doc], future: s.future.slice(1) } : s));
+    setDirty(true);
+  }, []);
+
+  /* ---------- operations ---------- */
+  const selectedPart = sel?.type === "part" ? doc.parts.find((p) => p.id === sel.id) : undefined;
+  const selectedWire = sel?.type === "wire" ? doc.wires.find((w) => w.id === sel.id) : undefined;
+
+  const updatePart = (pid: string, patch: Partial<Part>, record = true) =>
+    commit((d) => ({ ...d, parts: d.parts.map((p) => (p.id === pid ? { ...p, ...patch } : p)) }), record);
+
+  const rotateSel = useCallback(() => {
+    if (sel?.type !== "part") return;
+    commit((d) => ({
+      ...d,
+      parts: d.parts.map((p) => (p.id === sel.id ? { ...p, rot: (((p.rot + 90) % 360) as Rotation) } : p)),
+    }));
+  }, [sel, commit]);
+
+  const deleteSel = useCallback(() => {
+    if (!sel) return;
+    if (sel.type === "part") {
+      commit((d) => ({
+        ...d,
+        parts: d.parts.filter((p) => p.id !== sel.id),
+        wires: d.wires.filter((w) => !w.a.startsWith(`${sel.id}.`) && !w.b.startsWith(`${sel.id}.`)),
+      }));
+    } else {
+      commit((d) => ({ ...d, wires: d.wires.filter((w) => w.id !== sel.id) }));
+    }
+    setSel(null);
+  }, [sel, commit]);
+
+  const nextRef = (kind: PartKind) => {
+    const base = SYMBOLS[kind].defaults.ref;
+    if (!base) return undefined;
+    const prefix = base.replace(/\d.*$/, "");
+    let max = 0;
+    for (const p of doc.parts) {
+      const m = p.ref?.match(new RegExp(`^${prefix}(\\d+)`));
+      if (m) max = Math.max(max, Number(m[1]));
+    }
+    return `${prefix}${max + 1}`;
+  };
+
+  const placePart = (kind: PartKind, pt: Pt) => {
+    const d = SYMBOLS[kind].defaults;
+    const part: Part = {
+      id: newId("p"),
+      kind,
+      x: snap(pt.x),
+      y: snap(pt.y),
+      rot: 0,
+      ref: nextRef(kind),
+      value: d.value,
+      rating: d.rating,
+      label: d.label,
+    };
+    commit((doc) => ({ ...doc, parts: [...doc.parts, part] }));
+    setSel({ type: "part", id: part.id });
+    setPanel("props");
+    setTool({ t: "select" });
+  };
+
+  /* ---------- canvas events ---------- */
+  const onDown = (t: Target, pt: Pt) => {
+    if (tool.t === "select" && t.type === "part") {
+      const p = doc.parts.find((q) => q.id === t.id)!;
+      drag.current = { id: p.id, dx: pt.x - p.x, dy: pt.y - p.y, started: false };
+      setSel({ type: "part", id: p.id });
+      return true;
+    }
+    return false;
+  };
+
+  const onMove = (pt: Pt) => {
+    setHover(pt);
+    const dr = drag.current;
+    if (!dr) return;
+    const nx = snap(pt.x - dr.dx);
+    const ny = snap(pt.y - dr.dy);
+    const p = doc.parts.find((q) => q.id === dr.id);
+    if (!p || (p.x === nx && p.y === ny)) return;
+    updatePart(dr.id, { x: nx, y: ny }, !dr.started);
+    dr.started = true;
+  };
+
+  const onUp = () => {
+    drag.current = null;
+  };
+
+  const onTap = (t: Target, pt: Pt) => {
+    if (tool.t === "place") {
+      if (t.type === "bg" || t.type === "wire") placePart(tool.kind, pt);
+      return;
+    }
+    if (tool.t === "wire") {
+      if (t.type === "pin") {
+        if (!pending) setPending({ a: t.ref, via: [] });
+        else if (t.ref !== pending.a) {
+          const wire: Wire = { id: newId("w"), a: pending.a, b: t.ref, via: pending.via.length ? pending.via : undefined };
+          commit((d) => ({ ...d, wires: [...d.wires, wire] }));
+          setPending(null);
+        }
+      } else if (pending) {
+        const last = pending.via.length ? { x: pending.via.at(-1)![0], y: pending.via.at(-1)![1] } : resolvePin(doc, pending.a)!;
+        const corner = orthoPath([last, { x: snap(pt.x), y: snap(pt.y) }]);
+        setPending({ ...pending, via: [...pending.via, ...corner.slice(1).map((c) => [c.x, c.y] as [number, number])] });
+      }
+      return;
+    }
+    // select tool
+    if (t.type === "part") setSel({ type: "part", id: t.id });
+    else if (t.type === "wire") setSel({ type: "wire", id: t.id });
+    else setSel(null);
+  };
+
+  /* ---------- keyboard ---------- */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement).tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        redo();
+      } else if (e.key === "r" || e.key === "R") rotateSel();
+      else if (e.key === "Delete" || e.key === "Backspace") deleteSel();
+      else if (e.key === "Escape") {
+        setPending(null);
+        setTool({ t: "select" });
+      } else if (e.key === "w" || e.key === "W") setTool({ t: "wire" });
+      else if (e.key === "v" || e.key === "V") setTool({ t: "select" });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undo, redo, rotateSel, deleteSel]);
+
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (dirty) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  /* ---------- persistence ---------- */
+  const save = async () => {
+    const design: Omit<Design, "createdAt" | "updatedAt"> = {
+      id: id ?? newId(),
+      name,
+      basedOn,
+      schematic: { ...doc, title: name },
+    };
+    await designStore.save(design);
+    setDirty(false);
+    setStatus("Saved ✓");
+    setTimeout(() => setStatus(""), 2000);
+    if (!id) {
+      setId(design.id);
+      router.replace(`/editor?id=${design.id}`);
+    }
+  };
+
+  const exportJson = () => {
+    const blob = new Blob([JSON.stringify({ ...doc, title: name }, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${name.replace(/[^\w-]+/g, "_")}.ampbench.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  const importJson = async (f: File) => {
+    try {
+      const s = JSON.parse(await f.text()) as Schematic;
+      if (!Array.isArray(s.parts) || !Array.isArray(s.wires)) throw new Error("not a schematic");
+      commit({ ...s, annotations: s.annotations ?? [] });
+      if (s.title) setName(s.title);
+      setStatus("Imported ✓");
+    } catch {
+      setStatus("That file isn't a valid schematic.");
+    }
+  };
+
+  /* ---------- preview overlay ---------- */
+  const overlay = useMemo(() => {
+    if (tool.t === "wire" && pending) {
+      const a = resolvePin(doc, pending.a);
+      if (!a) return null;
+      const pts = [a, ...pending.via.map(([x, y]) => ({ x, y }))];
+      if (hover) pts.push({ x: snap(hover.x), y: snap(hover.y) });
+      const path = orthoPath(pts);
+      return <polyline points={path.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="#2563eb" strokeWidth={2} strokeDasharray="5 4" pointerEvents="none" />;
+    }
+    if (tool.t === "place" && hover) {
+      const sym = SYMBOLS[tool.kind];
+      return (
+        <g transform={`translate(${snap(hover.x)},${snap(hover.y)})`} opacity={0.45} pointerEvents="none" fill="none" stroke="#2563eb" strokeWidth={1.8}>
+          {sym.draw() ?? <rect x={0} y={-8} width={40} height={16} />}
+        </g>
+      );
+    }
+    return null;
+  }, [tool, pending, hover, doc]);
+
+  const bom = useMemo(() => buildBom(doc), [doc]);
+  const hint =
+    tool.t === "wire"
+      ? pending
+        ? "Click another pin to finish. Click empty space to add a bend. Esc cancels."
+        : "Click a pin (blue circle) to start a wire."
+      : tool.t === "place"
+        ? `Click the canvas to place: ${SYMBOLS[tool.kind].name}`
+        : "Drag parts to move them. R rotates, Del deletes, W draws wires, Ctrl+Z undoes.";
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* toolbar */}
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            setDirty(true);
+          }}
+          className="rounded-md border border-stone-300 px-3 py-1.5 font-semibold min-w-0 w-56"
+          aria-label="Design name"
+        />
+        <ToolBtn active={tool.t === "select"} onClick={() => { setTool({ t: "select" }); setPending(null); }}>Select</ToolBtn>
+        <ToolBtn active={tool.t === "wire"} onClick={() => setTool({ t: "wire" })}>Wire</ToolBtn>
+        <select
+          className="rounded-md border border-stone-300 px-2 py-1.5 text-sm"
+          value={tool.t === "place" ? tool.kind : ""}
+          onChange={(e) => e.target.value && setTool({ t: "place", kind: e.target.value as PartKind })}
+        >
+          <option value="">+ Add part…</option>
+          {(["Passive", "Tubes", "Magnetics", "I/O", "Power", "Wiring"] as const).map((cat) => (
+            <optgroup key={cat} label={cat}>
+              {PALETTE.filter((k) => SYMBOLS[k].category === cat).map((k) => (
+                <option key={k} value={k}>{SYMBOLS[k].name}</option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+        <span className="mx-1 h-6 w-px bg-stone-300" />
+        <ToolBtn onClick={undo} disabled={!past.length}>Undo</ToolBtn>
+        <ToolBtn onClick={redo} disabled={!future.length}>Redo</ToolBtn>
+        <ToolBtn onClick={rotateSel} disabled={sel?.type !== "part"}>Rotate</ToolBtn>
+        <ToolBtn onClick={deleteSel} disabled={!sel}>Delete</ToolBtn>
+        <span className="mx-1 h-6 w-px bg-stone-300" />
+        <button onClick={save} className="rounded-md bg-amber-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-amber-700">
+          Save
+        </button>
+        <ToolBtn onClick={exportJson}>Export</ToolBtn>
+        <ToolBtn onClick={() => fileInput.current?.click()}>Import</ToolBtn>
+        <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
+        <span className="text-sm text-stone-500">{status || (dirty ? "Unsaved changes" : "")}</span>
+      </div>
+      <div className="text-xs text-stone-500">{hint}</div>
+
+      <div className="flex flex-col lg:flex-row gap-4">
+        <SchematicCanvas
+          schematic={doc}
+          className="flex-1 min-w-0 h-[60vh] lg:h-[74vh] rounded-lg border border-stone-300"
+          selectedPart={selectedPart?.id}
+          selectedWire={selectedWire?.id}
+          showPins={tool.t === "wire"}
+          showVoltages={false}
+          overlay={overlay}
+          onDown={onDown}
+          onMove={onMove}
+          onUp={onUp}
+          onTap={onTap}
+          cursor={tool.t === "select" ? "default" : "crosshair"}
+        />
+
+        <aside className="lg:w-96 shrink-0 rounded-lg border border-stone-200 bg-white p-4 lg:max-h-[78vh] lg:overflow-y-auto">
+          <div className="mb-3 flex gap-1 text-sm">
+            {(["props", "info", "bom"] as const).map((p) => (
+              <button key={p} onClick={() => setPanel(p)} className={`rounded-md px-3 py-1 font-medium ${panel === p ? "bg-stone-900 text-white" : "text-stone-600 hover:bg-stone-100"}`}>
+                {p === "props" ? "Properties" : p === "info" ? "Part info" : `Parts list (${bom.reduce((n, l) => n + l.qty, 0)})`}
+              </button>
+            ))}
+          </div>
+
+          {panel === "props" &&
+            (selectedPart ? (
+              <PartProps part={selectedPart} onChange={(patch) => updatePart(selectedPart.id, patch)} />
+            ) : selectedWire ? (
+              <div className="space-y-3 text-sm">
+                <p className="font-semibold">Wire</p>
+                <p className="text-stone-600">{selectedWire.a} → {selectedWire.b}</p>
+                <button
+                  className="rounded-md border border-stone-300 px-3 py-1"
+                  onClick={() =>
+                    commit((d) => ({
+                      ...d,
+                      wires: d.wires.map((w) => (w.id === selectedWire.id ? { ...w, route: w.route === "vh" ? "hv" : "vh", via: undefined } : w)),
+                    }))
+                  }
+                >
+                  Flip bend direction
+                </button>
+              </div>
+            ) : (
+              <p className="text-sm text-stone-500">Select a part or wire to edit it. Use “Add part…” to place new components and “Wire” to connect pins.</p>
+            ))}
+
+          {panel === "info" &&
+            (selectedPart ? <PartInfo part={selectedPart} schematic={doc} /> : <p className="text-sm text-stone-500">Select a part to see its info.</p>)}
+
+          {panel === "bom" && (
+            <table className="w-full text-sm">
+              <tbody>
+                {bom.map((l) => (
+                  <tr key={`${l.kind}${l.value}${l.rating}`} className="border-b border-stone-100">
+                    <td className="py-1 pr-2 font-semibold">{l.qty}×</td>
+                    <td className="py-1 pr-2">{l.value} <span className="text-stone-500">{l.rating}</span><div className="text-xs text-stone-500">{SYMBOLS[l.kind].name}</div></td>
+                    <td className="py-1 text-xs text-stone-500">{l.refs.join(", ")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function PartProps({ part, onChange }: { part: Part; onChange: (patch: Partial<Part>) => void }) {
+  const sym = SYMBOLS[part.kind];
+  const field = (key: "ref" | "value" | "rating" | "label", label: string) => (
+    <label className="block">
+      <span className="text-xs font-bold uppercase tracking-wide text-stone-500">{label}</span>
+      <input
+        key={`${part.id}-${key}`}
+        defaultValue={part[key] ?? ""}
+        onBlur={(e) => e.target.value !== (part[key] ?? "") && onChange({ [key]: e.target.value })}
+        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+        className="mt-0.5 w-full rounded-md border border-stone-300 px-2 py-1"
+      />
+    </label>
+  );
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="font-semibold">{sym.name}</p>
+      {part.kind === "netlabel" ? (
+        field("label", "Net name")
+      ) : ["ground", "junction"].includes(part.kind) ? (
+        <p className="text-stone-500">No properties.</p>
+      ) : (
+        <>
+          {field("ref", "Reference")}
+          {field("value", "Value")}
+          {field("rating", "Rating (wattage / voltage)")}
+          <label className="block">
+            <span className="text-xs font-bold uppercase tracking-wide text-stone-500">Notes / role in circuit</span>
+            <textarea
+              key={`${part.id}-role`}
+              defaultValue={part.role ?? ""}
+              rows={4}
+              onBlur={(e) => e.target.value !== (part.role ?? "") && onChange({ role: e.target.value })}
+              className="mt-0.5 w-full rounded-md border border-stone-300 px-2 py-1"
+            />
+          </label>
+        </>
+      )}
+      <p className="text-xs text-stone-500">Position {part.x}, {part.y} · rotated {part.rot}°</p>
+    </div>
+  );
+}
+
+function ToolBtn({ active, disabled, onClick, children }: { active?: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className={`rounded-md border px-3 py-1.5 text-sm font-medium disabled:opacity-40 ${active ? "border-stone-900 bg-stone-900 text-white" : "border-stone-300 bg-white hover:bg-stone-50"}`}
+    >
+      {children}
+    </button>
+  );
+}

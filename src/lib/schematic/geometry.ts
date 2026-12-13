@@ -1,0 +1,184 @@
+import type { Part, PinRef, Rotation, Schematic, Wire } from "./types";
+import { SYMBOLS } from "./symbols";
+
+export type Pt = { x: number; y: number };
+
+export const GRID = 10;
+export const snap = (v: number) => Math.round(v / GRID) * GRID;
+
+export function rotate(dx: number, dy: number, rot: Rotation): [number, number] {
+  switch (rot) {
+    case 90:
+      return [-dy, dx];
+    case 180:
+      return [-dx, -dy];
+    case 270:
+      return [dy, -dx];
+    default:
+      return [dx, dy];
+  }
+}
+
+export function pinNames(part: Part): string[] {
+  return Object.keys(SYMBOLS[part.kind].pins);
+}
+
+export function pinPos(part: Part, pin: string): Pt | null {
+  const off = SYMBOLS[part.kind].pins[pin];
+  if (!off) return null;
+  const [dx, dy] = rotate(off[0], off[1], part.rot);
+  return { x: part.x + dx, y: part.y + dy };
+}
+
+export function splitRef(ref: PinRef): [string, string] {
+  const i = ref.indexOf(".");
+  return [ref.slice(0, i), ref.slice(i + 1)];
+}
+
+export function resolvePin(s: Schematic, ref: PinRef): Pt | null {
+  const [pid, pin] = splitRef(ref);
+  const part = s.parts.find((p) => p.id === pid);
+  return part ? pinPos(part, pin) : null;
+}
+
+/** Orthogonal polyline for a wire: a → via… → b with automatic elbows. */
+export function wirePoints(s: Schematic, w: Wire): Pt[] {
+  const a = resolvePin(s, w.a);
+  const b = resolvePin(s, w.b);
+  if (!a || !b) return [];
+  return orthoPath([a, ...(w.via ?? []).map(([x, y]) => ({ x, y })), b], w.route);
+}
+
+export function orthoPath(pts: Pt[], route: "hv" | "vh" = "hv"): Pt[] {
+  if (pts.length === 0) return [];
+  const out: Pt[] = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const prev = out[out.length - 1];
+    const p = pts[i];
+    if (prev.x !== p.x && prev.y !== p.y) {
+      out.push(route === "vh" ? { x: prev.x, y: p.y } : { x: p.x, y: prev.y });
+    }
+    out.push(p);
+  }
+  return out;
+}
+
+/* ---------- Connectivity (nets) ---------- */
+
+export interface Net {
+  id: string;
+  name: string;
+  pins: PinRef[];
+  wires: string[];
+}
+
+export function computeNets(s: Schematic): { nets: Net[]; netOfPin: Map<PinRef, string>; netOfWire: Map<string, string> } {
+  const parent = new Map<string, string>();
+  const find = (k: string): string => {
+    let r = k;
+    while (parent.get(r) !== r) r = parent.get(r)!;
+    let c = k;
+    while (parent.get(c) !== r) {
+      const n = parent.get(c)!;
+      parent.set(c, r);
+      c = n;
+    }
+    return r;
+  };
+  const add = (k: string) => {
+    if (!parent.has(k)) parent.set(k, k);
+  };
+  const union = (a: string, b: string) => {
+    add(a);
+    add(b);
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent.set(ra, rb);
+  };
+
+  for (const p of s.parts) for (const pin of pinNames(p)) add(`${p.id}.${pin}`);
+  for (const w of s.wires) union(w.a, w.b);
+
+  // Net labels with the same text, and all grounds, are connected.
+  const byLabel = new Map<string, string>();
+  for (const p of s.parts) {
+    const key = p.kind === "ground" ? "__GND__" : p.kind === "netlabel" ? `L:${p.label ?? ""}` : null;
+    if (!key) continue;
+    const pin = `${p.id}.${pinNames(p)[0]}`;
+    if (byLabel.has(key)) union(byLabel.get(key)!, pin);
+    else byLabel.set(key, pin);
+  }
+
+  const groups = new Map<string, Net>();
+  for (const k of parent.keys()) {
+    const r = find(k);
+    if (!groups.has(r)) groups.set(r, { id: r, name: "", pins: [], wires: [] });
+    groups.get(r)!.pins.push(k);
+  }
+  const netOfPin = new Map<PinRef, string>();
+  for (const n of groups.values()) for (const pin of n.pins) netOfPin.set(pin, n.id);
+  const netOfWire = new Map<string, string>();
+  for (const w of s.wires) {
+    const r = find(w.a);
+    netOfWire.set(w.id, r);
+    groups.get(r)?.wires.push(w.id);
+  }
+
+  // Name nets
+  const partById = new Map(s.parts.map((p) => [p.id, p]));
+  let n = 1;
+  for (const net of groups.values()) {
+    let name = "";
+    for (const pin of net.pins) {
+      const part = partById.get(splitRef(pin)[0]);
+      if (part?.kind === "ground") name = "Ground";
+      else if (part?.kind === "netlabel" && !name) name = part.label ?? "";
+    }
+    net.name = name || `Node ${n++}`;
+  }
+  return { nets: [...groups.values()], netOfPin, netOfWire };
+}
+
+/** Number of wires touching each pin (for junction dots). */
+export function wireCounts(s: Schematic): Map<PinRef, number> {
+  const m = new Map<PinRef, number>();
+  for (const w of s.wires) {
+    m.set(w.a, (m.get(w.a) ?? 0) + 1);
+    m.set(w.b, (m.get(w.b) ?? 0) + 1);
+  }
+  return m;
+}
+
+export function bounds(s: Schematic): { x: number; y: number; w: number; h: number } {
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  const grow = (x: number, y: number) => {
+    x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x); y2 = Math.max(y2, y);
+  };
+  for (const p of s.parts) {
+    const r = SYMBOLS[p.kind].extent;
+    grow(p.x - r, p.y - r);
+    grow(p.x + r, p.y + r);
+  }
+  for (const w of s.wires) for (const pt of w.via ?? []) grow(pt[0], pt[1]);
+  for (const a of s.annotations) {
+    grow(a.x, a.y - 12);
+    grow(a.x + (a.width ?? 300), a.y + 40);
+  }
+  if (!isFinite(x1)) return { x: 0, y: 0, w: 800, h: 600 };
+  const pad = 40;
+  return { x: x1 - pad, y: y1 - pad, w: x2 - x1 + pad * 2, h: y2 - y1 + pad * 2 };
+}
+
+export function describePin(s: Schematic, ref: PinRef): string {
+  const [pid, pin] = splitRef(ref);
+  const p = s.parts.find((q) => q.id === pid);
+  if (!p) return ref;
+  const sym = SYMBOLS[p.kind];
+  if (p.kind === "netlabel") return `label ${p.label}`;
+  if (p.kind === "ground") return "ground";
+  if (p.kind === "junction") return "junction";
+  const pinLabel = sym.pinLabels?.[pin];
+  const num = p.pinNums?.[pin];
+  const numText = num ? (/^\d+$/.test(num) ? ` (pin ${num})` : ` (${num} lead)`) : "";
+  return `${p.ref ?? sym.name}${pinLabel ? ` ${pinLabel}` : ""}${numText}`;
+}

@@ -1,0 +1,48 @@
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { CATALOG, getAmp } from "@/data/catalog";
+import AmpTabs from "@/components/AmpTabs";
+
+export function generateStaticParams() {
+  return CATALOG.map((a) => ({ slug: a.slug }));
+}
+
+export async function generateMetadata({ params }: PageProps<"/amps/[slug]">): Promise<Metadata> {
+  const amp = getAmp((await params).slug);
+  return { title: amp?.name ?? "Not found", description: amp?.summary };
+}
+
+export default async function AmpPage({ params }: PageProps<"/amps/[slug]">) {
+  const amp = getAmp((await params).slug);
+  if (!amp) notFound();
+  return (
+    <div className="space-y-5">
+      <div>
+        <div className="text-xs uppercase tracking-wide text-stone-500">{amp.era} · inspired by {amp.inspiredBy}</div>
+        <h1 className="text-3xl font-black tracking-tight">{amp.name}</h1>
+        <p className="mt-2 max-w-3xl text-stone-600">{amp.summary}</p>
+      </div>
+      {amp.verification === "draft" && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <strong>Draft: not yet verified.</strong> {amp.verificationNote}
+        </div>
+      )}
+      <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-sm">
+        {[
+          ["Output", amp.specs.power],
+          ["Preamp", amp.specs.preamp],
+          ["Power tubes", amp.specs.powerTubes],
+          ["Rectifier", amp.specs.rectifier],
+          ["Build time", `${amp.specs.buildHours} hrs`],
+          ["Parts cost", amp.specs.approxCost],
+        ].map(([k, v]) => (
+          <div key={k} className="rounded-lg bg-white border border-stone-200 px-3 py-2">
+            <dt className="text-xs text-stone-500">{k}</dt>
+            <dd className="font-semibold">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <AmpTabs amp={amp} />
+    </div>
+  );
+}

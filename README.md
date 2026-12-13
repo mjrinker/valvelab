@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AmpBench
 
-## Getting Started
-
-First, run the development server:
+A catalog of classic guitar-amp circuits as **interactive schematics**, with build guides, biasing help, parts sourcing, and an editor for modifying circuits or designing new ones. Desktop-first, works on mobile.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev     # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## How it works
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Each schematic is **structured data**, not an image (`src/lib/schematic/types.ts`):
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- **parts**: kind, position, rotation, ref, value, rating, role description, tube pin numbers, typical voltages
+- **wires**: connect `partId.pin` to `partId.pin`, with optional bend points. They stay attached when parts move.
+- **net labels**: same-named labels (B+1, HTR A…) are connected without drawing a wire
 
-## Learn More
+Everything else is derived from this data: rendering, click-for-info, node tracing (`computeNets`), the bill of materials, and supplier links.
 
-To learn more about Next.js, take a look at the following resources:
+| Path | What |
+|---|---|
+| `src/lib/schematic/symbols.tsx` | Symbol library: drawing, pin locations, labels per part kind |
+| `src/lib/schematic/geometry.ts` | Pin positions, orthogonal wire routing, net connectivity |
+| `src/lib/knowledge.ts` | Per-kind explanations, tube data, supplier search links, BOM builder |
+| `src/data/amps/*.ts` | Catalog entries: schematic + build guide + biasing + mods |
+| `src/components/SchematicCanvas.tsx` | SVG renderer with pan / zoom / pinch and hit-testing |
+| `src/components/Editor.tsx` | Editor: move/rotate/wire/add/delete, undo/redo, save, import/export JSON |
+| `src/lib/designs.ts` | `DesignStore` interface (localStorage now; swap in a DB for accounts) |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Adding a catalog amp
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Copy `src/data/amps/5f1.ts`, transcribe the circuit, add it to `CATALOG` in `src/data/catalog.ts`. Leave `verification: "draft"` until someone has checked every value against a reference schematic.
 
-## Deploy on Vercel
+## Roadmap
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Accounts + cloud-saved designs (Supabase auth + Postgres with row-level security behind `DesignStore`)
+- AI-assisted import: upload a scanned schematic, Claude vision drafts the JSON, a human reviews it in the editor
+- More catalog circuits (see "Coming next" on the home page)
+- Layout/wiring diagrams (eyelet board and chassis views) alongside schematics
+- Sharing/forking public designs; electrical rule checks (unconnected pins, cap voltage ratings vs. node voltage)
