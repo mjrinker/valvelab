@@ -615,7 +615,20 @@ const layout: Layout = {
   title: "Fender 5F6 layout",
   source: { kind: "manufacturer", maker: "Fender", reference: "Fender \"Bassman\" Layout, Model 5F6 (Amps1/Fender/Bassman/5F6 NPTw3.pdf, page 2)" },
   notToScale: true,
-  chassis: { x: 0.35, y: 1.1, w: 15.15, h: 6.9, rearLabel: "Controls & inputs (top of drawing)", frontLabel: "Tube sockets (bottom of drawing)" },
+  chassis: {
+    x: 0.35,
+    y: 1.1,
+    w: 15.15,
+    h: 6.9,
+    rearLabel: "Controls & inputs (top of drawing)",
+    frontLabel: "Tube sockets (bottom of drawing)",
+    folds: [{ y: 3.05 }, { y: 6.1 }],
+    panels: [
+      { x: 5.6, y: 2.85, label: "Control panel" },
+      { x: 3.3, y: 5.8, label: "Chassis pan" },
+      { x: 11.5, y: 7.9, label: "Tube panel" },
+    ],
+  },
   boards: [{ id: "MB", kind: "eyelet", label: "Eyelet board", rect: [6.4, 3.55, 8.95, 2.3], terminals: MB }],
   fixtures: [
     // sockets (bottom view); pin numbers on the drawing are illegible: rotations follow the drawn pin-1 positions where readable
