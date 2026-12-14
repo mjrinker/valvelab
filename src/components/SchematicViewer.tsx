@@ -7,6 +7,7 @@ import type { Layout } from "@/lib/layout/types";
 import { computeNets, describePin, splitRef } from "@/lib/schematic/geometry";
 import { buildLayoutModel, describeTerminal } from "@/lib/layout/geometry";
 import SchematicCanvas, { type Target } from "./SchematicCanvas";
+import { LightDrawingsToggle } from "./ThemeProvider";
 import LayoutCanvas, { WIRE_COLORS, type LayoutTarget } from "./LayoutCanvas";
 import { PartInfo, Section } from "./PartInfo";
 import { symbolFor } from "@/lib/schematic/symbols";
@@ -173,6 +174,7 @@ export default function SchematicViewer({
               <Toggle on={pinNums} set={setPinNums}>Pin numbers</Toggle>
             </>
           )}
+          <LightDrawingsToggle />
           {model && view !== "schematic" && (
             <button
               onClick={() => setSel({ type: "issues" })}

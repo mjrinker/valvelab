@@ -77,7 +77,7 @@ export default function CatalogBrowser() {
                       <Link key={a.slug} href={`/amps/${a.slug}`} className="group rounded-xl border border-stone-200 bg-white p-4 shadow-sm hover:shadow-md hover:border-amber-400 transition">
                         <div className="flex items-start justify-between gap-2">
                           <div className="font-bold group-hover:text-amber-700">{a.name}</div>
-                          {a.verification === "draft" && <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Draft</span>}
+                          {a.verification === "needs-review" ? <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Needs review</span> : <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">✓ Verified</span>}
                         </div>
                         <div className="text-xs text-stone-500">
                           {[a.years, a.era].filter(Boolean).join(" · ")}

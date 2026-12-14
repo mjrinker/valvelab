@@ -44,7 +44,7 @@ const index = (AMPS as import("../src/data/types").AmpEntry[]).map((a) => ({
   powerTubes: a.specs.powerTubes,
   bias: a.specs.bias,
   difficulty: a.specs.difficulty,
-  verification: a.verification,
+  verification: a.verification === "verified" ? "verified" : "needs-review",
   hasLayout: Boolean(a.layout),
 }));
 writeFileSync(indexPath, JSON.stringify(index, null, 1) + "\n");

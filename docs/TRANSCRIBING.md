@@ -5,7 +5,7 @@ This is the rulebook for turning a source document (schematic and/or layout PDF 
 ## Ground rules
 
 1. **Be faithful to the source.** Values exactly as printed (`68K`, `.02µF`, `1 MEG`, `25-25` → `25µF` / `25V`). Every part and connection on the drawing goes in. Never "fix", modernize or guess silently.
-2. **When unsure, say so.** Illegible value? Put your best reading and list it in `verificationNote` ("R14 value unclear: read as 47K"). Every entry is `verification: "draft"`.
+2. **When unsure, say so.** Illegible value? Put your best reading and list it in `verificationNote` ("R14 value unclear: read as 47K"). Every entry is `verification: "needs-review"` (published, awaiting community review; `"draft"` is an accepted alias).
 3. **Layouts: follow the manufacturer's drawing when the source has one.** `source: { kind: "manufacturer", ... }`. Positions measured off the drawing. If the source has no layout page, **don't invent one**: leave `layout` out.
 4. **One entry per distinct circuit document.** Exact duplicates (e.g. `5F4 NPTw2.pdf` and `5F4 NPTw2 (1).pdf`) become one entry listing both in `sources`. A document with several models' schematics → one entry per model.
 5. **Only touch your own maker folder** (`src/data/amps/<maker>/`). Never edit shared code (`src/lib`, `src/components`, `src/data/guides.ts`, `catalog.ts`, scripts). If something can't be expressed, use the generic `block`/`xfmr` symbols or `generic` fixture and mention it in your final report.

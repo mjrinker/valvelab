@@ -81,23 +81,23 @@ export default function LayoutCanvas({ schematic, layout, model, selectedPart, h
   const isHi = (partId?: string): boolean => !!partId && (partId === selectedPart || !!highlightParts?.has(partId));
 
   return (
-    <PanZoomSvg bounds={box} className={className} background="#f5f5f4" onTap={onTap && ((h) => onTap(toTarget(h)))}>
+    <PanZoomSvg bounds={box} className={className} background="var(--lay-bg)" onTap={onTap && ((h) => onTap(toTarget(h)))}>
       {/* chassis */}
-      <rect x={P(cx0)} y={P(cy0)} width={P(layout.chassis.w)} height={P(layout.chassis.h)} rx={10} fill="#e7e5e4" stroke="#78716c" strokeWidth={4} />
+      <rect x={P(cx0)} y={P(cy0)} width={P(layout.chassis.w)} height={P(layout.chassis.h)} rx={10} style={{ fill: "var(--lay-chassis)", stroke: "var(--lay-edge)" }} strokeWidth={4} />
       {layout.chassis.rearLabel && (
-        <text x={P(cx0 + layout.chassis.w / 2)} y={P(cy0) - 12} textAnchor="middle" fontSize={16} fill="#78716c" fontWeight={600}>
+        <text x={P(cx0 + layout.chassis.w / 2)} y={P(cy0) - 12} textAnchor="middle" fontSize={16} style={{ fill: "var(--lay-edge)" }} fontWeight={600}>
           {layout.chassis.rearLabel}
         </text>
       )}
       {layout.chassis.frontLabel && (
-        <text x={P(cx0 + layout.chassis.w / 2)} y={P(cy0 + layout.chassis.h) + 28} textAnchor="middle" fontSize={16} fill="#78716c" fontWeight={600}>
+        <text x={P(cx0 + layout.chassis.w / 2)} y={P(cy0 + layout.chassis.h) + 28} textAnchor="middle" fontSize={16} style={{ fill: "var(--lay-edge)" }} fontWeight={600}>
           {layout.chassis.frontLabel}
         </text>
       )}
 
       {layout.notes?.map((n, i) => (
         <foreignObject key={i} x={P(n.x)} y={P(n.y)} width={P(n.w ?? 4)} height={60} pointerEvents="none">
-          <div style={{ fontSize: 13, lineHeight: 1.3, color: "#57534e", fontStyle: "italic" }}>{n.text}</div>
+          <div style={{ fontSize: 13, lineHeight: 1.3, color: "var(--lay-text)", fontStyle: "italic" }}>{n.text}</div>
         </foreignObject>
       ))}
 
@@ -165,7 +165,7 @@ function BoardView({ board: b, highlightTerms }: { board: Board; highlightTerms?
     <g pointerEvents="none">
       <rect x={P(rx)} y={P(ry)} width={P(rw)} height={b.kind === "tagstrip" && grid ? P(0.25) : P(rh)} rx={6} fill={fill} stroke="#6b4f2f" strokeWidth={2} />
       {b.label && (
-        <text x={P(rx) + 6} y={P(ry) - 6} fontSize={13} fontWeight={700} fill="#57534e" stroke="#e7e5e4" strokeWidth={4} paintOrder="stroke">
+        <text x={P(rx) + 6} y={P(ry) - 6} fontSize={13} fontWeight={700} style={{ fill: "var(--lay-text)", stroke: "var(--lay-halo)" }} strokeWidth={4} paintOrder="stroke">
           {b.label}
         </text>
       )}
@@ -198,7 +198,7 @@ function BoardView({ board: b, highlightTerms }: { board: Board; highlightTerms?
       })}
       {grid &&
         b.groundCols?.map((c) => (
-          <text key={c} x={P((b.x ?? 0) + (c - 1) * (b.pitch ?? 0.5))} y={P(ry + rh) + 14} textAnchor="middle" fontSize={10} fill="#57534e">
+          <text key={c} x={P((b.x ?? 0) + (c - 1) * (b.pitch ?? 0.5))} y={P(ry + rh) + 14} textAnchor="middle" fontSize={10} style={{ fill: "var(--lay-text)" }}>
             ⏚
           </text>
         ))}
@@ -232,7 +232,7 @@ function FixtureView({ f, hi, selected, highlightTerms }: { f: Fixture; hi: bool
     const [dx, dy] = at(name);
     const len = Math.hypot(dx, dy) || 1;
     return (
-      <text x={cx + P(dx) + (dx / len) * dist} y={cy + P(dy) + (dy / len) * dist + size / 3} textAnchor="middle" fontSize={size} fontWeight={700} fill="#1c1917">
+      <text x={cx + P(dx) + (dx / len) * dist} y={cy + P(dy) + (dy / len) * dist + size / 3} textAnchor="middle" fontSize={size} fontWeight={700} style={{ fill: "var(--lay-strong)" }}>
         {text}
       </text>
     );
@@ -374,8 +374,7 @@ function FixtureView({ f, hi, selected, highlightTerms }: { f: Fixture; hi: bool
           textAnchor="middle"
           fontSize={f.kind === "joint" ? 10 : 13}
           fontWeight={700}
-          fill={selected ? "#2563eb" : "#292524"}
-          stroke="#e7e5e4"
+          style={{ fill: selected ? "#2563eb" : "var(--lay-strong)", stroke: "var(--lay-halo)" }}
           strokeWidth={4}
           paintOrder="stroke"
           pointerEvents="none"
@@ -432,7 +431,7 @@ function ComponentBody({ part, a, b, hi, selected }: { part: Part; a: Pt; b: Pt;
         textAnchor={vertical ? "start" : "middle"}
         fontSize={12}
         fontWeight={700}
-        fill={selected ? "#2563eb" : "#292524"}
+        style={{ fill: selected ? "#2563eb" : "var(--lay-strong)" }}
         pointerEvents="none"
       >
         {part.ref}
@@ -452,10 +451,10 @@ function WireView({ wire, pts, hi }: { wire: LayoutWire; pts: (Pt | null)[]; hi:
       <polyline points={d} fill="none" stroke="transparent" strokeWidth={16} />
       {hi && <polyline points={d} fill="none" stroke="#f59e0b" strokeWidth={width + 10} strokeOpacity={0.55} strokeLinejoin="round" strokeLinecap="round" />}
       {wire.style === "shielded" && <polyline points={d} fill="none" stroke="#57534e" strokeWidth={width + 6} strokeLinejoin="round" strokeLinecap="round" strokeDasharray="2 3" />}
-      <polyline points={d} fill="none" stroke={bare ? "#57534e" : "#1c1917"} strokeOpacity={0.55} strokeWidth={width + 2} strokeLinejoin="round" strokeLinecap="round" />
+      <polyline points={d} fill="none" style={{ stroke: bare ? "#57534e" : "var(--lay-wire-edge)" }} strokeOpacity={0.55} strokeWidth={width + 2} strokeLinejoin="round" strokeLinecap="round" />
       <polyline points={d} fill="none" stroke={c.fill} strokeWidth={width} strokeLinejoin="round" strokeLinecap="round" />
       {c.stripe && <polyline points={d} fill="none" stroke={c.stripe} strokeWidth={width} strokeDasharray="6 6" strokeLinejoin="round" />}
-      {wire.style === "twisted" && <polyline points={d} fill="none" stroke="#1c1917" strokeOpacity={0.45} strokeWidth={1.2} strokeDasharray="3 5" />}
+      {wire.style === "twisted" && <polyline points={d} fill="none" style={{ stroke: "var(--lay-wire-edge)" }} strokeOpacity={0.45} strokeWidth={1.2} strokeDasharray="3 5" />}
     </g>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { LightDrawingsToggle } from "./ThemeProvider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { Part, PartKind, Rotation, Schematic, Wire } from "@/lib/schematic/types";
@@ -340,6 +341,7 @@ export default function Editor({
         <ToolBtn onClick={() => fileInput.current?.click()}>Import</ToolBtn>
         <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
         <span className="text-sm text-stone-500">{status || (dirty ? "Unsaved changes" : "")}</span>
+        <LightDrawingsToggle className="ml-auto" />
       </div>
       {configured && ready && !user && (
         <div className="text-xs text-stone-500">
