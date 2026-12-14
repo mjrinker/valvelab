@@ -26,7 +26,20 @@ Catalog entries are published as **needs review** (`verification: "needs-review"
 - Reviewers step through the parts in reference order and mark each one **Looks right** or **Report an issue** (wrong value, rating or connection, with a suggested correction and notes).
 - Each reviewer gives the entry an overall sign-off: *matches the originals* or *needs changes*.
 
-Reviews live in Supabase (`part_reviews`, `amp_signoffs`, plus `profiles` for the reviewer's display name, copied from Google at sign-up). Anyone can read them, and only the author can change their own. Once reviews support it, a maintainer fixes any reported issues in the amp file and sets `verification: "verified"`.
+Reviews live in Supabase (`part_reviews`, `amp_signoffs`, plus `profiles` for the reviewer's display name, copied from Google at sign-up). Anyone can read them, and only the author can change their own. **Maintainers** (`profiles.is_admin`) get a **Reviews inbox** (`/admin/reviews`, linked in the header):
+
+1. Every reported issue across the catalog, grouped by amp, with the reporter's suggested correction and notes. Each links straight to that part in review mode (`/amps/<slug>#review=R5`).
+2. Check the original document. If the reporter is right, fix the amp file (**Copy fix list** gives a ready-made request you can paste into Claude Code), deploy, then **Mark fixed**. If the drawing was right, **Decline** with a note. Reporters see the answer on their review. If they change what they reported, it reopens.
+3. **Ready to verify** lists entries with approvals and no open issues. Set `verification: "verified"` in the amp file to mark one verified.
+
+Make yourself a maintainer once, in the Supabase SQL editor:
+
+```sql
+update public.profiles set is_admin = true
+where id = (select id from auth.users where email = 'you@example.com');
+```
+
+Only that SQL (or the service role) can set `is_admin`: users can't change it on their own profile, and resolving goes through the `resolve_part_review` function, which checks it.
 
 ## Themes
 

@@ -1,9 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useAuth } from "./AuthProvider";
+import { useIsAdmin } from "@/lib/reviews";
 
 export default function AuthButton() {
   const { configured, loading, user, signIn, signOut } = useAuth();
+  const admin = useIsAdmin(user?.id);
   if (!configured) return null;
   if (loading) return <span className="ml-auto h-8 w-24 rounded-md bg-stone-800 animate-pulse" />;
   if (!user)
@@ -21,6 +24,11 @@ export default function AuthButton() {
         <img src={avatar} alt="" className="h-7 w-7 rounded-full" referrerPolicy="no-referrer" />
       ) : null}
       <span className="hidden sm:inline text-stone-300 max-w-40 truncate">{name}</span>
+      {admin && (
+        <Link href="/admin/reviews" className="rounded-md bg-amber-500 px-2.5 py-1 font-semibold text-stone-900 hover:bg-amber-400">
+          Reviews inbox
+        </Link>
+      )}
       <button onClick={signOut} className="rounded-md border border-stone-600 px-2.5 py-1 text-stone-200 hover:bg-stone-800">
         Sign out
       </button>

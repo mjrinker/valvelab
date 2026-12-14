@@ -31,7 +31,14 @@ export interface PartReview {
   comment: string | null;
   updated_at: string;
   profiles: Reviewer | null;
+  /** Set by a maintainer: the entry was corrected, or the drawing was right after all */
+  resolution: "fixed" | "declined" | null;
+  resolution_note: string | null;
+  resolved_at: string | null;
 }
+
+/** An issue nobody has dealt with yet. */
+export const isOpenIssue = (r: PartReview) => r.status === "issue" && !r.resolution;
 
 export interface Signoff {
   id: string;
@@ -53,7 +60,7 @@ export type PartReviewState = "issue" | "mine" | "others" | "none";
 
 export function partState(reviews: PartReview[] | undefined, userId: string | undefined): PartReviewState {
   if (!reviews?.length) return "none";
-  if (reviews.some((r) => r.status === "issue")) return "issue";
+  if (reviews.some(isOpenIssue)) return "issue";
   if (userId && reviews.some((r) => r.user_id === userId)) return "mine";
   return "others";
 }
@@ -64,7 +71,8 @@ export const REVIEW_COLORS: Record<Exclude<PartReviewState, "none">, string> = {
   others: "#0d9488",
 };
 
-const PART_REVIEW_COLS = "id, amp_slug, part_id, user_id, status, field, suggestion, comment, updated_at, profiles(display_name, avatar_url)";
+const PART_REVIEW_COLS =
+  "id, amp_slug, part_id, user_id, status, field, suggestion, comment, updated_at, resolution, resolution_note, resolved_at, profiles!part_reviews_user_id_fkey(display_name, avatar_url)";
 const SIGNOFF_COLS = "id, amp_slug, user_id, verdict, comment, updated_at, profiles(display_name, avatar_url)";
 
 /**
@@ -164,7 +172,58 @@ export function useReviews(ampSlug: string, enabled: boolean) {
     [ampSlug, run],
   );
 
-  return { available, loading, loaded, error, byPart, signoffs, reload: load, savePartReview, deletePartReview, saveSignoff, deleteSignoff };
+  const resolve = useCallback(
+    (reviewId: string, resolution: "fixed" | "declined" | null, note?: string) =>
+      run(() => getSupabase()!.rpc("resolve_part_review", { p_id: reviewId, p_resolution: resolution, p_note: note ?? null })),
+    [run],
+  );
+
+  return { available, loading, loaded, error, byPart, signoffs, reload: load, savePartReview, deletePartReview, saveSignoff, deleteSignoff, resolve };
 }
 
 export type ReviewsApi = ReturnType<typeof useReviews>;
+
+/** Whether the signed-in user is a maintainer (profiles.is_admin). */
+export function useIsAdmin(userId: string | undefined): boolean {
+  const [admin, setAdmin] = useState<{ user: string; is: boolean } | null>(null);
+  useEffect(() => {
+    const supabase = getSupabase();
+    if (!supabase || !userId) return;
+    let cancelled = false;
+    supabase
+      .from("profiles")
+      .select("is_admin")
+      .eq("id", userId)
+      .maybeSingle()
+      .then(({ data }) => !cancelled && setAdmin({ user: userId, is: !!data?.is_admin }));
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+  return !!userId && admin?.user === userId && admin.is;
+}
+
+/** Every reported issue across the catalog, newest first (maintainer inbox). */
+export async function fetchAllIssues(): Promise<{ data: PartReview[]; error: string | null }> {
+  const supabase = getSupabase();
+  if (!supabase) return { data: [], error: "Accounts aren't configured" };
+  const { data, error } = await supabase
+    .from("part_reviews")
+    .select(PART_REVIEW_COLS)
+    .eq("status", "issue")
+    .order("updated_at", { ascending: false })
+    .limit(1000);
+  return { data: (data ?? []) as unknown as PartReview[], error: error?.message ?? null };
+}
+
+export async function fetchAllSignoffs(): Promise<Signoff[]> {
+  const { data } = (await getSupabase()?.from("amp_signoffs").select(SIGNOFF_COLS).limit(5000)) ?? { data: [] };
+  return (data ?? []) as unknown as Signoff[];
+}
+
+export async function resolveIssue(reviewId: string, resolution: "fixed" | "declined" | null, note?: string): Promise<string | null> {
+  const supabase = getSupabase();
+  if (!supabase) return "Accounts aren't configured";
+  const { error } = await supabase.rpc("resolve_part_review", { p_id: reviewId, p_resolution: resolution, p_note: note ?? null });
+  return error?.message ?? null;
+}
