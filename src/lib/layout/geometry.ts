@@ -30,6 +30,16 @@ export function fixtureTerminals(f: Fixture): Record<string, [number, number]> {
       for (let i = 1; i <= 9; i++) out[String(i)] = polar(i * 36, 0.33);
       return out;
     }
+    case "mini7": {
+      // Bottom view: gap at 12 o'clock, 7 pins on an 8-position circle, clockwise from the gap.
+      const out: Record<string, [number, number]> = {};
+      for (let i = 1; i <= 7; i++) out[String(i)] = polar(i * 45, 0.3);
+      return out;
+    }
+    case "jacksw":
+      return { tip: [-0.18, -0.45], sleeve: [0.18, -0.45], sw: [0, -0.45] };
+    case "generic":
+      return f.terminals ?? {};
     case "pot":
       return { "1": [-0.25, -0.62], "2": [0, -0.62], "3": [0.25, -0.62] };
     case "jack":
@@ -42,40 +52,59 @@ export function fixtureTerminals(f: Fixture): Record<string, [number, number]> {
       return { L: [-0.25, -0.5], N: [0, -0.5], E: [0.25, -0.5] };
     case "groundlug":
       return { g: [0, 0] };
+    case "joint":
+      return { j: [0, 0] };
     case "transformer": {
       const leads = f.leads ?? [];
       const w = f.w ?? 2;
       const h = f.h ?? 1.5;
       const out: Record<string, [number, number]> = {};
-      leads.forEach((l, i) => (out[l.name] = [-w / 2 + ((i + 1) * w) / (leads.length + 1), h / 2 + 0.3]));
+      leads.forEach((l, i) => (out[l.name] = l.at ?? [-w / 2 + ((i + 1) * w) / (leads.length + 1), h / 2 + 0.3]));
       return out;
     }
   }
 }
 
-function rot(dx: number, dy: number, r = 0): [number, number] {
-  switch (r) {
-    case 90:
-      return [-dy, dx];
-    case 180:
-      return [-dx, -dy];
-    case 270:
-      return [dy, -dx];
-    default:
-      return [dx, dy];
-  }
+export function rot(dx: number, dy: number, r = 0): [number, number] {
+  if (!r) return [dx, dy];
+  const t = (r * Math.PI) / 180;
+  const c = Math.cos(t);
+  const s = Math.sin(t);
+  return [dx * c - dy * s, dx * s + dy * c];
 }
 
-export function boardTerminal(b: Board, row: string, col: number): Pt | null {
-  const r = b.rows.indexOf(row);
-  if (r < 0 || col < 1 || col > b.cols) return null;
-  return { x: b.x + (col - 1) * b.pitch, y: b.y + r * b.rowPitch };
+/** Position of a board terminal by its name ("t5" on a grid board, or any explicit name). */
+export function boardTerminalAt(b: Board, name: string): Pt | null {
+  if (b.terminals) {
+    const t = b.terminals[name];
+    return t ? { x: t[0], y: t[1] } : null;
+  }
+  const m = name.match(/^([a-z]+)(\d+)$/);
+  if (!m || !b.rows || b.x === undefined || b.y === undefined) return null;
+  const r = b.rows.indexOf(m[1]);
+  const col = Number(m[2]);
+  if (r < 0 || col < 1 || col > (b.cols ?? 0)) return null;
+  return { x: b.x + (col - 1) * (b.pitch ?? 0.5), y: b.y + r * (b.rowPitch ?? 1) };
 }
 
 export function boardTerminalNames(b: Board): string[] {
+  if (b.terminals) return Object.keys(b.terminals).map((n) => `${b.id}.${n}`);
   const out: string[] = [];
-  for (const r of b.rows) for (let c = 1; c <= b.cols; c++) out.push(`${b.id}.${r}${c}`);
+  for (const r of b.rows ?? []) for (let c = 1; c <= (b.cols ?? 0); c++) out.push(`${b.id}.${r}${c}`);
   return out;
+}
+
+/** Board outline [x, y, w, h] in inches. */
+export function boardRect(b: Board): [number, number, number, number] {
+  if (b.rect) return b.rect;
+  if (b.terminals) {
+    const pts = Object.values(b.terminals);
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    return [Math.min(...xs) - 0.3, Math.min(...ys) - 0.3, Math.max(...xs) - Math.min(...xs) + 0.6, Math.max(...ys) - Math.min(...ys) + 0.6];
+  }
+  const rows = b.rows?.length ?? 1;
+  return [(b.x ?? 0) - 0.35, (b.y ?? 0) - 0.3, ((b.cols ?? 1) - 1) * (b.pitch ?? 0.5) + 0.7, (rows - 1) * (b.rowPitch ?? 1) + 0.6];
 }
 
 export interface LayoutIndex {
@@ -91,10 +120,7 @@ export function indexLayout(l: Layout): LayoutIndex {
 export function terminalPos(idx: LayoutIndex, ref: string): Pt | null {
   const [id, name] = splitRef(ref);
   const b = idx.boards.get(id);
-  if (b) {
-    const m = name.match(/^([a-z]+)(\d+)$/);
-    return m ? boardTerminal(b, m[1], Number(m[2])) : null;
-  }
+  if (b) return boardTerminalAt(b, name);
   const f = idx.fixtures.get(id);
   if (!f) return null;
   const off = fixtureTerminals(f)[name];
@@ -114,7 +140,7 @@ export function allTerminals(l: Layout): string[] {
 export function chassisTerminals(l: Layout): string[] {
   return [
     ...l.fixtures.filter((f) => f.kind === "groundlug").map((f) => `${f.id}.g`),
-    ...l.boards.flatMap((b) => (b.groundCols ?? []).flatMap((c) => b.rows.map((r) => `${b.id}.${r}${c}`))),
+    ...l.boards.flatMap((b) => (b.groundCols ?? []).flatMap((c) => (b.rows ?? []).map((r) => `${b.id}.${r}${c}`))),
   ];
 }
 
@@ -130,6 +156,7 @@ export function describeTerminal(idx: LayoutIndex, ref: string): string {
   switch (f.kind) {
     case "octal":
     case "noval":
+    case "mini7":
       return `${f.label} socket pin ${name}`;
     case "pot":
       return `${f.label} lug ${name}`;
@@ -137,6 +164,8 @@ export function describeTerminal(idx: LayoutIndex, ref: string): string {
       return `${f.label} ${f.leads?.find((l) => l.name === name)?.label ?? name} lead`;
     case "groundlug":
       return `${f.label} (chassis)`;
+    case "joint":
+      return f.label ? `solder joint (${f.label})` : "solder joint";
     default:
       return `${f.label} ${name}`;
   }
@@ -302,5 +331,7 @@ export function buildLayoutModel(schematic: Schematic, l: Layout): LayoutModel {
 
 export function layoutBounds(l: Layout) {
   const pad = 0.4;
-  return { x: -pad * PPI, y: -pad * PPI - 30, w: (l.chassis.w + pad * 2) * PPI, h: (l.chassis.h + pad * 2) * PPI + 50 };
+  const x0 = l.chassis.x ?? 0;
+  const y0 = l.chassis.y ?? 0;
+  return { x: (x0 - pad) * PPI, y: (y0 - pad) * PPI - 30, w: (l.chassis.w + pad * 2) * PPI, h: (l.chassis.h + pad * 2) * PPI + 50 };
 }

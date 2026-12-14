@@ -1,5 +1,5 @@
 import type { Part, PinRef, Rotation, Schematic, Wire } from "./types";
-import { SYMBOLS } from "./symbols";
+import { symbolFor } from "./symbols";
 
 export type Pt = { x: number; y: number };
 
@@ -20,11 +20,11 @@ export function rotate(dx: number, dy: number, rot: Rotation): [number, number] 
 }
 
 export function pinNames(part: Part): string[] {
-  return Object.keys(SYMBOLS[part.kind].pins);
+  return Object.keys(symbolFor(part).pins);
 }
 
 export function pinPos(part: Part, pin: string): Pt | null {
-  const off = SYMBOLS[part.kind].pins[pin];
+  const off = symbolFor(part).pins[pin];
   if (!off) return null;
   const [dx, dy] = rotate(off[0], off[1], part.rot);
   return { x: part.x + dx, y: part.y + dy };
@@ -162,7 +162,7 @@ export function bounds(s: Schematic): { x: number; y: number; w: number; h: numb
     x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x); y2 = Math.max(y2, y);
   };
   for (const p of s.parts) {
-    const r = SYMBOLS[p.kind].extent;
+    const r = symbolFor(p).extent;
     grow(p.x - r, p.y - r);
     grow(p.x + r, p.y + r);
   }
@@ -180,7 +180,7 @@ export function describePin(s: Schematic, ref: PinRef): string {
   const [pid, pin] = splitRef(ref);
   const p = s.parts.find((q) => q.id === pid);
   if (!p) return ref;
-  const sym = SYMBOLS[p.kind];
+  const sym = symbolFor(p);
   if (p.kind === "netlabel") return `label ${p.label}`;
   if (p.kind === "ground") return "ground";
   if (p.kind === "junction") return "junction";

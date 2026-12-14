@@ -41,3 +41,7 @@ yarn-error.log*
 next-env.d.ts
 
 !.env.example
+
+# generated catalog files
+/src/data/registry.ts
+/src/data/catalog-index.json

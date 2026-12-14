@@ -47,8 +47,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </div>
         <main className="flex-1 mx-auto w-full max-w-[1600px] px-4 py-6">{children}</main>
         <footer className="border-t border-stone-200 text-xs text-stone-500 px-4 py-6 text-center">
-          Fender®, Marshall®, Vox® and Gibson® are trademarks of their respective owners and are used only to identify the
-          original circuits. ValveLab is not affiliated with or endorsed by them.
+          Manufacturer and model names (Fender®, Marshall®, Vox®, Gibson® and others) are trademarks of their respective owners and are used only to
+          identify the original circuits. ValveLab is not affiliated with or endorsed by any of them.
         </footer>
         </AuthProvider>
       </body>

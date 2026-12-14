@@ -276,7 +276,7 @@ export default function Editor({
       const sym = SYMBOLS[tool.kind];
       return (
         <g transform={`translate(${snap(hover.x)},${snap(hover.y)})`} opacity={0.45} pointerEvents="none" fill="none" stroke="#2563eb" strokeWidth={1.8}>
-          {sym.draw() ?? <rect x={0} y={-8} width={40} height={16} />}
+          {sym.draw({ id: "ghost", kind: tool.kind, x: 0, y: 0, rot: 0, ...sym.defaults }) ?? <rect x={0} y={-8} width={40} height={16} />}
         </g>
       );
     }
@@ -314,7 +314,7 @@ export default function Editor({
           onChange={(e) => e.target.value && setTool({ t: "place", kind: e.target.value as PartKind })}
         >
           <option value="">+ Add part…</option>
-          {(["Passive", "Tubes", "Magnetics", "I/O", "Power", "Wiring"] as const).map((cat) => (
+          {(["Passive", "Tubes", "Magnetics", "I/O", "Power", "Wiring", "Other"] as const).map((cat) => (
             <optgroup key={cat} label={cat}>
               {PALETTE.filter((k) => SYMBOLS[k].category === cat).map((k) => (
                 <option key={k} value={k}>{SYMBOLS[k].name}</option>

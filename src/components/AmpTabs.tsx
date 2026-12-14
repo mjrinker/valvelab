@@ -14,7 +14,7 @@ export default function AmpTabs({ amp }: { amp: AmpEntry }) {
   return (
     <div>
       <div className="mb-4 flex gap-1 overflow-x-auto border-b border-stone-300">
-        {TABS.filter((t) => t !== "Wiring" || amp.layout).map((t) => (
+        {TABS.filter((t) => (t !== "Wiring" || amp.layout) && (t !== "Mods" || amp.mods.length > 0)).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}

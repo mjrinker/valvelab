@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { getAmp } from "@/data/catalog";
+import { getAmpSummary } from "@/data/catalog-client";
 import SchematicViewer from "./SchematicViewer";
 import BomTable from "./BomTable";
 import DesignStatus from "./DesignStatus";
@@ -13,7 +13,7 @@ export default function DesignViewer({ id }: { id: string }) {
   const [tab, setTab] = useState<"Schematic" | "Parts">("Schematic");
   if (state.status !== "ok") return <DesignStatus state={state} />;
   const d = state.design;
-  const base = d.basedOn ? getAmp(d.basedOn) : undefined;
+  const base = d.basedOn ? getAmpSummary(d.basedOn) : undefined;
 
   return (
     <div className="space-y-4">

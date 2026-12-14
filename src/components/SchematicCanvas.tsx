@@ -3,7 +3,7 @@
 import { useMemo, type ReactNode } from "react";
 import PanZoomSvg, { type Hit } from "./PanZoomSvg";
 import type { Part, Schematic } from "@/lib/schematic/types";
-import { SYMBOLS } from "@/lib/schematic/symbols";
+import { symbolFor } from "@/lib/schematic/symbols";
 import { bounds, pinNames, pinPos, wireCounts, wirePoints, type Pt } from "@/lib/schematic/geometry";
 
 export type Target = { type: "part"; id: string } | { type: "pin"; ref: string } | { type: "wire"; id: string } | { type: "bg" };
@@ -115,7 +115,7 @@ export default function SchematicCanvas({
 
         {/* parts */}
         {schematic.parts.map((p) => {
-          const sym = SYMBOLS[p.kind];
+          const sym = symbolFor(p);
           const color = strokeFor(p);
           if (p.kind === "netlabel") return <NetLabel key={p.id} part={p} color={color} showVoltage={showVoltages} />;
           const lab = sym.label?.(p.rot);
@@ -125,7 +125,7 @@ export default function SchematicCanvas({
               <g transform={`translate(${p.x},${p.y}) rotate(${p.rot})`}>
                 <rect x={-e} y={-e * 0.7} width={e * 2} height={e * 1.4} fill="transparent" />
                 <g fill="none" stroke="currentColor" strokeWidth={p.id === selectedPart ? 2.4 : 1.8} strokeLinecap="round" strokeLinejoin="round">
-                  {sym.draw()}
+                  {sym.draw(p)}
                 </g>
               </g>
               {lab && (p.ref || p.value) && (

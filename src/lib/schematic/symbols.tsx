@@ -1,18 +1,20 @@
 import type { ReactNode } from "react";
-import type { PartKind, Rotation } from "./types";
+import type { Part, PartKind, Rotation } from "./types";
 
 type LabelPos = { x: number; y: number; anchor: "start" | "middle" | "end" };
 
 export interface SymbolDef {
   name: string;
-  category: "Passive" | "Tubes" | "Magnetics" | "I/O" | "Power" | "Wiring";
+  category: "Passive" | "Tubes" | "Magnetics" | "I/O" | "Power" | "Wiring" | "Other";
   /** Pin offsets at rotation 0 */
   pins: Record<string, [number, number]>;
   pinLabels?: Record<string, string>;
   /** Rough radius used for bounds + hit area */
   extent: number;
   /** Drawing at rotation 0 in local coords, stroke = currentColor */
-  draw: () => ReactNode;
+  draw: (p: Part) => ReactNode;
+  /** Generic kinds compute their pins (and size) from the part's own data. */
+  resolve?: (p: Part) => { pins: Record<string, [number, number]>; pinLabels?: Record<string, string>; extent: number };
   /** Where the ref/value text goes (unrotated, relative to part origin) */
   label?: (rot: Rotation) => LabelPos | null;
   defaults: { ref?: string; value?: string; rating?: string; label?: string };
@@ -342,7 +344,167 @@ export const SYMBOLS: Record<PartKind, SymbolDef> = {
     label: () => null,
     defaults: { label: "B+1" },
   },
+  jacksw: {
+    name: "¼\" jack (switched)",
+    category: "I/O",
+    pins: { T: [30, 0], S: [30, 20], SW: [30, -20] },
+    pinLabels: { T: "tip", S: "sleeve", SW: "switch contact (touches tip with no plug)" },
+    extent: 34,
+    draw: () => (
+      <>
+        <rect x={-34} y={-10} width={14} height={36} rx={2} />
+        <path d="M30,0 L-2,0 L-8,-6 L-14,0 M30,20 L-20,20 M30,-20 L4,-20 L4,-4" />
+        <path d="M1,-8 L4,-3 L7,-8" />
+      </>
+    ),
+    label: () => ({ x: -14, y: -30, anchor: "middle" }),
+    defaults: { ref: "J", value: "Input" },
+  },
+  spdt: {
+    name: "Switch (SPDT)",
+    category: "Power",
+    pins: { C: [-30, 0], A: [30, -10], B: [30, 10] },
+    pinLabels: { C: "common", A: "throw A", B: "throw B" },
+    extent: 30,
+    draw: () => (
+      <>
+        <path d="M-30,0 L-12,0 M-12,0 L10,-9 M12,-10 L30,-10 M12,10 L30,10" />
+        <circle cx={-12} cy={0} r={2.5} />
+        <circle cx={12} cy={-10} r={2.5} />
+        <circle cx={12} cy={10} r={2.5} />
+      </>
+    ),
+    label: () => ({ x: 0, y: -26, anchor: "middle" }),
+    defaults: { ref: "SW", value: "Selector" },
+  },
+  xfmr: {
+    name: "Transformer (any windings)",
+    category: "Magnetics",
+    pins: {},
+    extent: 60,
+    resolve: (p) => xfmrGeometry(p).resolved,
+    draw: (p) => xfmrGeometry(p).draw,
+    label: () => null,
+    defaults: { ref: "T", value: "Transformer" },
+  },
+  block: {
+    name: "Block (any pins)",
+    category: "Other",
+    pins: {},
+    extent: 40,
+    resolve: (p) => blockGeometry(p).resolved,
+    draw: (p) => blockGeometry(p).draw,
+    label: () => null,
+    defaults: { ref: "U", value: "Block" },
+  },
 };
+
+
+/* ---------- Generic transformer and block geometry ---------- */
+
+type Resolved = { pins: Record<string, [number, number]>; pinLabels?: Record<string, string>; extent: number };
+
+/** Windings stack top-to-bottom on each side, pins 20 apart, 30 between windings, centered on the origin. */
+export function xfmrGeometry(p: Part): { resolved: Resolved; draw: ReactNode } {
+  const windings = p.windings?.length ? p.windings : [{ side: "L" as const, pins: ["1", "2"] }, { side: "R" as const, pins: ["3", "4"] }];
+  const pins: Record<string, [number, number]> = {};
+  const pinLabels: Record<string, string> = {};
+  const parts: ReactNode[] = [];
+  let maxH = 0;
+  for (const side of ["L", "R"] as const) {
+    const ws = windings.filter((w) => w.side === side);
+    const height = ws.reduce((h, w) => h + Math.max(1, w.pins.length - 1) * 20, 0) + Math.max(0, ws.length - 1) * 30;
+    maxH = Math.max(maxH, height);
+    let y = -Math.round(height / 2 / 10) * 10;
+    const px = side === "L" ? -50 : 50;
+    const cx = side === "L" ? -12 : 12;
+    const dir = side === "L" ? -1 : 1;
+    for (const [wi, w] of ws.entries()) {
+      const n = Math.max(2, w.pins.length);
+      const y0 = y;
+      const y1 = y + (n - 1) * 20;
+      w.pins.forEach((name, i) => {
+        const py = w.pins.length === 1 ? y0 : y0 + i * 20;
+        pins[name] = [px, py];
+        const tap = i === 0 || i === w.pins.length - 1 ? "" : " (tap)";
+        pinLabels[name] = `${w.label ?? (side === "L" ? "primary" : "secondary")}${tap}`;
+        parts.push(<path key={`${side}${wi}l${i}`} d={`M${px},${py} L${cx + (tap ? dir * 5 : 0)},${py}`} />);
+      });
+      let d = `M${cx},${y0}`;
+      for (let b = 0; b < (y1 - y0) / 10; b++) d += ` a5,5 0 0 ${dir === 1 ? 1 : 0} 0,10`;
+      parts.push(<path key={`${side}${wi}c`} d={d} />);
+      if (w.label)
+        parts.push(
+          <text key={`${side}${wi}t`} x={side === "L" ? px + 4 : px - 4} y={y0 - 4} fontSize={8} stroke="none" fill="currentColor" textAnchor={side === "L" ? "start" : "end"}>
+            {w.label}
+          </text>,
+        );
+      y = y1 + 30;
+    }
+  }
+  const half = Math.max(30, Math.round(maxH / 2) + 6);
+  parts.push(<path key="core" d={`M-3,${-half} L-3,${half} M3,${-half} L3,${half}`} />);
+  parts.push(
+    <text key="ref" x={0} y={-half - 18} fontSize={11} fontWeight={700} stroke="none" fill="currentColor" textAnchor="middle">
+      {p.ref}
+    </text>,
+    <text key="val" x={0} y={-half - 6} fontSize={9} stroke="none" fill="currentColor" textAnchor="middle">
+      {p.value}
+    </text>,
+  );
+  return { resolved: { pins, pinLabels, extent: Math.max(55, half + 30) }, draw: <>{parts}</> };
+}
+
+/** Rectangle with named pins on its sides, 20 apart; pin stubs 20 long. */
+export function blockGeometry(p: Part): { resolved: Resolved; draw: ReactNode } {
+  const bp = p.blockPins?.length ? p.blockPins : [{ name: "1", side: "L" as const }, { name: "2", side: "R" as const }];
+  const count = (s: string) => bp.filter((b) => b.side === s).length;
+  // wide enough for the value text plus pin labels on both sides
+  const maxLabel = (side: string) => Math.max(0, ...bp.filter((b) => b.side === side).map((b) => (b.label ?? b.name).length));
+  const textW = (p.value ?? "").length * 5 + (maxLabel("L") + maxLabel("R")) * 4.2 + 16;
+  const w = Math.max(60, (Math.max(count("T"), count("B")) + 1) * 20, Math.ceil(textW / 20) * 20);
+  const h = Math.max(40, (Math.max(count("L"), count("R")) + 1) * 20);
+  const pins: Record<string, [number, number]> = {};
+  const pinLabels: Record<string, string> = {};
+  const parts: ReactNode[] = [<rect key="box" x={-w / 2} y={-h / 2} width={w} height={h} rx={3} />];
+  const idx: Record<string, number> = { L: 0, R: 0, T: 0, B: 0 };
+  for (const b of bp) {
+    const i = ++idx[b.side];
+    let pos: [number, number];
+    let inner: [number, number];
+    if (b.side === "L") { pos = [-w / 2 - 20, -h / 2 + i * 20]; inner = [-w / 2, pos[1]]; }
+    else if (b.side === "R") { pos = [w / 2 + 20, -h / 2 + i * 20]; inner = [w / 2, pos[1]]; }
+    else if (b.side === "T") { pos = [-w / 2 + i * 20, -h / 2 - 20]; inner = [pos[0], -h / 2]; }
+    else { pos = [-w / 2 + i * 20, h / 2 + 20]; inner = [pos[0], h / 2]; }
+    pins[b.name] = pos;
+    pinLabels[b.name] = b.label ?? b.name;
+    parts.push(<path key={`s${b.name}`} d={`M${pos[0]},${pos[1]} L${inner[0]},${inner[1]}`} />);
+    const tx = b.side === "L" ? inner[0] + 3 : b.side === "R" ? inner[0] - 3 : inner[0];
+    const ty = b.side === "T" ? inner[1] + 9 : b.side === "B" ? inner[1] - 3 : inner[1] + 3;
+    parts.push(
+      <text key={`t${b.name}`} x={tx} y={ty} fontSize={7} stroke="none" fill="currentColor" textAnchor={b.side === "L" ? "start" : b.side === "R" ? "end" : "middle"}>
+        {b.label ?? b.name}
+      </text>,
+    );
+  }
+  parts.push(
+    <text key="ref" x={0} y={-2} fontSize={10} fontWeight={700} stroke="none" fill="currentColor" textAnchor="middle">
+      {p.ref}
+    </text>,
+    <text key="val" x={0} y={10} fontSize={8} stroke="none" fill="currentColor" textAnchor="middle">
+      {p.value}
+    </text>,
+  );
+  return { resolved: { pins, pinLabels, extent: Math.max(w, h) / 2 + 20 }, draw: <>{parts}</> };
+}
+
+/** Symbol definition with pins resolved for this specific part (generic kinds compute their own). */
+export function symbolFor(p: Part): SymbolDef {
+  const def = SYMBOLS[p.kind];
+  if (!def.resolve) return def;
+  const r = def.resolve(p);
+  return { ...def, pins: r.pins, pinLabels: r.pinLabels, extent: r.extent };
+}
 
 export const PALETTE: PartKind[] = [
   "resistor",
@@ -357,12 +519,16 @@ export const PALETTE: PartKind[] = [
   "pt",
   "choke",
   "jack",
+  "jacksw",
   "speaker",
   "fuse",
   "switch",
+  "spdt",
   "acin",
   "lamp",
   "ground",
   "junction",
   "netlabel",
+  "xfmr",
+  "block",
 ];

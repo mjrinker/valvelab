@@ -9,7 +9,7 @@ import { buildLayoutModel, describeTerminal } from "@/lib/layout/geometry";
 import SchematicCanvas, { type Target } from "./SchematicCanvas";
 import LayoutCanvas, { WIRE_COLORS, type LayoutTarget } from "./LayoutCanvas";
 import { PartInfo, Section } from "./PartInfo";
-import { SYMBOLS } from "@/lib/schematic/symbols";
+import { symbolFor } from "@/lib/schematic/symbols";
 
 type View = "schematic" | "layout" | "split";
 type Sel =
@@ -302,7 +302,7 @@ function leadName(schematic: Schematic, pin: string): string {
   const [pid, name] = splitRef(pin);
   const part = schematic.parts.find((p) => p.id === pid);
   if (!part) return pin;
-  const label = SYMBOLS[part.kind].pinLabels?.[name] ?? `Lead ${name}`;
+  const label = symbolFor(part).pinLabels?.[name] ?? `Lead ${name}`;
   const num = part.pinNums?.[name];
   return num ? `${label} (${/^\d+$/.test(num) ? `pin ${num}` : `${num} lead`})` : label;
 }

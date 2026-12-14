@@ -3,7 +3,7 @@
 import { useMemo, type ReactNode } from "react";
 import type { Part, Schematic } from "@/lib/schematic/types";
 import type { Board, Fixture, Layout, LayoutWire, WireColor } from "@/lib/layout/types";
-import { PPI, boardTerminalNames, fixtureTerminals, layoutBounds, terminalPos, type LayoutModel, type Pt } from "@/lib/layout/geometry";
+import { PPI, boardRect, boardTerminalAt, boardTerminalNames, fixtureTerminals, layoutBounds, rot, terminalPos, type LayoutModel, type Pt } from "@/lib/layout/geometry";
 import PanZoomSvg, { type Hit } from "./PanZoomSvg";
 
 export type LayoutTarget =
@@ -74,6 +74,8 @@ function resistorBands(value?: string): string[] | null {
 
 export default function LayoutCanvas({ schematic, layout, model, selectedPart, highlightWires, highlightTerms, highlightParts, onTap, className }: Props) {
   const box = useMemo(() => layoutBounds(layout), [layout]);
+  const cx0 = layout.chassis.x ?? 0;
+  const cy0 = layout.chassis.y ?? 0;
   const parts = useMemo(() => new Map(schematic.parts.map((p) => [p.id, p])), [schematic]);
   const pos = (ref: string) => terminalPos(model.idx, ref);
   const isHi = (partId?: string): boolean => !!partId && (partId === selectedPart || !!highlightParts?.has(partId));
@@ -81,14 +83,14 @@ export default function LayoutCanvas({ schematic, layout, model, selectedPart, h
   return (
     <PanZoomSvg bounds={box} className={className} background="#f5f5f4" onTap={onTap && ((h) => onTap(toTarget(h)))}>
       {/* chassis */}
-      <rect x={0} y={0} width={P(layout.chassis.w)} height={P(layout.chassis.h)} rx={10} fill="#e7e5e4" stroke="#78716c" strokeWidth={4} />
+      <rect x={P(cx0)} y={P(cy0)} width={P(layout.chassis.w)} height={P(layout.chassis.h)} rx={10} fill="#e7e5e4" stroke="#78716c" strokeWidth={4} />
       {layout.chassis.rearLabel && (
-        <text x={P(layout.chassis.w) / 2} y={-12} textAnchor="middle" fontSize={16} fill="#78716c" fontWeight={600}>
+        <text x={P(cx0 + layout.chassis.w / 2)} y={P(cy0) - 12} textAnchor="middle" fontSize={16} fill="#78716c" fontWeight={600}>
           {layout.chassis.rearLabel}
         </text>
       )}
       {layout.chassis.frontLabel && (
-        <text x={P(layout.chassis.w) / 2} y={P(layout.chassis.h) + 28} textAnchor="middle" fontSize={16} fill="#78716c" fontWeight={600}>
+        <text x={P(cx0 + layout.chassis.w / 2)} y={P(cy0 + layout.chassis.h) + 28} textAnchor="middle" fontSize={16} fill="#78716c" fontWeight={600}>
           {layout.chassis.frontLabel}
         </text>
       )}
@@ -156,29 +158,26 @@ export default function LayoutCanvas({ schematic, layout, model, selectedPart, h
 }
 
 function BoardView({ board: b, highlightTerms }: { board: Board; highlightTerms?: Set<string> }) {
-  const x1 = P(b.x - 0.35);
-  const y1 = P(b.y - 0.3);
-  const w = P((b.cols - 1) * b.pitch + 0.7);
-  const h = P((b.rows.length - 1) * b.rowPitch + 0.6);
+  const [rx, ry, rw, rh] = boardRect(b);
   const fill = b.kind === "eyelet" ? "#c8a46b" : b.kind === "turret" ? "#7c5a35" : "#d6d3d1";
+  const grid = !b.terminals;
   return (
     <g pointerEvents="none">
-      <rect x={x1} y={y1} width={w} height={b.kind === "tagstrip" ? P(0.25) : h} rx={6} fill={fill} stroke="#6b4f2f" strokeWidth={2} />
+      <rect x={P(rx)} y={P(ry)} width={P(rw)} height={b.kind === "tagstrip" && grid ? P(0.25) : P(rh)} rx={6} fill={fill} stroke="#6b4f2f" strokeWidth={2} />
       {b.label && (
-        <text x={x1 + 6} y={y1 - 6} fontSize={13} fontWeight={700} fill="#57534e" stroke="#e7e5e4" strokeWidth={4} paintOrder="stroke">
+        <text x={P(rx) + 6} y={P(ry) - 6} fontSize={13} fontWeight={700} fill="#57534e" stroke="#e7e5e4" strokeWidth={4} paintOrder="stroke">
           {b.label}
         </text>
       )}
-      {boardTerminalNames(b).map((name) => {
-        const [, t] = name.split(".");
-        const m = t.match(/^([a-z]+)(\d+)$/)!;
-        const r = b.rows.indexOf(m[1]);
-        const c = Number(m[2]);
-        const cx = P(b.x + (c - 1) * b.pitch);
-        const cy = P(b.y + r * b.rowPitch);
-        const hot = highlightTerms?.has(name);
+      {boardTerminalNames(b).map((full) => {
+        const name = full.slice(b.id.length + 1);
+        const at = boardTerminalAt(b, name)!;
+        const cx = P(at.x);
+        const cy = P(at.y);
+        const hot = highlightTerms?.has(full);
+        const m = grid ? name.match(/^([a-z]+)(\d+)$/) : null;
         return (
-          <g key={name}>
+          <g key={full}>
             {b.kind === "turret" ? (
               <circle cx={cx} cy={cy} r={9} fill="#e5e7eb" stroke={hot ? "#f59e0b" : "#6b7280"} strokeWidth={hot ? 4 : 2} />
             ) : b.kind === "tagstrip" ? (
@@ -189,19 +188,20 @@ function BoardView({ board: b, highlightTerms }: { board: Board; highlightTerms?
                 <circle cx={cx} cy={cy} r={2.5} fill="#3b2f1b" />
               </>
             )}
-            {r === 0 && (
+            {m && b.rows?.indexOf(m[1]) === 0 && (
               <text x={cx} y={cy - 13} textAnchor="middle" fontSize={9} fill="#57534e">
-                {c}
+                {m[2]}
               </text>
             )}
           </g>
         );
       })}
-      {b.groundCols?.map((c) => (
-        <text key={c} x={P(b.x + (c - 1) * b.pitch)} y={y1 + h + 14} textAnchor="middle" fontSize={10} fill="#57534e">
-          ⏚
-        </text>
-      ))}
+      {grid &&
+        b.groundCols?.map((c) => (
+          <text key={c} x={P((b.x ?? 0) + (c - 1) * (b.pitch ?? 0.5))} y={P(ry + rh) + 14} textAnchor="middle" fontSize={10} fill="#57534e">
+            ⏚
+          </text>
+        ))}
     </g>
   );
 }
@@ -209,12 +209,17 @@ function BoardView({ board: b, highlightTerms }: { board: Board; highlightTerms?
 function FixtureView({ f, hi, selected, highlightTerms }: { f: Fixture; hi: boolean; selected: boolean; highlightTerms?: Set<string> }) {
   const cx = P(f.x);
   const cy = P(f.y);
+  const r0 = f.rot ?? 0;
   const stroke = selected ? "#2563eb" : hi ? "#d97706" : "#292524";
   const sw = selected || hi ? 5 : 2;
-  const terms = Object.entries(fixtureTerminals(f));
-  const termDot = (name: string, dx: number, dy: number, label?: ReactNode) => {
-    const ref = `${f.id}.${name}`;
-    const hot = highlightTerms?.has(ref);
+  /** terminal offsets with the fixture's rotation applied (inches) */
+  const terms = Object.entries(fixtureTerminals(f)).map(([name, [dx, dy]]) => [name, rot(dx, dy, r0)] as [string, [number, number]]);
+  const at = (name: string) => terms.find((t) => t[0] === name)?.[1] ?? [0, 0];
+  /** body drawn in un-rotated local coords, rotated as a group (text inside stays with the body) */
+  const rotated = (children: ReactNode) => <g transform={r0 ? `rotate(${r0}, ${cx}, ${cy})` : undefined}>{children}</g>;
+  const termDot = (name: string, label?: ReactNode) => {
+    const [dx, dy] = at(name);
+    const hot = highlightTerms?.has(`${f.id}.${name}`);
     return (
       <g key={name}>
         <circle cx={cx + P(dx)} cy={cy + P(dy)} r={7} fill={hot ? "#fbbf24" : "#d6d3d1"} stroke="#44403c" strokeWidth={1.5} />
@@ -222,35 +227,41 @@ function FixtureView({ f, hi, selected, highlightTerms }: { f: Fixture; hi: bool
       </g>
     );
   };
+  /** label placed just outside a terminal, away from the fixture center, always upright */
+  const outsideLabel = (name: string, text: string, dist = 15, size = 11) => {
+    const [dx, dy] = at(name);
+    const len = Math.hypot(dx, dy) || 1;
+    return (
+      <text x={cx + P(dx) + (dx / len) * dist} y={cy + P(dy) + (dy / len) * dist + size / 3} textAnchor="middle" fontSize={size} fontWeight={700} fill="#1c1917">
+        {text}
+      </text>
+    );
+  };
+  const aboveLabel = (name: string, text: string, size = 10) => {
+    const [dx, dy] = at(name);
+    return (
+      <text x={cx + P(dx)} y={cy + P(dy) - 12} textAnchor="middle" fontSize={size} fontWeight={700}>
+        {text}
+      </text>
+    );
+  };
 
   let body: ReactNode = null;
   switch (f.kind) {
     case "octal":
-    case "noval": {
-      const r = f.kind === "octal" ? 60 : 48;
+    case "noval":
+    case "mini7": {
+      const r = f.kind === "octal" ? 60 : f.kind === "noval" ? 48 : 44;
       body = (
         <>
-          <circle cx={cx} cy={cy} r={r} fill="#44403c" stroke={stroke} strokeWidth={sw} />
-          {f.kind === "octal" ? (
-            <rect x={cx - 6} y={cy - r + 2} width={12} height={14} fill="#e7e5e4" />
-          ) : (
-            <circle cx={cx} cy={cy - 33} r={5} fill="#e7e5e4" />
+          {rotated(
+            <>
+              <circle cx={cx} cy={cy} r={r} fill="#44403c" stroke={stroke} strokeWidth={sw} />
+              {f.kind === "octal" ? <rect x={cx - 6} y={cy - r + 2} width={12} height={14} fill="#e7e5e4" /> : <circle cx={cx} cy={cy - r + 14} r={5} fill="#e7e5e4" />}
+              <circle cx={cx} cy={cy} r={f.kind === "octal" ? 14 : 8} fill="#292524" />
+            </>,
           )}
-          <circle cx={cx} cy={cy} r={f.kind === "octal" ? 14 : 8} fill="#292524" />
-          {terms.map(([name, [dx, dy]]) => {
-            // number just outside the pin, away from center
-            const len = Math.hypot(dx, dy) || 1;
-            const lx = cx + P(dx) + (dx / len) * 15;
-            const ly = cy + P(dy) + (dy / len) * 15 + 4;
-            return termDot(
-              name,
-              dx,
-              dy,
-              <text x={lx} y={ly} textAnchor="middle" fontSize={11} fontWeight={700} fill="#1c1917">
-                {name}
-              </text>,
-            );
-          })}
+          {terms.map(([name]) => termDot(name, outsideLabel(name, name)))}
         </>
       );
       break;
@@ -258,39 +269,46 @@ function FixtureView({ f, hi, selected, highlightTerms }: { f: Fixture; hi: bool
     case "pot":
       body = (
         <>
-          <circle cx={cx} cy={cy} r={45} fill="#a8a29e" stroke={stroke} strokeWidth={sw} />
-          <rect x={cx - 34} y={cy - 56} width={68} height={14} rx={3} fill="#78716c" />
-          {terms.map(([name, [dx, dy]]) =>
-            termDot(
-              name,
-              dx,
-              dy,
-              <text x={cx + P(dx)} y={cy + P(dy) - 12} textAnchor="middle" fontSize={11} fontWeight={700}>
-                {name}
-              </text>,
-            ),
+          {rotated(
+            <>
+              <circle cx={cx} cy={cy} r={45} fill="#a8a29e" stroke={stroke} strokeWidth={sw} />
+              <rect x={cx - 34} y={cy - 56} width={68} height={14} rx={3} fill="#78716c" />
+            </>,
           )}
+          {terms.map(([name]) => termDot(name, aboveLabel(name, name, 11)))}
         </>
       );
       break;
     case "transformer": {
       const w = P(f.w ?? 2);
       const h = P(f.h ?? 1.5);
+      const circle = f.shape === "circle";
       body = (
         <>
-          <rect x={cx - w / 2} y={cy - h / 2} width={w} height={h} rx={8} fill="#3f3f46" stroke={stroke} strokeWidth={sw} />
-          <text x={cx} y={cy + 5} textAnchor="middle" fontSize={Math.min(15, (w / f.label.length) * 1.7)} fontWeight={700} fill="#fafaf9">
+          {rotated(
+            circle ? (
+              <circle cx={cx} cy={cy} r={w / 2} fill="#3f3f46" stroke={stroke} strokeWidth={sw} />
+            ) : (
+              <rect x={cx - w / 2} y={cy - h / 2} width={w} height={h} rx={8} fill="#3f3f46" stroke={stroke} strokeWidth={sw} />
+            ),
+          )}
+          <text x={cx} y={cy + 5} textAnchor="middle" fontSize={Math.min(15, (w / Math.max(4, f.label.length)) * 1.7)} fontWeight={700} fill="#fafaf9" pointerEvents="none">
             {f.label}
           </text>
           {f.leads?.map((l) => {
-            const [dx, dy] = fixtureTerminals(f)[l.name];
+            const [dx, dy] = at(l.name);
             const c = WIRE_COLORS[l.color];
+            // lead runs from the body edge toward the terminal
+            const len = Math.hypot(dx, dy) || 1;
+            const edge = circle ? w / 2 : Math.min(w, h) / 2;
+            const sx = l.at ? cx + (dx / len) * edge : cx + P(dx);
+            const sy = l.at ? cy + (dy / len) * edge : cy + h / 2;
             return (
               <g key={l.name}>
-                <line x1={cx + P(dx)} y1={cy + h / 2} x2={cx + P(dx)} y2={cy + P(dy)} stroke="#44403c" strokeWidth={7} />
-                <line x1={cx + P(dx)} y1={cy + h / 2} x2={cx + P(dx)} y2={cy + P(dy)} stroke={c.fill} strokeWidth={5} />
-                {c.stripe && <line x1={cx + P(dx)} y1={cy + h / 2} x2={cx + P(dx)} y2={cy + P(dy)} stroke={c.stripe} strokeWidth={5} strokeDasharray="4 4" />}
-                {termDot(l.name, dx, dy)}
+                <line x1={sx} y1={sy} x2={cx + P(dx)} y2={cy + P(dy)} stroke="#44403c" strokeWidth={7} />
+                <line x1={sx} y1={sy} x2={cx + P(dx)} y2={cy + P(dy)} stroke={c.fill} strokeWidth={5} />
+                {c.stripe && <line x1={sx} y1={sy} x2={cx + P(dx)} y2={cy + P(dy)} stroke={c.stripe} strokeWidth={5} strokeDasharray="4 4" />}
+                {termDot(l.name)}
               </g>
             );
           })}
@@ -299,19 +317,11 @@ function FixtureView({ f, hi, selected, highlightTerms }: { f: Fixture; hi: bool
       break;
     }
     case "jack":
+    case "jacksw":
       body = (
         <>
-          <rect x={cx - 25} y={cy - 30} width={50} height={60} rx={6} fill="#a8a29e" stroke={stroke} strokeWidth={sw} />
-          {terms.map(([name, [dx, dy]]) =>
-            termDot(
-              name,
-              dx,
-              dy,
-              <text x={cx + P(dx)} y={cy + P(dy) - 12} textAnchor="middle" fontSize={10}>
-                {name === "tip" ? "T" : "S"}
-              </text>,
-            ),
-          )}
+          {rotated(<rect x={cx - 25} y={cy - 30} width={50} height={60} rx={6} fill="#a8a29e" stroke={stroke} strokeWidth={sw} />)}
+          {terms.map(([name]) => termDot(name, aboveLabel(name, name === "tip" ? "T" : name === "sleeve" ? "S" : "SW")))}
         </>
       );
       break;
@@ -323,32 +333,53 @@ function FixtureView({ f, hi, selected, highlightTerms }: { f: Fixture; hi: bool
         </>
       );
       break;
+    case "joint":
+      body = <circle cx={cx} cy={cy} r={6} fill="#a8a29e" stroke={stroke} strokeWidth={selected || hi ? 4 : 1.5} />;
+      break;
+    case "generic": {
+      const w = P(f.w ?? 0.8);
+      const h = P(f.h ?? 0.6);
+      body = (
+        <>
+          {rotated(
+            f.shape === "circle" ? (
+              <circle cx={cx} cy={cy} r={w / 2} fill="#a8a29e" stroke={stroke} strokeWidth={sw} />
+            ) : (
+              <rect x={cx - w / 2} y={cy - h / 2} width={w} height={h} rx={6} fill="#a8a29e" stroke={stroke} strokeWidth={sw} />
+            ),
+          )}
+          {terms.map(([name]) => termDot(name, aboveLabel(name, name, 9)))}
+        </>
+      );
+      break;
+    }
     default:
       body = (
         <>
-          <rect x={cx - 30} y={cy - 32} width={f.kind === "iec" ? 70 : 60} height={64} rx={6} fill="#a8a29e" stroke={stroke} strokeWidth={sw} transform={f.kind === "iec" ? `translate(-5,0)` : undefined} />
-          {terms.map(([name, [dx, dy]]) =>
-            termDot(
-              name,
-              dx,
-              dy,
-              f.kind === "iec" ? (
-                <text x={cx + P(dx)} y={cy + P(dy) - 12} textAnchor="middle" fontSize={10} fontWeight={700}>
-                  {name}
-                </text>
-              ) : undefined,
-            ),
-          )}
+          {rotated(<rect x={cx - (f.kind === "iec" ? 35 : 30)} y={cy - 32} width={f.kind === "iec" ? 70 : 60} height={64} rx={6} fill="#a8a29e" stroke={stroke} strokeWidth={sw} />)}
+          {terms.map(([name]) => termDot(name, f.kind === "iec" ? aboveLabel(name, name) : undefined))}
         </>
       );
   }
 
-  const labelY = f.kind === "octal" ? cy + 86 : f.kind === "noval" ? cy + 72 : cy + 52;
+  const labelY =
+    f.kind === "octal" ? cy + 86 : f.kind === "noval" || f.kind === "mini7" ? cy + 72 : f.kind === "generic" ? cy + P((f.h ?? 0.6) / 2) + 18 : f.kind === "joint" ? cy + 18 : cy + 52;
   return (
     <g data-kind="fixture" data-id={f.id} style={{ cursor: "pointer" }}>
       {body}
-      {f.kind !== "transformer" && f.kind !== "groundlug" && (
-        <text x={cx} y={labelY} textAnchor="middle" fontSize={13} fontWeight={700} fill={selected ? "#2563eb" : "#292524"} stroke="#e7e5e4" strokeWidth={4} paintOrder="stroke" pointerEvents="none">
+      {f.kind !== "transformer" && f.kind !== "groundlug" && !(f.kind === "joint" && !f.label) && (
+        <text
+          x={cx}
+          y={labelY}
+          textAnchor="middle"
+          fontSize={f.kind === "joint" ? 10 : 13}
+          fontWeight={700}
+          fill={selected ? "#2563eb" : "#292524"}
+          stroke="#e7e5e4"
+          strokeWidth={4}
+          paintOrder="stroke"
+          pointerEvents="none"
+        >
           {f.label}
         </text>
       )}

@@ -19,14 +19,34 @@ export type PartKind =
   | "pt"
   | "choke"
   | "jack"
+  | "jacksw"
   | "speaker"
   | "fuse"
   | "switch"
+  | "spdt"
   | "acin"
   | "lamp"
   | "ground"
   | "junction"
-  | "netlabel";
+  | "netlabel"
+  | "xfmr"
+  | "block";
+
+/** One winding of a generic transformer ("xfmr"): its pins top to bottom (taps in between). */
+export interface Winding {
+  side: "L" | "R";
+  pins: string[];
+  /** e.g. "Primary", "HV", "6.3V", "8Ω" */
+  label?: string;
+}
+
+/** A named pin on a generic "block" (reverb tank, vibrato opto, transistor…). */
+export interface BlockPin {
+  name: string;
+  side: "L" | "R" | "T" | "B";
+  /** What it is, e.g. "input", "neon +" */
+  label?: string;
+}
 
 export interface Part {
   id: string;
@@ -48,6 +68,10 @@ export interface Part {
   pinNums?: Record<string, string>;
   /** Typical DC voltages keyed by symbol pin name (or "net" for labels) */
   voltages?: Record<string, string>;
+  /** kind "xfmr": windings, primaries usually on the left */
+  windings?: Winding[];
+  /** kind "block": its pins */
+  blockPins?: BlockPin[];
 }
 
 /** "partId.pinName" */

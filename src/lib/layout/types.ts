@@ -14,15 +14,23 @@ export interface Board {
   id: string;
   kind: BoardKind;
   label?: string;
-  /** Top-left of the first terminal (row 0, column 1), in inches */
-  x: number;
-  y: number;
-  /** Row letters, top to bottom (a tag strip has one row) */
-  rows: string[];
-  cols: number;
-  /** Spacing between columns / rows, inches */
-  pitch: number;
-  rowPitch: number;
+  /**
+   * Either a regular grid (x, y, rows, cols, pitch, rowPitch) with terminals named
+   * "<row><col>" (e.g. "t5"), or explicit terminals measured off a drawing
+   * (terminals + rect) with any names (e.g. "e1", "gnd3").
+   */
+  terminals?: Record<string, [number, number]>;
+  /** Board outline [x, y, w, h] in inches (required with explicit terminals) */
+  rect?: [number, number, number, number];
+  /** Grid: top-left of the first terminal (row 0, column 1), in inches */
+  x?: number;
+  y?: number;
+  /** Grid: row letters, top to bottom (a tag strip has one row) */
+  rows?: string[];
+  cols?: number;
+  /** Grid: spacing between columns / rows, inches */
+  pitch?: number;
+  rowPitch?: number;
   /** Tag strips: lug columns bonded to the chassis through the mounting foot */
   groundCols?: number[];
 }
@@ -30,6 +38,10 @@ export interface Board {
 export type FixtureKind =
   | "octal" // 8-pin tube socket, bottom view
   | "noval" // 9-pin tube socket, bottom view
+  | "mini7" // 7-pin miniature socket (e.g. 6AV6, 6BM8 is noval), bottom view
+  | "jacksw" // switched jack: tip, sleeve, sw
+  | "joint" // a free solder joint where component leads/wires meet in mid-air (terminal "j")
+  | "generic" // anything else: explicit terminals (cap can, reverb tank, tag strip on a bracket, bias pot…)
   | "pot"
   | "jack"
   | "fuse"
@@ -45,17 +57,21 @@ export interface Fixture {
   label: string;
   x: number;
   y: number;
-  /** Degrees; sockets are usually 0 (key at top) */
-  rot?: 0 | 90 | 180 | 270;
+  /** Degrees clockwise, any angle. Sockets: 0 = key/gap at 12 o'clock; rotate to match the drawing. */
+  rot?: number;
   /** Schematic part this fixture *is* (for selection), e.g. "V1a", "VR1", "PT" */
   part?: string;
   /** Which schematic pin each terminal is, e.g. { "1": "V1a.P" } */
   pinMap: Record<string, string>;
   /** Transformers: lead names in order along the bottom edge, with their wire colors */
-  leads?: { name: string; color: WireColor; label?: string }[];
-  /** Transformers: body size, inches */
+  leads?: { name: string; color: WireColor; label?: string; at?: [number, number] }[];
+  /** Transformers / generic: body size, inches */
   w?: number;
   h?: number;
+  /** generic: terminal offsets from the center, inches (rotation 0) */
+  terminals?: Record<string, [number, number]>;
+  /** generic / transformer: body shape */
+  shape?: "rect" | "circle";
   note?: string;
 }
 
@@ -104,7 +120,10 @@ export interface Layout {
   title: string;
   source: LayoutSource;
   /** Chassis interior, inches */
-  chassis: { w: number; h: number; frontLabel?: string; rearLabel?: string };
+  /** Chassis outline in inches; x/y default to 0 (set them to measure straight off a drawing) */
+  chassis: { x?: number; y?: number; w: number; h: number; frontLabel?: string; rearLabel?: string };
+  /** True when coordinates were measured off a drawing that isn't to scale (most factory layouts) */
+  notToScale?: boolean;
   boards: Board[];
   fixtures: Fixture[];
   placements: Placement[];

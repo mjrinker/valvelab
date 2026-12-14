@@ -1,12 +1,12 @@
 "use client";
 
 import type { Part, Schematic } from "@/lib/schematic/types";
-import { SYMBOLS } from "@/lib/schematic/symbols";
+import { symbolFor } from "@/lib/schematic/symbols";
 import { KIND_INFO, supplierLinks, tubeInfo } from "@/lib/knowledge";
 import { computeNets, describePin, pinNames } from "@/lib/schematic/geometry";
 
 export function PartInfo({ part, schematic }: { part: Part; schematic: Schematic }) {
-  const sym = SYMBOLS[part.kind];
+  const sym = symbolFor(part);
   const info = KIND_INFO[part.kind];
   const tube = ["triode", "pentode", "rectifier"].includes(part.kind) ? tubeInfo(part.value) : undefined;
   const { nets, netOfPin } = computeNets(schematic);

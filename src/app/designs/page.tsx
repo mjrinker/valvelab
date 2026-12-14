@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { Design } from "@/lib/designs";
-import { getAmp } from "@/data/catalog";
+import { getAmpSummary } from "@/data/catalog-client";
 import { useAuth, useDesignStore } from "@/components/AuthProvider";
 
 export default function DesignsPage() {
@@ -90,7 +90,7 @@ export default function DesignsPage() {
                 <Link href={`/designs/${d.id}`} className="font-semibold hover:underline">{d.name}</Link>
                 <div className="text-xs text-stone-500">
                   {d.schematic.parts.length} parts · updated {new Date(d.updatedAt).toLocaleString()}
-                  {d.basedOn && <> · based on {getAmp(d.basedOn)?.name ?? d.basedOn}</>}
+                  {d.basedOn && <> · based on {getAmpSummary(d.basedOn)?.name ?? d.basedOn}</>}
                 </div>
               </div>
               <Link href={`/designs/${d.id}`} className="rounded-md border border-stone-300 px-3 py-1 text-sm">View</Link>

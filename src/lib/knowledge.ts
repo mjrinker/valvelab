@@ -94,6 +94,21 @@ export const KIND_INFO: Partial<Record<PartKind, KindInfo>> = {
     buying: "A 3-pin IEC C14 inlet, or a strain-relieved 3-conductor cord.",
     danger: "Earth goes straight to the chassis on its own dedicated bolt. This is the single most important safety connection in the amp.",
   },
+  jacksw: {
+    what: "A jack with an extra switch contact that touches the tip when nothing is plugged in. Fender used these on the inputs so an unused input grounds or reconfigures the input network.",
+    buying: "Switchcraft 12A-style switched jacks (or Cliff-style with a switch).",
+    tips: ["Check which lug is the switch contact with a meter: it reads 0Ω to the tip with no plug inserted, and open with a plug in."],
+  },
+  spdt: { what: "A switch that connects a common terminal to one of two others, e.g. a standby, bright or voltage selector.", buying: "Use a switch rated for the voltage and current it handles. Standby switches see full B+." },
+  xfmr: {
+    what: "A transformer with the windings shown: primaries on the left, secondaries on the right, with any taps. Power transformers step mains up and down; output transformers match the tubes to the speaker; others drive reverb tanks or provide bias.",
+    buying: "Match every winding's voltage/impedance and current rating. Classic Tone, Mercury Magnetics, Heyboer and Hammond make replacements for most vintage amps.",
+    danger: "Primaries are at mains potential and high-voltage secondaries are lethal.",
+  },
+  block: {
+    what: "A sub-assembly drawn as a box with its connections: for example a reverb tank, a vibrato opto-coupler (neon bulb + light-dependent resistor), a solid-state device or a footswitch.",
+    buying: "See the part notes for the specific type.",
+  },
   lamp: { what: "Pilot light, usually powered from the 6.3V heater winding.", buying: "#47 bulb or an LED replacement." },
   ground: { what: "The common 0V reference, tied to the chassis. Grounding layout (star or bus) affects hum.", buying: "—" },
   junction: { what: "Wires that cross with a dot are connected.", buying: "—" },
@@ -190,7 +205,7 @@ export interface BomLine {
 
 const BOM_ORDER: PartKind[] = [
   "resistor", "capacitor", "ecap", "pot", "diode", "triode", "pentode", "rectifier",
-  "pt", "ot", "choke", "jack", "speaker", "fuse", "switch", "acin", "lamp",
+  "pt", "ot", "xfmr", "choke", "jack", "jacksw", "speaker", "fuse", "switch", "spdt", "acin", "lamp", "block",
 ];
 
 export function buildBom(s: Schematic): BomLine[] {

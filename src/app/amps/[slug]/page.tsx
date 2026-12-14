@@ -18,10 +18,17 @@ export default async function AmpPage({ params }: PageProps<"/amps/[slug]">) {
   return (
     <div className="space-y-5">
       <div>
-        <div className="text-xs uppercase tracking-wide text-stone-500">{amp.era} · inspired by {amp.inspiredBy}</div>
+        <div className="text-xs uppercase tracking-wide text-stone-500">
+          {amp.maker} · {amp.family}
+          {amp.years ? ` · ${amp.years}` : ""} · {amp.era}
+          {amp.inspiredBy ? ` · based on ${amp.inspiredBy}` : ""}
+        </div>
         <h1 className="text-3xl font-black tracking-tight">{amp.name}</h1>
         <p className="mt-2 max-w-3xl text-stone-600">{amp.summary}</p>
       </div>
+      <p className="text-xs text-stone-500">
+        Transcribed from: {amp.sources.map((s) => `${s.file.split("/").pop()}${s.pages ? ` (p. ${s.pages})` : ""}`).join(", ")}
+      </p>
       {amp.verification === "draft" && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           <strong>Draft: not yet verified.</strong> {amp.verificationNote}
