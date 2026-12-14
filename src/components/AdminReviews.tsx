@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useAuth } from "./AuthProvider";
 import { ResolutionBadge, ResolveControls } from "./ReviewResolution";
 import { getAmpSummary } from "@/data/catalog-client";
+import { getSupabase } from "@/lib/supabase/client";
+import { refreshCatalogEntry } from "@/app/actions/catalog";
 import { ISSUE_FIELDS, fetchAllIssues, fetchAllSignoffs, isOpenIssue, resolveIssue, useIsAdmin, type PartReview, type Signoff } from "@/lib/reviews";
 
 type Filter = "open" | "resolved" | "all";
@@ -37,11 +39,22 @@ export default function AdminReviews() {
   const [filter, setFilter] = useState<Filter>("open");
   const [copied, setCopied] = useState<string | null>(null);
 
+  const [pending, setPending] = useState<{ slug: string; name: string; revision: number; committed_revision: number }[]>([]);
+  const [conflicts, setConflicts] = useState<{ id: number; amp_slug: string; revision: number; base_revision: number | null; live_revision: number; created_at: string }[]>([]);
+
   const load = useCallback(async () => {
-    const [res, so] = await Promise.all([fetchAllIssues(), fetchAllSignoffs()]);
+    const supabase = getSupabase();
+    const [res, so, amps, conf] = await Promise.all([
+      fetchAllIssues(),
+      fetchAllSignoffs(),
+      supabase?.from("amps").select("slug, name, revision, committed_revision"),
+      supabase?.from("amp_import_conflicts").select("id, amp_slug, revision, base_revision, live_revision, created_at").is("resolved_at", null),
+    ]);
     setIssues(res.data);
-    setError(res.error);
+    setError(res.error ?? amps?.error?.message ?? conf?.error?.message ?? null);
     setSignoffs(so);
+    setPending((amps?.data ?? []).filter((a) => a.revision > a.committed_revision));
+    setConflicts(conf?.data ?? []);
   }, []);
 
   useEffect(() => {
@@ -85,18 +98,76 @@ export default function AdminReviews() {
       <div>
         <h1 className="text-3xl font-black tracking-tight">Reviews inbox</h1>
         <p className="mt-1 max-w-3xl text-stone-600">
-          Issues reported by reviewers across the catalog. For each one, check the original document, fix the amp file if the reporter is right, then
-          mark it <strong>fixed</strong> (after the fix is deployed) or <strong>declined</strong> with a note. Reporters see your answer on the part.
+          Issues reported by reviewers across the catalog. Open one (it jumps to the part in review mode) and check the original document. If the
+          reporter is right, <strong>Apply</strong> their suggested value or rating, or <strong>Edit this part</strong> yourself (wiring changes:
+          open it in the editor and <strong>Save to catalog</strong>). Either marks it fixed. If the drawing was right, <strong>Decline</strong> it
+          with a note. Reporters see your answer on the part.
         </p>
       </div>
 
       {error && <p className="rounded-md border border-red-200 bg-red-50 p-3 text-red-800">{error}</p>}
 
+      {conflicts.length > 0 && (
+        <section className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-950">
+          <h2 className="font-bold">Incoming updates that clash with edits made here</h2>
+          <p className="text-sm">
+            A migration (usually a transcription agent revising an entry) was written against an older revision than the live one, so it wasn&apos;t
+            applied. Take it to replace the live entry (your edits since are lost), or dismiss it and keep the live entry.
+          </p>
+          <ul className="mt-2 space-y-1 text-sm">
+            {conflicts.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-2">
+                <Link href={`/amps/${c.amp_slug}`} className="font-semibold underline">
+                  {c.amp_slug}
+                </Link>
+                <span>
+                  incoming r{c.revision} (based on r{c.base_revision ?? "?"}), live r{c.live_revision}
+                </span>
+                {(["take", "dismiss"] as const).map((act) => (
+                  <button
+                    key={act}
+                    onClick={async () => {
+                      const { error } = await getSupabase()!.rpc("resolve_import_conflict", { p_id: c.id, p_take: act === "take" });
+                      if (error) setError(error.message);
+                      else if (act === "take") await refreshCatalogEntry(c.amp_slug);
+                      await load();
+                    }}
+                    className="rounded border border-red-300 bg-white px-2 py-0.5 text-xs font-semibold hover:bg-red-100"
+                  >
+                    {act === "take" ? "Take incoming" : "Dismiss"}
+                  </button>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {pending.length > 0 && (
+        <section className="rounded-lg border border-sky-200 bg-sky-50 p-4 text-sky-950">
+          <h2 className="font-bold">Edits not yet in the repo</h2>
+          <p className="text-sm">
+            These entries were changed here since their last migration. They&apos;re live already; to record them in the repo (so a fresh database
+            rebuilds the same way and transcribers start from the live version), run <code>npm run catalog:pull</code> and commit, or ask Claude to.
+          </p>
+          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            {pending.map((a) => (
+              <li key={a.slug}>
+                <Link href={`/amps/${a.slug}`} className="font-semibold underline">
+                  {a.name}
+                </Link>{" "}
+                r{a.committed_revision} → r{a.revision}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {ready.length > 0 && (
         <section className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-emerald-950">
           <h2 className="font-bold">Ready to verify</h2>
           <p className="text-sm">
-            Approved with no open issues. To verify one, set <code>verification: &quot;verified&quot;</code> in its amp file.
+            Approved with no open issues. Open one and use <strong>Mark verified</strong> (maintainer tools in review mode).
           </p>
           <ul className="mt-2 space-y-1 text-sm">
             {ready.map((x) => (

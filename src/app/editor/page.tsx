@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Editor from "@/components/Editor";
 import EditorLoader from "@/components/EditorLoader";
-import { getAmp } from "@/data/catalog";
+import { getLiveAmp } from "@/data/catalog";
 
 export const metadata: Metadata = { title: "Schematic editor" };
 
@@ -19,13 +19,15 @@ async function EditorFromParams({ searchParams }: { searchParams: PageProps<"/ed
   const id = typeof sp.id === "string" ? sp.id : undefined;
   const from = typeof sp.from === "string" ? sp.from : undefined;
   if (id) return <EditorLoader id={id} />;
-  const amp = from ? getAmp(from) : undefined;
+  const live = from ? await getLiveAmp(from) : null;
+  const amp = live?.amp;
   return (
     <Editor
       key={from ?? "blank"}
       initial={amp?.schematic}
       basedOn={amp?.slug}
       initialName={amp ? `My ${amp.name}` : "Untitled design"}
+      catalog={live ?? undefined}
     />
   );
 }

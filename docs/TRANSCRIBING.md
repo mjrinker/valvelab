@@ -14,7 +14,7 @@ This is the rulebook for turning a source document (schematic and/or layout PDF 
 
 ## Files and naming
 
-- File: `src/data/amps/<maker>/<family>-<code>.amp.ts`, default-exporting one `AmpEntry`. Example: `src/data/amps/fender/deluxe-5e3.amp.ts`.
+- File: `src/data/amps/<maker>/<family>-<code>.amp.ts`, default-exporting one `AmpEntry` (entries pulled back from the live database after in-app edits are `.amp.json` instead; edit those as JSON). Example: `src/data/amps/fender/deluxe-5e3.amp.ts`.
 - `slug`: `<maker>-<family>-<code>`, lowercase, hyphens: `fender-deluxe-5e3`, `marshall-jtm45-1987`. Must be unique.
 - `name`: how players say it: `"Deluxe 5E3"`, `"Deluxe Reverb AB763"`, `"JTM45"`.
 - `maker` exactly: `Fender`, `Marshall`, `Vox`, `Weber`, `Gibson`, `Ampeg`, `Mesa Boogie`, `Hiwatt`, … (consistent spelling within a maker!)
@@ -39,8 +39,16 @@ python3 -I scripts/grid.py /tmp/work/5e3-1.png /tmp/work/g.png --dpi 100 --crop 
 5. **Entry metadata**: specs, `standardBuildGuide({...})`, `standardBiasing({...})`, `mods` (only well-known, safe ones, or ones the source documents; `[]` is fine), `standardHardware({...})`.
 6. **Validate**: `npm run validate -- <slug>` until **0 errors**. Fix warnings too: they mean the drawing is misleading (wires over unrelated pins look connected).
 7. **Look at it**: start your own dev server once (`npx next dev -p <your port> &`), then `node scripts/shot.mjs <slug> /tmp/shots http://localhost:<port>` and Read the PNGs. Fix overlapping parts/labels and crossed-through pins. Compare against the source side by side.
-8. **Commit** that one amp: `git add src/data/amps/<maker>/ && git commit -m "Add <Maker> <name>"`.
-9. **Publish it right away**: `git pull --rebase origin main && git push origin HEAD:main` (if the push is rejected, pull --rebase and push again, up to 4 times). Each finished entry goes live as "needs review"; don't batch them up.
+8. **Commit** the amp file: `git add src/data/amps/<maker>/ && git commit -m "Add <Maker> <name>"`.
+9. **Publish it right away**, in this order, so migration timestamps stay in order across agents working in parallel:
+   1. `git pull --rebase origin main`
+   2. `npm run catalog:migration -- <slug>`. The live catalog is the database, so an entry only goes live through a migration. This writes `supabase/migrations/<timestamp>_catalog_<slug>.sql`; never edit those by hand.
+   3. `git add supabase/migrations/ && git commit -m "Migration for <slug>" && git push origin HEAD:main`
+   4. If the push is rejected: `git reset --hard HEAD~1` (drops only that migration commit), then repeat from step 1 (up to 4 times).
+
+   Each finished entry goes live as "needs review"; don't batch them up.
+
+**Revising an existing entry** (adding its layout page, fixing a value): edit its file (`.amp.ts`, or `.amp.json` for entries that maintainers have edited in the app), then the same steps 7–9. The migration is an update based on the last committed revision. If a maintainer has edited the entry in the app since, the update is held for them to decide instead of overwriting their work, so first run `npm run catalog:pull` when you can (it needs the Supabase URL and publishable key) and note in your report which entries you revised.
 
 ## Schematic symbols and their pins
 

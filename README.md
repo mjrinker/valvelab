@@ -18,6 +18,16 @@ Without Supabase env vars the app runs fully, saving designs in the browser only
 - Signed-out users save to the browser; on first sign-in those designs move into the account.
 - Env vars (Vercel + `.env.local`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or `NEXT_PUBLIC_SUPABASE_ANON_KEY`). Both are public by design. Never add the secret/service-role key.
 
+## The catalog lives in the database
+
+Catalog entries are rows in the Supabase `amps` table (the full entry as JSON, with a revision number and history in `amp_revisions`). The site reads from there, cached, and maintainer edits refresh the cache.
+
+- **New and revised transcriptions** are written as typed files in `src/data/amps/` (checked by `npm run validate`), then turned into migrations by `npm run catalog:migration`. Push to `main`, and the Supabase integration applies them.
+- **Maintainers edit live in the app**: apply a reviewer's suggested value or rating, edit a part, or edit the wiring in the editor and **Save to catalog**. Saves are rejected if someone else saved first.
+- **Recording in-app edits in the repo**: `npm run catalog:pull` writes a snapshot migration of every entry edited since its last migration, and replaces its source file with an exact `.amp.json` copy, so the repo, a fresh database and the live site agree. The reviews inbox lists entries that need this.
+- **Collisions**: an update migration written against an older revision than the live one doesn't overwrite it. It's parked in `amp_import_conflicts`, and the inbox offers *Take incoming* or *Dismiss*.
+- Without Supabase configured (local dev), or if the database can't be reached, the site falls back to the entries bundled from `src/data/amps/`.
+
 ## Community review
 
 Catalog entries are published as **needs review** (`verification: "needs-review"` in the amp file; the older `"draft"` means the same). On an amp's Schematic tab, **Review** turns on review mode:
@@ -29,8 +39,8 @@ Catalog entries are published as **needs review** (`verification: "needs-review"
 Reviews live in Supabase (`part_reviews`, `amp_signoffs`, plus `profiles` for the reviewer's display name, copied from Google at sign-up). Anyone can read them, and only the author can change their own. **Maintainers** (`profiles.is_admin`) get a **Reviews inbox** (`/admin/reviews`, linked in the header):
 
 1. Every reported issue across the catalog, grouped by amp, with the reporter's suggested correction and notes. Each links straight to that part in review mode (`/amps/<slug>#review=R5`).
-2. Check the original document. If the reporter is right, fix the amp file (**Copy fix list** gives a ready-made request you can paste into Claude Code), deploy, then **Mark fixed**. If the drawing was right, **Decline** with a note. Reporters see the answer on their review. If they change what they reported, it reopens.
-3. **Ready to verify** lists entries with approvals and no open issues. Set `verification: "verified"` in the amp file to mark one verified.
+2. Check the original document. If the reporter is right, **Apply** their suggested value/rating, or **Edit this part** yourself; for wiring changes, open the entry in the editor and **Save to catalog**. Applying marks the report fixed. If the drawing was right, **Decline** with a note. Reporters see the answer on their review. If they change what they reported, it reopens.
+3. **Ready to verify** lists entries with approvals and no open issues; **Mark verified** is in the maintainer tools on the review overview.
 
 Make yourself a maintainer once, in the Supabase SQL editor:
 

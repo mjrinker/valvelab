@@ -1,21 +1,22 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { CATALOG, getAmp } from "@/data/catalog";
+import { getLiveAmp, listAmps } from "@/data/catalog";
 import { reviewStatus } from "@/data/types";
 import AmpTabs from "@/components/AmpTabs";
 
-export function generateStaticParams() {
-  return CATALOG.map((a) => ({ slug: a.slug }));
+export async function generateStaticParams() {
+  return (await listAmps()).map((a) => ({ slug: a.slug }));
 }
 
 export async function generateMetadata({ params }: PageProps<"/amps/[slug]">): Promise<Metadata> {
-  const amp = getAmp((await params).slug);
+  const amp = (await getLiveAmp((await params).slug))?.amp;
   return { title: amp?.name ?? "Not found", description: amp?.summary };
 }
 
 export default async function AmpPage({ params }: PageProps<"/amps/[slug]">) {
-  const amp = getAmp((await params).slug);
-  if (!amp) notFound();
+  const live = await getLiveAmp((await params).slug);
+  if (!live) notFound();
+  const { amp, revision } = live;
   return (
     <div className="space-y-5">
       <div>
@@ -56,7 +57,7 @@ export default async function AmpPage({ params }: PageProps<"/amps/[slug]">) {
           </div>
         ))}
       </dl>
-      <AmpTabs amp={amp} />
+      <AmpTabs amp={amp} revision={revision} />
     </div>
   );
 }

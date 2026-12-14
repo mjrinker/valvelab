@@ -1,7 +1,9 @@
 import Link from "next/link";
 import CatalogBrowser from "@/components/CatalogBrowser";
+import { listAmps } from "@/data/catalog";
 
-export default function Home() {
+export default async function Home() {
+  const amps = await listAmps();
   return (
     <div className="space-y-10">
       <section className="theme-fixed rounded-2xl bg-gradient-to-br from-stone-900 to-stone-700 text-stone-100 p-6 sm:p-10">
@@ -18,7 +20,7 @@ export default function Home() {
 
       <section id="catalog">
         <h2 className="text-2xl font-bold mb-4">Catalog</h2>
-        <CatalogBrowser />
+        <CatalogBrowser amps={amps} />
       </section>
     </div>
   );

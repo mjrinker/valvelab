@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "gen": "tsx scripts/gen-catalog.mts",
-    "validate": "tsx scripts/validate-catalog.mts"
+    "validate": "tsx scripts/validate-catalog.mts",
+    "catalog:migration": "npm run -s gen && tsx scripts/catalog-migration.mts",
+    "catalog:pull": "tsx scripts/catalog-pull.mts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

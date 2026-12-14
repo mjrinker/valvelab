@@ -6,6 +6,8 @@ import { computeNets, describePin, splitRef } from "@/lib/schematic/geometry";
 import { symbolFor } from "@/lib/schematic/symbols";
 import { useAuth } from "./AuthProvider";
 import { ResolutionBadge, ResolveControls } from "./ReviewResolution";
+import AdminPartEditor, { AdminVerifyToggle } from "./AdminPartEditor";
+import type { CatalogRef } from "@/lib/catalog-edit";
 import {
   ISSUE_FIELDS,
   isOpenIssue,
@@ -47,11 +49,13 @@ function when(iso: string) {
 export default function ReviewPanel({
   schematic,
   api,
+  catalog,
   selectedPart,
   onSelectPart,
 }: {
   schematic: Schematic;
   api: ReviewsApi;
+  catalog?: CatalogRef;
   selectedPart?: string;
   onSelectPart: (id: string | null) => void;
 }) {
@@ -112,6 +116,7 @@ export default function ReviewPanel({
           userId={uid}
           signIn={signIn}
           admin={admin}
+          catalog={catalog}
           onPrev={() => {
             const i = order.findIndex((p) => p.id === part.id);
             onSelectPart(order[(i - 1 + order.length) % order.length].id);
@@ -168,6 +173,14 @@ export default function ReviewPanel({
             </div>
           )}
 
+          {admin && catalog && (
+            <AdminVerifyToggle
+              key={catalog.revision}
+              catalog={catalog}
+              approvals={api.signoffs.filter((x) => x.verdict === "approve").length}
+              openIssues={issues.length}
+            />
+          )}
           <SignoffSection key={api.signoffs.find((x) => x.user_id === uid)?.updated_at ?? ""} api={api} userId={uid} signIn={signIn} mineCount={mineCount} total={order.length} />
         </>
       )}
@@ -214,6 +227,7 @@ function PartReviewCard({
   userId,
   signIn,
   admin,
+  catalog,
   onPrev,
   onNext,
   onDone,
@@ -226,6 +240,7 @@ function PartReviewCard({
   userId?: string;
   signIn: () => void;
   admin: boolean;
+  catalog?: CatalogRef;
   onPrev: () => void;
   onNext: () => void;
   onDone: () => void;
@@ -320,6 +335,15 @@ function PartReviewCard({
           </div>
         )}
       </div>
+
+      {admin && catalog && (
+        <AdminPartEditor
+          key={`${part.id}:${catalog.revision}`}
+          catalog={catalog}
+          part={catalog.amp.schematic.parts.find((p) => p.id === part.id) ?? part}
+          reviews={reviews}
+        />
+      )}
 
       {!userId ? (
         <button onClick={signIn} className="w-full rounded-md bg-stone-900 px-3 py-2 font-semibold text-white hover:bg-stone-700">

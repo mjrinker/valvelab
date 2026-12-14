@@ -9,7 +9,7 @@ import BiasCalculator from "./BiasCalculator";
 const TABS = ["Schematic", "Wiring", "Build guide", "Parts", "Biasing", "Mods"] as const;
 type Tab = (typeof TABS)[number];
 
-export default function AmpTabs({ amp }: { amp: AmpEntry }) {
+export default function AmpTabs({ amp, revision }: { amp: AmpEntry; revision: number }) {
   const [tab, setTab] = useState<Tab>("Schematic");
   return (
     <div>
@@ -32,6 +32,7 @@ export default function AmpTabs({ amp }: { amp: AmpEntry }) {
           initialView={tab === "Wiring" ? "layout" : "schematic"}
           editHref={`/editor?from=${amp.slug}`}
           reviewSlug={amp.slug}
+          catalog={{ amp, revision }}
         />
       )}
       {tab === "Build guide" && <BuildGuide amp={amp} />}

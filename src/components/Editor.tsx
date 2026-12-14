@@ -1,5 +1,8 @@
 "use client";
 
+import { useCatalogEdit, type CatalogRef } from "@/lib/catalog-edit";
+import { useIsAdmin } from "@/lib/reviews";
+import { buildLayoutModel } from "@/lib/layout/geometry";
 import { LightDrawingsToggle } from "./ThemeProvider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -25,14 +28,19 @@ export default function Editor({
   designId,
   basedOn,
   initialName,
+  catalog,
 }: {
   initial?: Schematic;
   designId?: string;
   basedOn?: string;
   initialName?: string;
+  /** Opened from a live catalog entry: maintainers can save the schematic back to it */
+  catalog?: CatalogRef;
 }) {
   const { store, ready } = useDesignStore();
   const { configured, user, signIn } = useAuth();
+  const isAdmin = useIsAdmin(user?.id);
+  const catalogEdit = useCatalogEdit(catalog);
   const [hist, setHist] = useState<{ doc: Schematic; past: Schematic[]; future: Schematic[] }>(() => ({
     doc: structuredClone(initial ?? blank()),
     past: [],
@@ -242,6 +250,24 @@ export default function Editor({
     }
   };
 
+  /** Maintainers: replace the catalog entry's schematic with this one. */
+  const saveToCatalog = async () => {
+    if (!catalog) return;
+    const schematic = { ...doc, title: catalog.amp.schematic.title };
+    if (catalog.amp.layout) {
+      const issues = buildLayoutModel(schematic, catalog.amp.layout).issues.filter((i) => i.severity === "error");
+      if (issues.length && !window.confirm(`The wiring layout no longer matches this schematic (${issues.length} error${issues.length > 1 ? "s" : ""}, e.g. "${issues[0].message}"). Save anyway?`))
+        return;
+    }
+    const summary = window.prompt("Describe the change (shown in the revision history):", "Schematic edited");
+    if (summary === null) return;
+    setStatus("Saving to catalog…");
+    if (await catalogEdit.save({ ...catalog.amp, schematic }, summary || "Schematic edited")) {
+      setDirty(false);
+      setStatus(`Saved to the catalog ✓`);
+    } else setStatus("");
+  };
+
   const exportJson = () => {
     const blob = new Blob([JSON.stringify({ ...doc, title: name }, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
@@ -332,6 +358,17 @@ export default function Editor({
         <button onClick={save} className="rounded-md bg-amber-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-amber-700">
           Save
         </button>
+        {catalog && isAdmin && catalogEdit.editable && (
+          <button
+            onClick={saveToCatalog}
+            disabled={catalogEdit.busy}
+            className="rounded-md border border-amber-500 bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+            title={`Maintainers: replace the schematic of ${catalog.amp.name} (catalog r${catalog.revision}) with this one`}
+          >
+            Save to catalog
+          </button>
+        )}
+        {catalogEdit.error && <span className="text-sm text-red-700">{catalogEdit.error}</span>}
         {id && !dirty && (
           <Link href={`/designs/${id}`} className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-stone-50">
             View

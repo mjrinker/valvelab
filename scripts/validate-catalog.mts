@@ -149,6 +149,17 @@ for (const amp of AMPS as AmpEntry[]) {
   warnings += warns.length;
 }
 
+/* Is every entry (as it is now) in a migration? The live catalog only changes through migrations. */
+{
+  const { canonical, committedRevisions, hashOf, normalize } = await import("./lib/catalog-sql.mjs");
+  const committed = committedRevisions();
+  const stale = (AMPS as AmpEntry[]).filter((a) => (!filter || a.slug.startsWith(filter)) && committed.get(a.slug)?.sha !== hashOf(canonical(normalize(a))));
+  if (stale.length) {
+    console.log(`\nNot in a migration yet (the live site won't show these changes): ${stale.map((a) => a.slug).join(", ")}`);
+    console.log("   run: npm run catalog:migration" + (filter ? ` -- ${filter}` : ""));
+  }
+}
+
 const n = (AMPS as AmpEntry[]).filter((a) => !filter || a.slug.startsWith(filter)).length;
 console.log(`\nValidated ${n} entr${n === 1 ? "y" : "ies"}: ${errors} error(s), ${warnings} warning(s).${checkSources ? "" : " (source files not checked: AMP_SOURCES not found)"}`);
 process.exit(errors ? 1 : 0);

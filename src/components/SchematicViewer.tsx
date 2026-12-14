@@ -14,6 +14,7 @@ import { symbolFor } from "@/lib/schematic/symbols";
 import ReviewPanel, { Legend as ReviewLegend } from "./ReviewPanel";
 import { REVIEW_COLORS, partState, useReviews } from "@/lib/reviews";
 import { useAuth } from "./AuthProvider";
+import type { CatalogRef } from "@/lib/catalog-edit";
 
 type View = "schematic" | "layout" | "split";
 
@@ -35,6 +36,7 @@ export default function SchematicViewer({
   editHref,
   editLabel = "Open a copy in the editor",
   reviewSlug,
+  catalog,
 }: {
   schematic: Schematic;
   layout?: Layout;
@@ -43,6 +45,8 @@ export default function SchematicViewer({
   editLabel?: string;
   /** Catalog slug: enables community review mode */
   reviewSlug?: string;
+  /** Live catalog entry, for maintainer edits in review mode */
+  catalog?: CatalogRef;
 }) {
   const [view, setView] = useState<View>(layout ? initialView : "schematic");
   const [sel, setSel] = useState<Sel>(null);
@@ -281,6 +285,7 @@ export default function SchematicViewer({
           <ReviewPanel
             schematic={schematic}
             api={reviews}
+            catalog={catalog}
             selectedPart={part?.id}
             onSelectPart={(id) => setSel(id ? { type: "part", id } : null)}
           />
