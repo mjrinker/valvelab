@@ -127,7 +127,7 @@ export default function SchematicCanvas({
           const e = sym.extent;
           return (
             <g key={p.id} data-kind="part" data-id={p.id} style={{ cursor: "pointer", color }}>
-              <g transform={`translate(${p.x},${p.y}) rotate(${p.rot})`}>
+              <g transform={`translate(${p.x},${p.y}) rotate(${p.rot})${p.mirror ? " scale(-1,1)" : ""}`} className={p.mirror ? "sch-mirror" : undefined}>
                 <rect x={-e} y={-e * 0.7} width={e * 2} height={e * 1.4} fill="transparent" />
                 <g fill="none" stroke="currentColor" strokeWidth={p.id === selectedPart ? 2.4 : 1.8} strokeLinecap="round" strokeLinejoin="round">
                   {sym.draw(p)}

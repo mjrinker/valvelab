@@ -1,6 +1,6 @@
 "use client";
 
-import { PANEL_KINDS, panelLabel } from "@/lib/schematic/panel";
+import { panelLabel } from "@/lib/schematic/panel";
 import { useCatalogEdit, type CatalogRef } from "@/lib/catalog-edit";
 import { useIsAdmin } from "@/lib/reviews";
 import { buildLayoutModel } from "@/lib/layout/geometry";
@@ -128,6 +128,28 @@ export default function Editor({
     }));
   }, [sel, commit]);
 
+  // Flip in screen space. Parts mirror left↔right in their own frame before rotating,
+  // so a turned part flips the other way; a vertical flip is a mirror plus a half turn.
+  // Net labels have no mirror: flipping just points them the other way.
+  const flipSel = useCallback(
+    (axis: "h" | "v") => {
+      if (sel?.type !== "part") return;
+      commit((d) => ({
+        ...d,
+        parts: d.parts.map((p) => {
+          if (p.id !== sel.id) return p;
+          const sideways = p.rot === 90 || p.rot === 270;
+          const halfTurn = (axis === "v") !== sideways;
+          const rot = (halfTurn ? (p.rot + 180) % 360 : p.rot) as Rotation;
+          if (p.kind === "netlabel" || p.kind === "ground" || p.kind === "junction")
+            return (axis === "h") !== sideways ? { ...p, rot: ((p.rot + 180) % 360) as Rotation } : p;
+          return { ...p, rot, mirror: !p.mirror || undefined };
+        }),
+      }));
+    },
+    [sel, commit],
+  );
+
   const deleteSel = useCallback(() => {
     if (!sel) return;
     if (sel.type === "part") {
@@ -244,6 +266,9 @@ export default function Editor({
       } else if (e.key === " ") {
         e.preventDefault();
         rotateSel();
+      } else if (e.shiftKey && !e.ctrlKey && !e.metaKey && (e.key === "H" || e.key === "V")) {
+        e.preventDefault();
+        flipSel(e.key === "H" ? "h" : "v");
       } else if (e.key === "Delete" || e.key === "Backspace") deleteSel();
       else if (e.key === "Escape") {
         setPending(null);
@@ -263,7 +288,7 @@ export default function Editor({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo, rotateSel, deleteSel]);
+  }, [undo, redo, rotateSel, flipSel, deleteSel]);
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
@@ -367,7 +392,7 @@ export default function Editor({
         : "Click a pin (blue circle) to start a wire."
       : tool.t === "place"
         ? `Click the canvas to place: ${SYMBOLS[tool.kind].name}`
-        : "Drag parts to move them. R rotates, Del deletes, W draws wires, Ctrl+Z undoes.";
+        : "Drag parts to move them. Space rotates, Shift+H/V flips, Del deletes, W draws wires, Ctrl+Z undoes.";
 
   return (
     <div className="flex flex-col gap-3">
@@ -402,6 +427,8 @@ export default function Editor({
         <ToolBtn onClick={undo} disabled={!past.length}>Undo</ToolBtn>
         <ToolBtn onClick={redo} disabled={!future.length}>Redo</ToolBtn>
         <ToolBtn onClick={rotateSel} disabled={sel?.type !== "part"} title="Rotate (Space)">Rotate</ToolBtn>
+        <ToolBtn onClick={() => flipSel("h")} disabled={sel?.type !== "part"} title="Flip horizontally (Shift+H)">Flip ↔</ToolBtn>
+        <ToolBtn onClick={() => flipSel("v")} disabled={sel?.type !== "part"} title="Flip vertically (Shift+V)">Flip ↕</ToolBtn>
         <ToolBtn onClick={deleteSel} disabled={!sel}>Delete</ToolBtn>
         <span className="mx-1 h-6 w-px bg-stone-300" />
         <button onClick={save} className="rounded-md bg-amber-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-amber-700">
@@ -430,7 +457,7 @@ export default function Editor({
         <LightDrawingsToggle className="ml-auto" />
         <details className="relative text-sm">
           <summary className="cursor-pointer select-none rounded-md border border-stone-300 bg-white px-2 py-1 font-medium hover:bg-stone-50">⌨ Shortcuts</summary>
-          <div className="absolute right-0 z-20 mt-1 w-80 rounded-lg border border-stone-200 bg-white p-3 text-xs shadow-lg">
+          <div className="fixed right-4 top-28 z-30 max-h-[70vh] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-stone-200 bg-white p-3 text-xs shadow-lg">
             <p className="mb-2 text-stone-600">Type a part&apos;s reference letters to place it; a second letter right after refines the first (V → VR).</p>
             <ul className="grid grid-cols-2 gap-x-3 gap-y-0.5">
               {Object.entries(SHORTCUTS).map(([k, v]) => (
@@ -441,6 +468,7 @@ export default function Editor({
             </ul>
             <p className="mt-2 text-stone-600">
               <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Space</kbd> rotate ·{" "}
+              <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Shift+H</kbd>/<kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Shift+V</kbd> flip ·{" "}
               <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Del</kbd> delete ·{" "}
               <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Esc</kbd> select ·{" "}
               <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Ctrl+Z</kbd> undo
@@ -554,10 +582,9 @@ function PartProps({ part, onChange }: { part: Part; onChange: (patch: Partial<P
           {field("ref", "Reference")}
           {field("value", "Value")}
           {field("rating", "Rating (wattage / voltage)")}
-          {PANEL_KINDS.has(part.kind) &&
-            field(
+          {field(
               "panel",
-              "Panel label (e.g. Volume, Treble, Speed)",
+              "Label (e.g. Volume, Treble, Speed, Standby)",
               part.panel === undefined && panelLabel(part) ? `${panelLabel(part)} (from the notes)` : "none",
             )}
           <label className="block">
@@ -572,7 +599,7 @@ function PartProps({ part, onChange }: { part: Part; onChange: (patch: Partial<P
           </label>
         </>
       )}
-      <p className="text-xs text-stone-500">Position {part.x}, {part.y} · rotated {part.rot}°</p>
+      <p className="text-xs text-stone-500">Position {part.x}, {part.y} · rotated {part.rot}°{part.mirror ? " · mirrored" : ""}</p>
     </div>
   );
 }

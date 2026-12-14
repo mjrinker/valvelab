@@ -177,3 +177,10 @@ html.dark:not(.light-drawings) {
   --lay-halo: #26221f;
   --lay-wire-edge: #d6d3d1;
 }
+
+/* Mirrored schematic parts: un-mirror any text inside the symbol in place. */
+.sch-mirror text {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scaleX(-1);
+}

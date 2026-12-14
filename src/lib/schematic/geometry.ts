@@ -26,7 +26,7 @@ export function pinNames(part: Part): string[] {
 export function pinPos(part: Part, pin: string): Pt | null {
   const off = symbolFor(part).pins[pin];
   if (!off) return null;
-  const [dx, dy] = rotate(off[0], off[1], part.rot);
+  const [dx, dy] = rotate(part.mirror ? -off[0] : off[0], off[1], part.rot);
   return { x: part.x + dx, y: part.y + dy };
 }
 

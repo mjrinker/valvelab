@@ -54,6 +54,8 @@ export interface Part {
   x: number;
   y: number;
   rot: Rotation;
+  /** Mirrored left↔right before rotating. A vertical flip is mirror + 180°. */
+  mirror?: boolean;
   /** Reference designator, e.g. R1, C3, V1a */
   ref?: string;
   /** Primary value, e.g. "100k", "0.022µF", "12AX7" */

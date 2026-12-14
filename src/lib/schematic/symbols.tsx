@@ -160,8 +160,8 @@ export const SYMBOLS: Record<PartKind, SymbolDef> = {
     extent: 44,
     draw: () => (
       <>
-        <path d={`M-40,-20 L-10,-20 ${coil(-10, -20, 4, -1).replace("M-10,-20", "")} M-10,20 L-40,20`} />
-        <path d={`M40,-20 L10,-20 ${coil(10, -20, 4, 1).replace("M10,-20", "")} M10,20 L40,20`} />
+        <path d={`M-40,-20 L-10,-20 ${coil(-10, -20, 4, 1).replace("M-10,-20", "")} M-10,20 L-40,20`} />
+        <path d={`M40,-20 L10,-20 ${coil(10, -20, 4, -1).replace("M10,-20", "")} M10,20 L40,20`} />
         <path d="M-3,-26 L-3,26 M3,-26 L3,26" />
       </>
     ),
@@ -196,10 +196,10 @@ export const SYMBOLS: Record<PartKind, SymbolDef> = {
     extent: 70,
     draw: () => (
       <>
-        <path d={`M-50,-20 L-12,-20 ${coil(-12, -20, 4, -1).replace("M-12,-20", "")} M-12,20 L-50,20`} />
-        <path d={`M50,-60 L12,-60 ${coil(12, -60, 4, 1).replace("M12,-60", "")} M12,-20 L50,-20 M17,-40 L50,-40`} />
-        <path d={`M50,0 L12,0 ${coil(12, 0, 2, 1).replace("M12,0", "")} M12,20 L50,20`} />
-        <path d={`M50,40 L12,40 ${coil(12, 40, 2, 1).replace("M12,40", "")} M12,60 L50,60`} />
+        <path d={`M-50,-20 L-12,-20 ${coil(-12, -20, 4, 1).replace("M-12,-20", "")} M-12,20 L-50,20`} />
+        <path d={`M50,-60 L12,-60 ${coil(12, -60, 4, -1).replace("M12,-60", "")} M12,-20 L50,-20 M17,-40 L50,-40`} />
+        <path d={`M50,0 L12,0 ${coil(12, 0, 2, -1).replace("M12,0", "")} M12,20 L50,20`} />
+        <path d={`M50,40 L12,40 ${coil(12, 40, 2, -1).replace("M12,40", "")} M12,60 L50,60`} />
         <path d="M-3,-66 L-3,66 M3,-66 L3,66" />
         <text x={30} y={-64} fontSize={8} stroke="none" fill="currentColor" textAnchor="middle">HV</text>
         <text x={30} y={-4} fontSize={8} stroke="none" fill="currentColor" textAnchor="middle">5V</text>
@@ -431,7 +431,7 @@ export function xfmrGeometry(p: Part): { resolved: Resolved; draw: ReactNode } {
         parts.push(<path key={`${side}${wi}l${i}`} d={`M${px},${py} L${cx + (tap ? dir * 5 : 0)},${py}`} />);
       });
       let d = `M${cx},${y0}`;
-      for (let b = 0; b < (y1 - y0) / 10; b++) d += ` a5,5 0 0 ${dir === 1 ? 1 : 0} 0,10`;
+      for (let b = 0; b < (y1 - y0) / 10; b++) d += ` a5,5 0 0 ${dir === 1 ? 0 : 1} 0,10`;
       parts.push(<path key={`${side}${wi}c`} d={d} />);
       if (w.label)
         parts.push(
