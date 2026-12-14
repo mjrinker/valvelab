@@ -536,7 +536,7 @@ const entry: AmpEntry = {
     "Transcribed from a low-resolution, rotated scan of Fender's 6G9 schematic (D-FA). The layout on page 2 (rotated, very dense and low resolution, and drawn for 6L6GC output tubes) was judged not legible enough to transcribe reliably and is NOT included. Uncertain readings: the treble pot value (schematic reads 250K-70K tap, layout labels read 350K-70K tap); the .1/.05 tone caps in each channel (read as .1 and .05; the normal channel's smaller caps are hard to read); the 5.6K bias load resistor; the oscillator wiring around the pedal jack (the second jack contact is not shown connected) and the speed control (3.5M with wiper tied to one end, then 100K to ground); the phase inverter network (read as: input to the upper grid directly, 1M from each grid to a midpoint tied to the input through 6800 and to the cathodes through 820, .1 from the input to the lower grid, 1500 and the 27K feedback at the input); the diode orientation; the PT winding tap order (the 90V AC bias tap placed between the HV end and the center tap); the speaker and extension jack wiring; the oscillator output cathode voltage is not legible. No tube pin numbers are printed: standard 12AX7 and 6BQ5 (EL84) pins are shown. Check every value against the source before ordering parts.",
   sources: [
     { file: "Amps1/Fender/Tremolux/6G9 Blonde1.pdf", pages: "1", contains: ["schematic", "voltages"] },
-    { file: "Amps1/Fender/Tremolux/6G9 Blonde1.pdf", pages: "2", contains: ["layout (not transcribed)"] },
+    { file: "Amps1/Fender/Tremolux/6G9 Blonde1.pdf", pages: "2", contains: ["layout"] },
   ],
   specs: {
     power: "Not marked (2 × 6BQ5 as drawn; 6L6GC in the layout revision)",

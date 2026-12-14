@@ -37,7 +37,7 @@ python3 -I scripts/grid.py /tmp/work/5e3-1.png /tmp/work/g.png --dpi 100 --crop 
 3. **Schematic** (`schematic`): place parts on a 10-unit grid (all x/y multiples of 10). Keep the source's general arrangement: inputs left, power amp right, power supply along the bottom. Connect with `w("PART.pin", "PART.pin")`. Use net labels (`B+1`, `B+2`…, with `voltages: { net: "+340V" }` when the source gives voltages) instead of long wires across the drawing. Tube `pinNums` and `voltages` from the source.
 4. **Layout** (`layout`, only if the source has one): see below.
 5. **Entry metadata**: specs, `standardBuildGuide({...})`, `standardBiasing({...})`, `mods` (only well-known, safe ones, or ones the source documents; `[]` is fine), `standardHardware({...})`.
-6. **Validate**: `npm run validate -- <slug>` until **0 errors**. Fix warnings too: they mean the drawing is misleading (wires over unrelated pins look connected).
+6. **Validate**: `npm run validate -- <slug>` until **0 errors**. It also type-checks: only use fields that exist in the types (`src/lib/schematic/types.ts`, `src/lib/layout/types.ts`, `src/data/types.ts`), because the deploy fails on type errors. Fix warnings too: they mean the drawing is misleading (wires over unrelated pins look connected).
 7. **Look at it**: start your own dev server once (`npx next dev -p <your port> &`), then `node scripts/shot.mjs <slug> /tmp/shots http://localhost:<port>` and Read the PNGs. Fix overlapping parts/labels and crossed-through pins. Compare against the source side by side.
 8. **Commit** the amp file: `git add src/data/amps/<maker>/ && git commit -m "Add <Maker> <name>"`.
 9. **Publish it right away**, in this order, so migration timestamps stay in order across agents working in parallel:

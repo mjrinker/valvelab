@@ -107,7 +107,7 @@ const parts: Part[] = [
   p("fuse", "F1", 200, 690, 0, { ref: "F1", value: "Thermal protector", role: "CSA thermal protector, Fender part 010872, in the black (line) lead." }),
   p("switch", "SW1", 290, 690, 0, { ref: "SW1", value: "AC switch", role: "Power switch." }),
   jn("JN", 250, 710),
-  p("capacitor", "C10", 250, 770, 90, { ref: "C10", value: ".047µF", rating: "600V", role: "Line-to-chassis \"death cap\" (marked .047 / 600 VL). It can put mains voltage on the chassis if it fails: omit it in a build with a grounded cord." , deathCap: true }),
+  p("capacitor", "C10", 250, 770, 90, { ref: "C10", value: ".047µF", rating: "600V", role: "Line-to-chassis \"death cap\" (marked .047 / 600 VL). It can put mains voltage on the chassis if it fails: omit it in a build with a grounded cord." }),
   gnd("G11", 250, 830),
 
   /* ---- Power transformer and rectifier ---- */

@@ -160,6 +160,19 @@ for (const amp of AMPS as AmpEntry[]) {
   }
 }
 
+/* Type-check: the validator runs without types, but the production build rejects type errors. */
+try {
+  execSync("npx tsc --noEmit -p .", { cwd: join(import.meta.dirname, ".."), stdio: "pipe" });
+} catch (e) {
+  const out = String((e as { stdout?: Buffer }).stdout ?? "");
+  const lines = out.split("\n").filter((l) => /error TS/.test(l) && (!filter || l.includes("src/data/amps/")));
+  if (lines.length) {
+    errors += lines.length;
+    console.log("\nType errors (the deploy fails on these; fix them before publishing):");
+    lines.slice(0, 30).forEach((l) => console.log(`   ${l}`));
+  }
+}
+
 const n = (AMPS as AmpEntry[]).filter((a) => !filter || a.slug.startsWith(filter)).length;
 console.log(`\nValidated ${n} entr${n === 1 ? "y" : "ies"}: ${errors} error(s), ${warnings} warning(s).${checkSources ? "" : " (source files not checked: AMP_SOURCES not found)"}`);
 process.exit(errors ? 1 : 0);

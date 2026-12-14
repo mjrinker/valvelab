@@ -461,7 +461,6 @@ add(
   cap("C27", 300, 1880, 0, ".047µF", "Line-to-chassis \"death cap\" via the ground switch (.047 125V). Omit it with a grounded cord.", "125V"),
   gnd("G18", 360, 1900),
 );
-parts[parts.length - 2] = { ...parts[parts.length - 2], deathCap: true };
 wire("AC.L", "F1.1", { via: [[110, 1610]] });
 wire("F1.2", "SW1.1");
 wire("SW1.2", "F2.1");
