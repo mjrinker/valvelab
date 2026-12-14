@@ -48,3 +48,7 @@ next-env.d.ts
 
 # agent worktrees
 /.claude/worktrees/
+
+# Source prep (tools/prep): local virtualenv and output derived from source scans
+/tools/prep/.venv/
+/prep-out/
