@@ -34,8 +34,11 @@ export interface AmpEntry {
   /** For clones/derivatives: the circuit it is based on */
   inspiredBy?: string;
   summary: string;
-  /** "verified" only after a human has checked every value against the source documents */
-  verification: "draft" | "verified";
+  /**
+   * "needs-review": published, but not yet checked by the community against the source documents.
+   * "verified": a maintainer signed off after review. "draft" is an older alias for "needs-review".
+   */
+  verification: Verification;
   verificationNote?: string;
   sources: SourceDoc[];
   specs: {
@@ -79,6 +82,13 @@ export interface AmpSummary {
   powerTubes: string;
   bias: "cathode" | "fixed";
   difficulty: number;
-  verification: "draft" | "verified";
+  verification: "needs-review" | "verified";
   hasLayout: boolean;
+}
+
+export type Verification = "needs-review" | "verified" | "draft";
+
+/** Normalize legacy "draft" to "needs-review". */
+export function reviewStatus(v: Verification): "needs-review" | "verified" {
+  return v === "verified" ? "verified" : "needs-review";
 }

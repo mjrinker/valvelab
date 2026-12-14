@@ -14,6 +14,8 @@ interface Props {
   selectedWire?: string | null;
   highlightWires?: Set<string>;
   highlightParts?: Set<string>;
+  /** Per-part ink color (review mode); selection and highlight still win */
+  partColors?: Map<string, string>;
   showPins?: boolean;
   showVoltages?: boolean;
   showPinNumbers?: boolean;
@@ -28,13 +30,14 @@ interface Props {
   className?: string;
 }
 
+/** CSS variables (see globals.css) so drawings follow the light/dark theme without re-rendering. */
 const COLORS = {
-  ink: "#1c1917",
-  wire: "#292524",
-  hi: "#d97706",
-  sel: "#2563eb",
-  volt: "#0369a1",
-  pinNum: "#78716c",
+  ink: "var(--sch-ink)",
+  wire: "var(--sch-wire)",
+  hi: "var(--sch-hi)",
+  sel: "var(--sch-sel)",
+  volt: "var(--sch-volt)",
+  pinNum: "var(--sch-muted)",
 };
 
 function toTarget(hit: Hit): Target {
@@ -51,6 +54,7 @@ export default function SchematicCanvas({
   selectedWire,
   highlightWires,
   highlightParts,
+  partColors,
   showPins,
   showVoltages,
   showPinNumbers = true,
@@ -69,7 +73,7 @@ export default function SchematicCanvas({
   const partMap = useMemo(() => new Map(schematic.parts.map((p) => [p.id, p])), [schematic]);
 
   const strokeFor = (p: Part) =>
-    p.id === selectedPart ? COLORS.sel : highlightParts?.has(p.id) ? COLORS.hi : COLORS.ink;
+    p.id === selectedPart ? COLORS.sel : highlightParts?.has(p.id) ? COLORS.hi : (partColors?.get(p.id) ?? COLORS.ink);
 
   return (
     <PanZoomSvg
@@ -80,7 +84,7 @@ export default function SchematicCanvas({
         <>
           <defs>
             <pattern id="grid" width={10} height={10} patternUnits="userSpaceOnUse">
-              <circle cx={0} cy={0} r={0.6} fill="#d6d3cb" />
+              <circle cx={0} cy={0} r={0.6} style={{ fill: "var(--sch-grid)" }} />
             </pattern>
           </defs>
           <rect x={vb.x} y={vb.y} width={vb.w} height={vb.h} fill="url(#grid)" />
@@ -94,7 +98,7 @@ export default function SchematicCanvas({
         {/* annotations */}
         {schematic.annotations.map((a) => (
           <foreignObject key={a.id} x={a.x} y={a.y - 12} width={a.width ?? 300} height={80} pointerEvents="none">
-            <div style={{ fontSize: 11, lineHeight: 1.35, color: "#57534e", fontStyle: "italic" }}>{a.text}</div>
+            <div style={{ fontSize: 11, lineHeight: 1.35, color: "var(--sch-note)", fontStyle: "italic" }}>{a.text}</div>
           </foreignObject>
         ))}
 
@@ -108,7 +112,7 @@ export default function SchematicCanvas({
           return (
             <g key={w.id} data-kind="wire" data-id={w.id} style={{ cursor: "pointer" }}>
               <polyline points={d} fill="none" stroke="transparent" strokeWidth={12} />
-              <polyline points={d} fill="none" stroke={hi} strokeWidth={wide ? 3 : 1.8} strokeLinejoin="round" />
+              <polyline points={d} fill="none" style={{ stroke: hi }} strokeWidth={wide ? 3 : 1.8} strokeLinejoin="round" />
             </g>
           );
         })}
@@ -132,7 +136,7 @@ export default function SchematicCanvas({
                 <text x={p.x + lab.x} y={p.y + lab.y} textAnchor={lab.anchor} fontSize={11} fill="currentColor">
                   <tspan fontWeight={700}>{p.ref}</tspan>
                   <tspan x={p.x + lab.x} dy={12}>{p.value}</tspan>
-                  {p.rating && <tspan fontSize={9} fill="#78716c">{` ${p.rating}`}</tspan>}
+                  {p.rating && <tspan fontSize={9} style={{ fill: "var(--sch-muted)" }}>{` ${p.rating}`}</tspan>}
                 </text>
               )}
               {showPinNumbers &&
@@ -141,7 +145,7 @@ export default function SchematicCanvas({
                   const pos = pinPos(p, pin);
                   if (!pos || !num) return null;
                   return (
-                    <text key={pin} x={pos.x + 3} y={pos.y - 3} fontSize={8.5} fill={COLORS.pinNum}>
+                    <text key={pin} x={pos.x + 3} y={pos.y - 3} fontSize={8.5} style={{ fill: COLORS.pinNum }}>
                       {num}
                     </text>
                   );
@@ -152,7 +156,7 @@ export default function SchematicCanvas({
                   const pos = pinPos(p, pin);
                   if (!pos) return null;
                   return (
-                    <text key={pin} x={pos.x + 5} y={pos.y + 11} fontSize={9} fontWeight={600} fill={COLORS.volt}>
+                    <text key={pin} x={pos.x + 5} y={pos.y + 11} fontSize={9} fontWeight={600} style={{ fill: COLORS.volt }}>
                       {v}
                     </text>
                   );
@@ -167,7 +171,7 @@ export default function SchematicCanvas({
           const part = partMap.get(pid);
           if (!part || part.kind === "junction" || n < 2) return null;
           const pos = pinPos(part, pin);
-          return pos ? <circle key={ref} cx={pos.x} cy={pos.y} r={3.2} fill={COLORS.wire} pointerEvents="none" /> : null;
+          return pos ? <circle key={ref} cx={pos.x} cy={pos.y} r={3.2} style={{ fill: COLORS.wire }} pointerEvents="none" /> : null;
         })}
 
         {/* editable pin targets */}
@@ -210,11 +214,11 @@ function NetLabel({ part, color, showVoltage }: { part: Part; color: string; sho
   else { rx = part.x - w / 2; ry = part.y - 4 - h; }
   return (
     <g data-kind="part" data-id={part.id} style={{ cursor: "pointer" }}>
-      <circle cx={part.x} cy={part.y} r={2} fill={color} />
-      <rect x={rx} y={ry} width={w} height={h} rx={3} fill="#fff7e6" stroke={color} strokeWidth={1.2} />
-      <text x={rx + w / 2} y={ry + h / 2 + 3.8} textAnchor="middle" fontSize={10.5} fontWeight={700} fill={color}>
+      <circle cx={part.x} cy={part.y} r={2} style={{ fill: color }} />
+      <rect x={rx} y={ry} width={w} height={h} rx={3} style={{ fill: "var(--sch-label-bg)", stroke: color }} strokeWidth={1.2} />
+      <text x={rx + w / 2} y={ry + h / 2 + 3.8} textAnchor="middle" fontSize={10.5} fontWeight={700} style={{ fill: color }}>
         {text}
-        {v && <tspan fontWeight={600} fill={COLORS.volt}>{`  ${v}`}</tspan>}
+        {v && <tspan fontWeight={600} style={{ fill: COLORS.volt }}>{`  ${v}`}</tspan>}
       </text>
     </g>
   );

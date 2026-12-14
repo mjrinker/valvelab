@@ -3,6 +3,7 @@ import Link from "next/link";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
 import AuthButton from "@/components/AuthButton";
+import { THEME_SCRIPT, ThemeProvider, ThemeToggle } from "@/components/ThemeProvider";
 
 export const metadata: Metadata = {
   title: { default: "ValveLab: build a classic tube amp", template: "%s · ValveLab" },
@@ -21,10 +22,14 @@ const NAV = [
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full antialiased">
+    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col bg-stone-100 text-stone-900">
+        <ThemeProvider>
         <AuthProvider>
-        <header className="bg-stone-900 text-stone-100">
+        <header className="theme-fixed bg-stone-900 text-stone-100">
           <div className="mx-auto max-w-[1600px] px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-2">
             <Link href="/" className="flex items-center gap-2 text-lg font-black tracking-tight">
               {/* eslint-disable-next-line @next/next/no-img-element -- tiny static logo */}
@@ -38,10 +43,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 </Link>
               ))}
             </nav>
-            <AuthButton />
+            <div className="ml-auto flex items-center gap-3">
+              <ThemeToggle />
+              <AuthButton />
+            </div>
           </div>
         </header>
-        <div className="bg-red-700 text-white text-xs sm:text-sm text-center px-4 py-1.5">
+        <div className="theme-fixed bg-red-700 text-white text-xs sm:text-sm text-center px-4 py-1.5">
           ⚠ Tube amps contain voltages that can kill, even when unplugged.{" "}
           <Link href="/safety" className="underline font-semibold">Read the safety guide</Link> before you build.
         </div>
@@ -51,6 +59,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           identify the original circuits. ValveLab is not affiliated with or endorsed by any of them.
         </footer>
         </AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

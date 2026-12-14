@@ -152,7 +152,7 @@ export default function PanZoomSvg({ bounds, children, background, cursor, class
         viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
         preserveAspectRatio="xMidYMid meet"
         className="w-full h-full select-none"
-        style={{ touchAction: "none", cursor: cursor ?? "grab", background: background ?? "#fdfbf5" }}
+        style={{ touchAction: "none", cursor: cursor ?? "grab", background: background ?? "var(--sch-bg)" }}
         onPointerDown={handleDown}
         onPointerMove={handleMove}
         onPointerUp={handleUp}

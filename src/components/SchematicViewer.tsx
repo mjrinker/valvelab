@@ -7,9 +7,13 @@ import type { Layout } from "@/lib/layout/types";
 import { computeNets, describePin, splitRef } from "@/lib/schematic/geometry";
 import { buildLayoutModel, describeTerminal } from "@/lib/layout/geometry";
 import SchematicCanvas, { type Target } from "./SchematicCanvas";
+import { LightDrawingsToggle } from "./ThemeProvider";
 import LayoutCanvas, { WIRE_COLORS, type LayoutTarget } from "./LayoutCanvas";
 import { PartInfo, Section } from "./PartInfo";
 import { symbolFor } from "@/lib/schematic/symbols";
+import ReviewPanel, { Legend as ReviewLegend } from "./ReviewPanel";
+import { REVIEW_COLORS, partState, useReviews } from "@/lib/reviews";
+import { useAuth } from "./AuthProvider";
 
 type View = "schematic" | "layout" | "split";
 type Sel =
@@ -25,17 +29,32 @@ export default function SchematicViewer({
   initialView = "schematic",
   editHref,
   editLabel = "Open a copy in the editor",
+  reviewSlug,
 }: {
   schematic: Schematic;
   layout?: Layout;
   initialView?: View;
   editHref?: string;
   editLabel?: string;
+  /** Catalog slug: enables community review mode */
+  reviewSlug?: string;
 }) {
   const [view, setView] = useState<View>(layout ? initialView : "schematic");
   const [sel, setSel] = useState<Sel>(null);
   const [volts, setVolts] = useState(true);
   const [pinNums, setPinNums] = useState(true);
+  const [review, setReview] = useState(false);
+  const reviews = useReviews(reviewSlug ?? "", review && !!reviewSlug);
+  const { user } = useAuth();
+  const reviewColors = useMemo(() => {
+    if (!review) return undefined;
+    const m = new Map<string, string>();
+    for (const [pid, rs] of reviews.byPart) {
+      const st = partState(rs, user?.id);
+      if (st !== "none") m.set(pid, REVIEW_COLORS[st]);
+    }
+    return m;
+  }, [review, reviews.byPart, user?.id]);
   const { nets, netOfPin, netOfWire } = useMemo(() => computeNets(schematic), [schematic]);
   const model = useMemo(() => (layout ? buildLayoutModel(schematic, layout) : null), [schematic, layout]);
   const netById = useMemo(() => new Map(nets.map((n) => [n.id, n])), [nets]);
@@ -125,6 +144,7 @@ export default function SchematicViewer({
       selectedPart={part?.id}
       highlightWires={hi.sWires}
       highlightParts={hi.sParts}
+      partColors={reviewColors}
       showVoltages={volts}
       showPinNumbers={pinNums}
       onTap={onSchematicTap}
@@ -173,6 +193,22 @@ export default function SchematicViewer({
               <Toggle on={pinNums} set={setPinNums}>Pin numbers</Toggle>
             </>
           )}
+          {reviewSlug && (
+            <button
+              onClick={() => {
+                const on = !review;
+                setReview(on);
+                if (on && view === "layout") setView("schematic");
+                if (on && sel?.type !== "part") setSel(null);
+              }}
+              aria-pressed={review}
+              className={`rounded-full border px-3 py-1 font-semibold ${review ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-300 bg-white text-stone-700 hover:border-stone-400"}`}
+              title="Check this drawing part by part against the original documents"
+            >
+              {review ? "✓ Review mode" : "Review"}
+            </button>
+          )}
+          <LightDrawingsToggle />
           {model && view !== "schematic" && (
             <button
               onClick={() => setSel({ type: "issues" })}
@@ -214,11 +250,23 @@ export default function SchematicViewer({
         <p className="mt-2 text-xs text-stone-500">
           Tap a part for details. Tap a wire to trace everything connected to it{layout ? " (it highlights in both views)" : ""}. Scroll or pinch to zoom, drag to pan.
         </p>
+        {review && view !== "layout" && (
+          <div className="mt-1">
+            <ReviewLegend />
+          </div>
+        )}
         {view !== "schematic" && layout && <WireLegend layout={layout} />}
       </div>
 
       <aside className="lg:w-96 shrink-0 rounded-lg border border-stone-200 bg-white p-4 lg:max-h-[78vh] lg:overflow-y-auto">
-        {sel?.type === "issues" && model ? (
+        {review && reviewSlug ? (
+          <ReviewPanel
+            schematic={schematic}
+            api={reviews}
+            selectedPart={part?.id}
+            onSelectPart={(id) => setSel(id ? { type: "part", id } : null)}
+          />
+        ) : sel?.type === "issues" && model ? (
           <div className="space-y-3 text-sm">
             <h3 className="text-lg font-bold">Wiring check</h3>
             <p className="text-stone-600">

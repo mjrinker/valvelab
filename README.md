@@ -18,6 +18,20 @@ Without Supabase env vars the app runs fully, saving designs in the browser only
 - Signed-out users save to the browser; on first sign-in those designs move into the account.
 - Env vars (Vercel + `.env.local`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or `NEXT_PUBLIC_SUPABASE_ANON_KEY`). Both are public by design. Never add the secret/service-role key.
 
+## Community review
+
+Catalog entries are published as **needs review** (`verification: "needs-review"` in the amp file; the older `"draft"` means the same). On an amp's Schematic tab, **Review** turns on review mode:
+
+- Parts are colored by status: checked by you, checked by others, issue reported, not checked.
+- Reviewers step through the parts in reference order and mark each one **Looks right** or **Report an issue** (wrong value, rating or connection, with a suggested correction and notes).
+- Each reviewer gives the entry an overall sign-off: *matches the originals* or *needs changes*.
+
+Reviews live in Supabase (`part_reviews`, `amp_signoffs`, plus `profiles` for the reviewer's display name, copied from Google at sign-up). Anyone can read them, and only the author can change their own. Once reviews support it, a maintainer fixes any reported issues in the amp file and sets `verification: "verified"`.
+
+## Themes
+
+Light, dark or follow the system (header button). In dark mode the schematic and wiring drawings go dark as well; **Light drawing** in the viewer toolbar keeps just the drawings light. Colors come from CSS variables in `src/app/globals.css`: the Tailwind color scales are mirrored under `html.dark`, and the drawings use `--sch-*` / `--lay-*` variables.
+
 ## How it works
 
 Each schematic is **structured data**, not an image (`src/lib/schematic/types.ts`):

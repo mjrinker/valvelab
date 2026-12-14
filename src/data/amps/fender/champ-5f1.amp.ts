@@ -489,7 +489,7 @@ const entry: AmpEntry = {
   era: "Narrow-panel tweed",
   summary:
     "The classic first build: two inputs, one volume knob, a 12AX7, a single cathode-biased 6V6 and a 5Y3 rectifier. About 5 watts of class-A tone that breaks up early. Few parts and nothing to adjust make it the most recommended starter amp.",
-  verification: "draft",
+  verification: "needs-review",
   verificationNote:
     "Transcribed from Fender's original 5F1 schematic and layout. Fender doesn't mark resistor wattages: the ratings shown are recommendations. Check every value against the source drawing before ordering parts.",
   sources: [

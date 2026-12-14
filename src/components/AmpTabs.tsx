@@ -31,6 +31,7 @@ export default function AmpTabs({ amp }: { amp: AmpEntry }) {
           layout={amp.layout}
           initialView={tab === "Wiring" ? "layout" : "schematic"}
           editHref={`/editor?from=${amp.slug}`}
+          reviewSlug={amp.slug}
         />
       )}
       {tab === "Build guide" && <BuildGuide amp={amp} />}
