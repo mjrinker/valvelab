@@ -15,7 +15,7 @@ Work for the nightly agent runs (1am–5am). Take items from the top. When one i
 - Princeton Reverb: AA1164 BFRev1/SFRev1, AA1164 SFRev2, B1270 SFRev2
 - Deluxe / Deluxe Reverb: AA763 BF1, AA763 BFRev1, AB763 BF2, AB763 BFRev2, AB868 BFRev3, SF
   - Notes from the first pass on AB763 BFRev2: V1B/V2B share one 820Ω‖25µF cathode network (boxed "A"); reverb recovery V4A and mixer V4B share another (boxed "E"); reverb driver fed through 500pF; return through 100K-L pot → 470K → 3.3M‖10pF into the mixer grid. PI 12AT7, 82K/100K 5% loads, 820Ω feedback into 47Ω tail, 1500 grid stoppers, 470Ω 1W screen resistors. Supply: choke TR2, nodes B/C/D 16µF each, bias −35V.
-- Bassman: whatever the Bassman agent reports as not done.
+- Bassman: continue from 6G6-A (done so far: 5B6, 5E6, 5E6-A, 5F6, 5F6-A, 6G6 schematic only; the 6G6 layout page is not transcribed yet). Check `ls src/data/amps/fender` and the Amps1/Fender/Bassman folder for the rest.
 
 ## Fender, wave 2
 - Bandmaster + Vibrasonic
