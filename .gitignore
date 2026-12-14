@@ -45,3 +45,6 @@ next-env.d.ts
 # generated catalog files
 /src/data/registry.ts
 /src/data/catalog-index.json
+
+# agent worktrees
+/.claude/worktrees/
