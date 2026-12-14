@@ -1,5 +1,6 @@
 "use client";
 
+import { displayValue } from "@/lib/schematic/format";
 import { panelLabel } from "@/lib/schematic/panel";
 import type { Part, Schematic } from "@/lib/schematic/types";
 import { symbolFor } from "@/lib/schematic/symbols";
@@ -20,9 +21,10 @@ export function PartInfo({ part, schematic }: { part: Part; schematic: Schematic
         <div className="text-xs uppercase tracking-wide text-stone-500">{sym.name}</div>
         <h3 className="text-xl font-bold text-stone-900">
           {part.kind === "netlabel" ? part.label : part.ref}{" "}
-          {part.value && <span className="font-semibold text-amber-700">{part.value}</span>}
+          {part.value && <span className="font-semibold text-amber-700">{displayValue(part)}</span>}
         </h3>
         {part.rating && <div className="text-stone-500">{part.rating}</div>}
+        {part.value && displayValue(part) !== part.value && <div className="text-xs text-stone-500">Printed on the drawing as “{part.value}”</div>}
         {panelLabel(part) && <div className="mt-0.5 text-xs font-bold uppercase tracking-wide text-stone-600">Panel: {panelLabel(part)}</div>}
       </div>
 

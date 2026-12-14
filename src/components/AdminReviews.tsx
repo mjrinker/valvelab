@@ -39,7 +39,8 @@ export default function AdminReviews() {
   const [filter, setFilter] = useState<Filter>("open");
   const [copied, setCopied] = useState<string | null>(null);
 
-  const [pending, setPending] = useState<{ slug: string; name: string; revision: number; committed_revision: number }[]>([]);
+  const [liveAmps, setLiveAmps] = useState<{ slug: string; name: string; verification: string; revision: number; committed_revision: number }[]>([]);
+  const pending = liveAmps.filter((a) => a.revision > a.committed_revision);
   const [conflicts, setConflicts] = useState<{ id: number; amp_slug: string; revision: number; base_revision: number | null; live_revision: number; created_at: string }[]>([]);
 
   const load = useCallback(async () => {
@@ -47,13 +48,13 @@ export default function AdminReviews() {
     const [res, so, amps, conf] = await Promise.all([
       fetchAllIssues(),
       fetchAllSignoffs(),
-      supabase?.from("amps").select("slug, name, revision, committed_revision"),
+      supabase?.from("amps").select("slug, name, verification, revision, committed_revision"),
       supabase?.from("amp_import_conflicts").select("id, amp_slug, revision, base_revision, live_revision, created_at").is("resolved_at", null),
     ]);
     setIssues(res.data);
     setError(res.error ?? amps?.error?.message ?? conf?.error?.message ?? null);
     setSignoffs(so);
-    setPending((amps?.data ?? []).filter((a) => a.revision > a.committed_revision));
+    setLiveAmps(amps?.data ?? []);
     setConflicts(conf?.data ?? []);
   }, []);
 
@@ -77,9 +78,9 @@ export default function AdminReviews() {
     for (const s of signoffs) by.set(s.amp_slug, [...(by.get(s.amp_slug) ?? []), s]);
     return [...by.entries()]
       .map(([slug, ss]) => ({ slug, approvals: ss.filter((s) => s.verdict === "approve").length, changes: ss.filter((s) => s.verdict === "changes").length }))
-      .filter((x) => x.approvals > 0 && x.changes === 0 && !open.has(x.slug) && getAmpSummary(x.slug)?.verification !== "verified")
+      .filter((x) => x.approvals > 0 && x.changes === 0 && !open.has(x.slug) && (liveAmps.find((a) => a.slug === x.slug)?.verification ?? getAmpSummary(x.slug)?.verification) !== "verified")
       .sort((a, b) => b.approvals - a.approvals);
-  }, [issues, signoffs]);
+  }, [issues, signoffs, liveAmps]);
 
   if (!configured) return <p className="text-stone-600">Accounts aren&apos;t configured on this copy of ValveLab.</p>;
   if (loading) return <p className="text-stone-500">Loading…</p>;

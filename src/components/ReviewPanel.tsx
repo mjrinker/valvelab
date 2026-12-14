@@ -1,5 +1,6 @@
 "use client";
 
+import { displayValue } from "@/lib/schematic/format";
 import { useMemo, useState } from "react";
 import type { Part, Schematic } from "@/lib/schematic/types";
 import { computeNets, describePin, splitRef } from "@/lib/schematic/geometry";
@@ -20,20 +21,13 @@ import {
   type ReviewsApi,
 } from "@/lib/reviews";
 
-/** Natural order by reference designator (C1, C2, C10, R1…), unlabeled parts last. */
+/**
+ * Review order: left to right across the drawing (the way signal flows on most
+ * schematics), top to bottom within each column of parts.
+ */
 export function reviewOrder(s: Schematic): Part[] {
-  const key = (p: Part) => {
-    const m = /^([A-Za-z]+)(\d+)?(.*)$/.exec(p.ref ?? "");
-    return m ? [0, m[1].toUpperCase(), Number(m[2] ?? 0), m[3]] : [1, p.label ?? p.id, 0, ""];
-  };
-  return [...reviewableParts(s)].sort((a, b) => {
-    const ka = key(a), kb = key(b);
-    for (let i = 0; i < 4; i++) {
-      if (ka[i] < kb[i]) return -1;
-      if (ka[i] > kb[i]) return 1;
-    }
-    return 0;
-  });
+  const COL = 40; // parts within this many drawing units count as one column
+  return [...reviewableParts(s)].sort((a, b) => Math.round(a.x / COL) - Math.round(b.x / COL) || a.y - b.y || a.x - b.x);
 }
 
 const partName = (p: Part) => p.ref || p.label || symbolFor(p).name;
@@ -158,7 +152,7 @@ export default function ReviewPanel({
                   return (
                     <li key={p.id}>
                       <button onClick={() => onSelectPart(p.id)} className="w-full rounded-md border border-red-200 bg-red-50 p-2 text-left text-red-900 hover:border-red-400">
-                        <span className="font-bold">{partName(p)}</span> {p.value}
+                        <span className="font-bold">{partName(p)}</span> {displayValue(p)}
                         {rs.map((r) => (
                           <span key={r.id} className="block text-xs">
                             {ISSUE_FIELDS.find((f) => f.id === r.field)?.label}
@@ -309,8 +303,9 @@ function PartReviewCard({
       <div className="rounded-md border border-stone-200 p-3">
         <div className="text-xs uppercase tracking-wide text-stone-500">{symbolFor(part).name}</div>
         <div className="text-xl font-bold">
-          {partName(part)} {part.value && <span className="font-semibold">{part.value}</span>}
+          {partName(part)} {part.value && <span className="font-semibold">{displayValue(part)}</span>}
         </div>
+        {part.value && displayValue(part) !== part.value && <div className="text-xs text-stone-500">Printed as “{part.value}”: check this against the source</div>}
         {part.rating && <div className="text-stone-600">Rating: {part.rating}</div>}
         {part.voltages && Object.keys(part.voltages).length > 0 && (
           <div className="text-stone-600">

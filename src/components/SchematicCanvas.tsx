@@ -1,5 +1,6 @@
 "use client";
 
+import { displayValue } from "@/lib/schematic/format";
 import { panelLabel } from "@/lib/schematic/panel";
 import { useMemo, type ReactNode } from "react";
 import PanZoomSvg, { type Hit } from "./PanZoomSvg";
@@ -136,7 +137,7 @@ export default function SchematicCanvas({
               {lab && (p.ref || p.value) && (
                 <text x={p.x + lab.x} y={p.y + lab.y} textAnchor={lab.anchor} fontSize={11} fill="currentColor">
                   <tspan fontWeight={700}>{p.ref}</tspan>
-                  <tspan x={p.x + lab.x} dy={12}>{p.value}</tspan>
+                  <tspan x={p.x + lab.x} dy={12}>{displayValue(p)}</tspan>
                   {p.rating && <tspan fontSize={9} style={{ fill: "var(--sch-muted)" }}>{` ${p.rating}`}</tspan>}
                   {panelLabel(p) && (
                     <tspan x={p.x + lab.x} dy={12} fontSize={9.5} fontWeight={700} letterSpacing={0.5}>

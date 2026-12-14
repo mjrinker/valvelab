@@ -33,7 +33,7 @@ Catalog entries are rows in the Supabase `amps` table (the full entry as JSON, w
 Catalog entries are published as **needs review** (`verification: "needs-review"` in the amp file; the older `"draft"` means the same). On an amp's Schematic tab, **Review** turns on review mode:
 
 - Parts are colored by status: checked by you, checked by others, issue reported, not checked.
-- Reviewers step through the parts in reference order and mark each one **Looks right** or **Report an issue** (wrong value, rating or connection, with a suggested correction and notes).
+- Reviewers step through the parts left to right across the drawing and mark each one **Looks right** or **Report an issue** (wrong value, rating or connection, with a suggested correction and notes).
 - Each reviewer gives the entry an overall sign-off: *matches the originals* or *needs changes*.
 
 Reviews live in Supabase (`part_reviews`, `amp_signoffs`, plus `profiles` for the reviewer's display name, copied from Google at sign-up). Anyone can read them, and only the author can change their own. **Maintainers** (`profiles.is_admin`) get a **Reviews inbox** (`/admin/reviews`, linked in the header):

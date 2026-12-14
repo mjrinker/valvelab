@@ -1,4 +1,5 @@
 import type { Part, PartKind, Schematic } from "./schematic/types";
+import { displayValue } from "./schematic/format";
 import { SYMBOLS } from "./schematic/symbols";
 
 export interface KindInfo {
@@ -225,8 +226,9 @@ export function buildBom(s: Schematic): BomLine[] {
       dualTriodesSeen.add(base);
       ref = base;
     }
-    const key = `${p.kind}|${p.value}|${p.rating ?? ""}`;
-    const line = map.get(key) ?? { kind: p.kind, value: p.value ?? "", rating: p.rating ?? "", refs: [], qty: 0 };
+    const value = displayValue(p) ?? ""; // standard notation, so ".02" and ".02µF" are one line
+    const key = `${p.kind}|${value}|${p.rating ?? ""}`;
+    const line = map.get(key) ?? { kind: p.kind, value, rating: p.rating ?? "", refs: [], qty: 0 };
     line.refs.push(ref);
     line.qty++;
     map.set(key, line);
