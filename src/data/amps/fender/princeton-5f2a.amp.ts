@@ -299,7 +299,7 @@ const layout: Layout = {
   title: "Fender 5F2-A layout",
   source: { kind: "manufacturer", maker: "Fender", reference: "Fender \"Princeton\" Layout, Model 5F2-A, K-EG (Amps1/Fender/Princeton/5F2A NPTw3.pdf, page 2)" },
   notToScale: true,
-  chassis: { x: 0.6, y: 1.65, w: 13.85, h: 11.25, rearLabel: "Controls & jacks (top of drawing)", frontLabel: "Tube sockets (bottom of drawing)" },
+  chassis: { x: 0.6, y: 1.65, w: 13.85, h: 11.25, rearLabel: "Controls & jacks (top of drawing)", frontLabel: "Tube sockets (bottom of drawing)", folds: [{ y: 4.85 }, { y: 9.95 }], panels: [{ x: 3.9, y: 1.95, label: "Control panel" }, { x: 0.8, y: 5.2, label: "Chassis pan" }, { x: 5.3, y: 10.25, label: "Tube panel" }] },
   boards: [{ id: "MB", kind: "eyelet", label: "Eyelet board", rect: [5.05, 5.5, 9.2, 3.8], terminals: MB }],
   fixtures: [
     { id: "V3", kind: "octal", label: "5Y3GT", x: 3.6, y: 11.7, rot: 125, part: "V3", pinMap: { "2": "V3.F1", "4": "V3.P1", "6": "V3.P2", "8": "V3.F2" } },
@@ -474,7 +474,7 @@ const layout: Layout = {
     lw("J1.sleeve", "GJ1.g", "bare"),
     lw("J2.sleeve", "GJ2.g", "bare"),
   ],
-  notes: [{ x: 0.7, y: 12.4, w: 2.4, text: "Factory drawing: not to scale. Wire routes simplified; terminals and connections follow the original. All resistors 1/2 watt unless otherwise noted." }],
+  notes: [{ x: 4.6, y: 12.45, w: 2.9, text: "Factory drawing: not to scale. Wire routes simplified; terminals and connections follow the original. All resistors 1/2 watt unless otherwise noted." }],
 };
 
 /* ======================= Entry ======================= */

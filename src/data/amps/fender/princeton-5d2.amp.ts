@@ -307,7 +307,7 @@ const layout: Layout = {
   title: "Fender 5D2 layout",
   source: { kind: "manufacturer", maker: "Fender", reference: "Fender \"Princeton\" Layout, Model 5D2, J-ED (Amps1/Fender/Princeton/5D2 WPTw3.pdf, page 2)" },
   notToScale: true,
-  chassis: { x: 0.55, y: 1.75, w: 13.95, h: 11.2, rearLabel: "Controls & jacks (top of drawing)", frontLabel: "Tube sockets (bottom of drawing)" },
+  chassis: { x: 0.55, y: 1.75, w: 13.95, h: 11.2, rearLabel: "Controls & jacks (top of drawing)", frontLabel: "Tube sockets (bottom of drawing)", folds: [{ y: 4.85 }, { y: 9.95 }], panels: [{ x: 0.8, y: 2.1, label: "Control panel" }, { x: 0.8, y: 5.2, label: "Chassis pan" }, { x: 7.0, y: 10.25, label: "Tube panel" }] },
   boards: [{ id: "MB", kind: "eyelet", label: "Eyelet board", rect: [6.0, 5.48, 8.4, 3.9], terminals: MB }],
   fixtures: [
     { id: "V3", kind: "octal", label: "5Y3GT", x: 4.18, y: 11.58, rot: 125, part: "V3", pinMap: { "2": "V3.F1", "4": "V3.P1", "6": "V3.P2", "8": "V3.F2" } },

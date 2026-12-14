@@ -311,7 +311,7 @@ const layout: Layout = {
   title: "Fender 5F2 layout",
   source: { kind: "manufacturer", maker: "Fender", reference: "Fender \"Princeton\" Layout, Model 5F2, A-EF (Amps1/Fender/Princeton/5F2 NPTw2.pdf, page 2)" },
   notToScale: true,
-  chassis: { x: 0.55, y: 1.8, w: 15.7, h: 11.75, rearLabel: "Controls & jacks (top of drawing)", frontLabel: "Tube sockets (bottom of drawing)" },
+  chassis: { x: 0.55, y: 1.8, w: 15.7, h: 11.75, rearLabel: "Controls & jacks (top of drawing)", frontLabel: "Tube sockets (bottom of drawing)", folds: [{ y: 5.05 }, { y: 10.25 }], panels: [{ x: 3.2, y: 2.15, label: "Control panel" }, { x: 0.8, y: 5.4, label: "Chassis pan" }, { x: 4.8, y: 10.55, label: "Tube panel" }] },
   boards: [{ id: "MB", kind: "eyelet", label: "Eyelet board", rect: [6.5, 5.85, 9.6, 3.8], terminals: MB }],
   fixtures: [
     // sockets, bottom view; rotation matches the drawing
