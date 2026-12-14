@@ -14,6 +14,8 @@ interface Props {
   selectedWire?: string | null;
   highlightWires?: Set<string>;
   highlightParts?: Set<string>;
+  /** Per-part ink color (review mode); selection and highlight still win */
+  partColors?: Map<string, string>;
   showPins?: boolean;
   showVoltages?: boolean;
   showPinNumbers?: boolean;
@@ -52,6 +54,7 @@ export default function SchematicCanvas({
   selectedWire,
   highlightWires,
   highlightParts,
+  partColors,
   showPins,
   showVoltages,
   showPinNumbers = true,
@@ -70,7 +73,7 @@ export default function SchematicCanvas({
   const partMap = useMemo(() => new Map(schematic.parts.map((p) => [p.id, p])), [schematic]);
 
   const strokeFor = (p: Part) =>
-    p.id === selectedPart ? COLORS.sel : highlightParts?.has(p.id) ? COLORS.hi : COLORS.ink;
+    p.id === selectedPart ? COLORS.sel : highlightParts?.has(p.id) ? COLORS.hi : (partColors?.get(p.id) ?? COLORS.ink);
 
   return (
     <PanZoomSvg

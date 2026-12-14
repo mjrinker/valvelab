@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from "react";
 
 export type ThemePref = "system" | "light" | "dark";
 
@@ -33,48 +33,58 @@ const ThemeContext = createContext<ThemeState>({
 
 export const useTheme = () => useContext(ThemeContext);
 
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  // Server render and first client render use defaults; the inline script has already
-  // set the real classes on <html>, and the effect below syncs state from storage.
-  const [pref, setPrefState] = useState<ThemePref>("system");
-  const [systemDark, setSystemDark] = useState(false);
-  const [lightDrawings, setLightDrawingsState] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+/* Theme preferences live in localStorage; read them through useSyncExternalStore so the
+   server render (and hydration) use defaults and the client switches right after. */
+const listeners = new Set<() => void>();
+const notify = () => listeners.forEach((l) => l());
+function subscribe(l: () => void) {
+  listeners.add(l);
+  const mq = matchMedia("(prefers-color-scheme: dark)");
+  mq.addEventListener("change", l);
+  window.addEventListener("storage", l);
+  return () => {
+    listeners.delete(l);
+    mq.removeEventListener("change", l);
+    window.removeEventListener("storage", l);
+  };
+}
+function read(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function write(key: string, v: string) {
+  try {
+    localStorage.setItem(key, v);
+  } catch {}
+  notify();
+}
+const prefSnapshot = (): ThemePref => {
+  const v = read(THEME_KEY);
+  return v === "light" || v === "dark" ? v : "system";
+};
+const systemDarkSnapshot = () => matchMedia("(prefers-color-scheme: dark)").matches;
+const lightDrawingsSnapshot = () => read(DRAWINGS_KEY) === "1";
 
-  useEffect(() => {
-    const stored = localStorage.getItem(THEME_KEY);
-    if (stored === "light" || stored === "dark" || stored === "system") setPrefState(stored);
-    setLightDrawingsState(localStorage.getItem(DRAWINGS_KEY) === "1");
-    const mq = matchMedia("(prefers-color-scheme: dark)");
-    setSystemDark(mq.matches);
-    setLoaded(true);
-    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const pref = useSyncExternalStore(subscribe, prefSnapshot, () => "system" as ThemePref);
+  const systemDark = useSyncExternalStore(subscribe, systemDarkSnapshot, () => false);
+  const lightDrawings = useSyncExternalStore(subscribe, lightDrawingsSnapshot, () => false);
+  const hydrated = useSyncExternalStore(subscribe, () => true, () => false);
 
   const dark = pref === "dark" || (pref === "system" && systemDark);
 
   useEffect(() => {
-    if (!loaded) return; // don't undo the inline script before storage has been read
+    if (!hydrated) return; // don't undo the inline script with server defaults
     const c = document.documentElement.classList;
     c.toggle("dark", dark);
     c.toggle("light-drawings", lightDrawings);
-  }, [loaded, dark, lightDrawings]);
+  }, [hydrated, dark, lightDrawings]);
 
-  const setPref = useCallback((p: ThemePref) => {
-    setPrefState(p);
-    try {
-      localStorage.setItem(THEME_KEY, p);
-    } catch {}
-  }, []);
-
-  const setLightDrawings = useCallback((v: boolean) => {
-    setLightDrawingsState(v);
-    try {
-      localStorage.setItem(DRAWINGS_KEY, v ? "1" : "0");
-    } catch {}
-  }, []);
+  const setPref = useCallback((p: ThemePref) => write(THEME_KEY, p), []);
+  const setLightDrawings = useCallback((v: boolean) => write(DRAWINGS_KEY, v ? "1" : "0"), []);
 
   return (
     <ThemeContext.Provider value={{ pref, dark, lightDrawings, setPref, setLightDrawings }}>{children}</ThemeContext.Provider>
