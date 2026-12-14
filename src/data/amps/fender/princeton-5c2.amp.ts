@@ -251,7 +251,7 @@ const entry: AmpEntry = {
   era: "Wide-panel tweed",
   summary:
     "Early wide-panel tweed Princeton built around a 6SC7 octal dual triode with one shared, bypassed cathode, a resistive divider between the two stages, volume and tone controls feeding the 6V6 grid directly, and a 5Y3 rectifier. No negative feedback. About 4–5 watts.",
-  verification: "draft",
+  verification: "needs-review",
   verificationNote:
     "Transcribed from Fender's 5C2 schematic (G-DH). The document has no layout page and gives no voltages or tube pin numbers. Tone pot end orientation is inferred. Fender doesn't mark resistor wattages: the ratings shown are recommendations. Check every value against the source drawing before ordering parts.",
   sources: [{ file: "Amps1/Fender/Princeton/5C2 WPTw2.pdf", pages: "1", contains: ["schematic"] }],

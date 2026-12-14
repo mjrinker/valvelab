@@ -504,7 +504,7 @@ const entry: AmpEntry = {
   era: "Wide-panel tweed",
   summary:
     "Wide-panel tweed Princeton: a grid-leak-biased first stage (10 MEG, cathode grounded), separate tone and volume controls whose wipers both feed the second stage, no negative feedback, and a single cathode-biased 6V6 with a 5Y3. About 4–5 watts.",
-  verification: "draft",
+  verification: "needs-review",
   verificationNote:
     "Transcribed from Fender's 5D2 schematic and layout (J-ED). Voltages are from the layout (the schematic has none). The \"-.5V\" printed by the 12AX7 is taken as the V1a grid voltage (the cathode, pin 3, is grounded). The 6V6 cathode reads \"15V\". On the layout the OT red lead is tied at the unused 5Y3 pin 7; it was connected on to the +335V eyelet per the schematic, and the 6V6 and 12AX7 socket wires (which cross) were matched to the schematic. The OT secondary ground, the jack sleeves and the pilot lamp ground aren't drawn on the layout. Tone pot lug order is inferred from its wiring. Fender doesn't mark resistor wattages: the ratings shown are recommendations. Check every value against the source drawing before ordering parts.",
   sources: [

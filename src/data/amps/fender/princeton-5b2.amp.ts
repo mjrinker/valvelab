@@ -241,7 +241,7 @@ const entry: AmpEntry = {
   era: "Wide-panel tweed",
   summary:
     "Early wide-panel tweed Princeton with a 6SL7 octal preamp: a grid-leak-biased first stage (5 Meg, cathode grounded), volume and tone controls feeding the second stage, a single cathode-biased 6V6, a 5Y3 and three 8µF filter caps. No negative feedback and no line cap. About 4–5 watts.",
-  verification: "draft",
+  verification: "needs-review",
   verificationNote:
     "Transcribed from Fender's 5B2 schematic and its numbered parts list. Values are from the parts list as printed (#1 50,000 ohm, #2 5 Meg., #3 ½ Meg., #4 5,000, #5 1 Meg. control, #7 1½ Meg., #8 500, #9 50,000, #10 .01 Mfd. 600 V., #11 .0005 Mfd., #12 25 Mfd. x 25 Volt., #13 8 Mfd. x 450 Volt.). Which 6SL7 section is the first stage, and the tone pot's end orientation, are read off the drawing. No layout, voltages or tube pin numbers are given. Resistor wattages are recommendations. The file \"5A2 Woodie,TV.pdf\" holds exactly the same drawing (pixel-identical), so it is listed here as a duplicate source; the drawing itself carries no model code. Check every value against the source drawing before ordering parts.",
   sources: [

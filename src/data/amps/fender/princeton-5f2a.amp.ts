@@ -488,7 +488,7 @@ const entry: AmpEntry = {
   era: "Narrow-panel tweed",
   summary:
     "The last tweed Princeton: two inputs, volume and a 1 MEG tone control that bridges the volume pot, a bypassed first stage, a single cathode-biased 6V6 and a 5Y3. Resistor-fed filter string (no choke) with 16+16µF up front. About 5 watts.",
-  verification: "draft",
+  verification: "needs-review",
   verificationNote:
     "Transcribed from Fender's 5F2-A schematic and layout (K-EG). No voltages are given on either page. On the layout, the 8µF cap next to the 10K is marked \"8 / 450\" in a hand that could read 460: 450V (as on the schematic) is used. The layout doesn't draw the OT primary's B+ lead, the OT secondary ground, the PT center-tap and heater ground leads, the pilot lamp ground, or a ground for input 1's switch contact: these were added per the schematic. Input jack lugs were identified from their wiring (bottom lug = tip). Near the 12AX7 socket the pin 1 and pin 2 wires cross; they were connected per the schematic (plate to pin 1, grid to pin 2). Check every value against the source drawing before ordering parts.",
   sources: [

@@ -536,7 +536,7 @@ const entry: AmpEntry = {
   era: "Narrow-panel tweed",
   summary:
     "A Champ-sized tweed with a tone control: two inputs, volume and tone (the power switch rides on the tone pot), a 12AX7, a single cathode-biased 6V6 and a 5Y3. Unlike the Champ it has a filter choke and three filter caps. About 5 watts.",
-  verification: "draft",
+  verification: "needs-review",
   verificationNote:
     "Transcribed from Fender's 5F2 schematic and layout (A-EF). The 6V6 grid leak is 220K on the schematic but 270K on the layout: the schematic value is used. The choke's inductance isn't marked. The fuse wiring on the layout is drawn with crossing leads; it was read so that the .05 cap sits on the transformer side of the fuse as on the schematic. The OT secondary's ground lead, the jack sleeves and the pilot lamp's ground aren't drawn on the layout. Fender doesn't mark resistor wattages: the ratings shown are recommendations. Check every value against the source drawing before ordering parts.",
   sources: [
