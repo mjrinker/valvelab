@@ -105,6 +105,11 @@ export interface LayoutWire {
   via?: [number, number][];
   style?: "shielded" | "twisted";
   note?: string;
+  /**
+   * How much a wire with no bend points sags into a curve, as a fraction of its length
+   * (default 0.12; negative bows the other way; 0 = straight). Bare jumpers are always straight.
+   */
+  curve?: number;
 }
 
 /**
@@ -121,7 +126,22 @@ export interface Layout {
   source: LayoutSource;
   /** Chassis interior, inches */
   /** Chassis outline in inches; x/y default to 0 (set them to measure straight off a drawing) */
-  chassis: { x?: number; y?: number; w: number; h: number; frontLabel?: string; rearLabel?: string };
+  chassis: {
+    x?: number;
+    y?: number;
+    w: number;
+    h: number;
+    frontLabel?: string;
+    rearLabel?: string;
+    /**
+     * Bend lines where the chassis folds. Factory layouts draw the chassis flattened out,
+     * with dashed lines between the faces (control panel, pan, tube/rear panel).
+     * Each is a horizontal line at y or a vertical line at x, inches, spanning the chassis.
+     */
+    folds?: ({ y: number } | { x: number })[];
+    /** Names of the chassis faces, drawn at (x, y) inches; text anchored at its start */
+    panels?: { x: number; y: number; label: string }[];
+  };
   /** True when coordinates were measured off a drawing that isn't to scale (most factory layouts) */
   notToScale?: boolean;
   boards: Board[];

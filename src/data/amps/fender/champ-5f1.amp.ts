@@ -298,7 +298,19 @@ const layout: Layout = {
   title: "Fender 5F1 layout",
   source: { kind: "manufacturer", maker: "Fender", reference: "Fender \"Champ-Amp\" Layout, Model 5F1 (Amps1/Fender/Champ/5F1 NPTw2.pdf, page 2)" },
   notToScale: true,
-  chassis: { x: 0.4, y: 1.85, w: 15.15, h: 11.35, rearLabel: "Controls & jacks (top of drawing)", frontLabel: "Tube sockets (bottom of drawing)" },
+  chassis: {
+    x: 0.4,
+    y: 1.85,
+    w: 15.15,
+    h: 11.35,
+    // Fender draws the chassis flattened: control panel on top, the pan with the eyelet board, then the tube panel.
+    folds: [{ y: 5.05 }, { y: 10.1 }],
+    panels: [
+      { x: 0.6, y: 2.15, label: "Control panel" },
+      { x: 0.6, y: 5.4, label: "Chassis pan" },
+      { x: 2.0, y: 10.42, label: "Tube panel" },
+    ],
+  },
   boards: [{ id: "MB", kind: "eyelet", label: "Eyelet board", rect: [6.2, 5.75, 9.25, 3.85], terminals: MB }],
   fixtures: [
     // sockets, bottom view; rotation matches the drawing (pin 1 at about 5 o'clock / 2 o'clock)
@@ -473,7 +485,7 @@ const layout: Layout = {
     lw("J2.sleeve", "GIN.g", "bare"),
   ],
   notes: [
-    { x: 0.6, y: 12.6, w: 6, text: "Factory drawing: not to scale. Wire routes simplified to straight runs; terminals and connections follow the original." },
+    { x: 0.6, y: 12.6, w: 6, text: "Factory drawing: not to scale. Wire routes are approximate; terminals and connections follow the original." },
   ],
 };
 

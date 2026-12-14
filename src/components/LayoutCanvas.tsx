@@ -84,6 +84,29 @@ export default function LayoutCanvas({ schematic, layout, model, selectedPart, h
     <PanZoomSvg bounds={box} className={className} background="var(--lay-bg)" onTap={onTap && ((h) => onTap(toTarget(h)))}>
       {/* chassis */}
       <rect x={P(cx0)} y={P(cy0)} width={P(layout.chassis.w)} height={P(layout.chassis.h)} rx={10} style={{ fill: "var(--lay-chassis)", stroke: "var(--lay-edge)" }} strokeWidth={4} />
+      {layout.chassis.folds?.map((f, i) =>
+        "y" in f ? (
+          <line key={`fold${i}`} x1={P(cx0)} x2={P(cx0 + layout.chassis.w)} y1={P(f.y)} y2={P(f.y)} style={{ stroke: "var(--lay-edge)" }} strokeWidth={2.5} strokeDasharray="18 10" />
+        ) : (
+          <line key={`fold${i}`} y1={P(cy0)} y2={P(cy0 + layout.chassis.h)} x1={P(f.x)} x2={P(f.x)} style={{ stroke: "var(--lay-edge)" }} strokeWidth={2.5} strokeDasharray="18 10" />
+        ),
+      )}
+      {layout.chassis.panels?.map((pn, i) => (
+        <text
+          key={`panel${i}`}
+          x={P(pn.x)}
+          y={P(pn.y)}
+          fontSize={14}
+          fontWeight={700}
+          letterSpacing={1}
+          style={{ fill: "var(--lay-edge)", stroke: "var(--lay-chassis)", textTransform: "uppercase" }}
+          strokeWidth={5}
+          paintOrder="stroke"
+          pointerEvents="none"
+        >
+          {pn.label.toUpperCase()}
+        </text>
+      ))}
       {layout.chassis.rearLabel && (
         <text x={P(cx0 + layout.chassis.w / 2)} y={P(cy0) - 12} textAnchor="middle" fontSize={16} style={{ fill: "var(--lay-edge)" }} fontWeight={600}>
           {layout.chassis.rearLabel}
@@ -440,21 +463,61 @@ function ComponentBody({ part, a, b, hi, selected }: { part: Part; a: Pt; b: Pt;
   );
 }
 
+/** Deterministic ±1 from a wire id, so neighbouring wires bow different ways. */
+function bowSign(id: string) {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return h & 1 ? 1 : -1;
+}
+
+/**
+ * SVG path for a wire, in drawing units. Real hookup wire drapes, so instead of straight
+ * runs: a single span sags into a gentle arc, and a wire with bend points becomes a smooth
+ * curve through them (Catmull-Rom). Bare jumpers stay straight.
+ */
+export function wirePath(pts: Pt[], wire: LayoutWire): string {
+  const q = pts.map((p) => ({ x: P(p.x), y: P(p.y) }));
+  const f = (n: number) => n.toFixed(1);
+  const straight = () => "M" + q.map((p) => `${f(p.x)},${f(p.y)}`).join(" L");
+  if (wire.color === "bare" || q.length < 2) return straight();
+  if (q.length === 2) {
+    const [a, b] = q;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    const k = wire.curve ?? 0.12 * bowSign(wire.id);
+    if (!k || len < 1) return straight();
+    // Quadratic control point: the arc's peak is half this offset (capped so long runs stay tidy).
+    const off = Math.sign(k) * Math.min(Math.abs(k) * len * 2, 160);
+    const cx = (a.x + b.x) / 2 - (dy / len) * off;
+    const cy = (a.y + b.y) / 2 + (dx / len) * off;
+    return `M${f(a.x)},${f(a.y)} Q${f(cx)},${f(cy)} ${f(b.x)},${f(b.y)}`;
+  }
+  let d = `M${f(q[0].x)},${f(q[0].y)}`;
+  for (let i = 0; i < q.length - 1; i++) {
+    const p0 = q[Math.max(0, i - 1)], p1 = q[i], p2 = q[i + 1], p3 = q[Math.min(q.length - 1, i + 2)];
+    const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
+    const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
+    d += ` C${f(c1.x)},${f(c1.y)} ${f(c2.x)},${f(c2.y)} ${f(p2.x)},${f(p2.y)}`;
+  }
+  return d;
+}
+
 function WireView({ wire, pts, hi }: { wire: LayoutWire; pts: (Pt | null)[]; hi: boolean }) {
   if (pts.some((p) => !p)) return null;
-  const d = (pts as Pt[]).map((p) => `${P(p.x)},${P(p.y)}`).join(" ");
+  const d = wirePath(pts as Pt[], wire);
   const c = WIRE_COLORS[wire.color];
   const bare = wire.color === "bare";
   const width = bare ? 3 : 5;
+  const round = { strokeLinejoin: "round", strokeLinecap: "round" } as const;
   return (
     <g data-kind="wire" data-id={wire.id} style={{ cursor: "pointer" }}>
-      <polyline points={d} fill="none" stroke="transparent" strokeWidth={16} />
-      {hi && <polyline points={d} fill="none" stroke="#f59e0b" strokeWidth={width + 10} strokeOpacity={0.55} strokeLinejoin="round" strokeLinecap="round" />}
-      {wire.style === "shielded" && <polyline points={d} fill="none" stroke="#57534e" strokeWidth={width + 6} strokeLinejoin="round" strokeLinecap="round" strokeDasharray="2 3" />}
-      <polyline points={d} fill="none" style={{ stroke: bare ? "#57534e" : "var(--lay-wire-edge)" }} strokeOpacity={0.55} strokeWidth={width + 2} strokeLinejoin="round" strokeLinecap="round" />
-      <polyline points={d} fill="none" stroke={c.fill} strokeWidth={width} strokeLinejoin="round" strokeLinecap="round" />
-      {c.stripe && <polyline points={d} fill="none" stroke={c.stripe} strokeWidth={width} strokeDasharray="6 6" strokeLinejoin="round" />}
-      {wire.style === "twisted" && <polyline points={d} fill="none" style={{ stroke: "var(--lay-wire-edge)" }} strokeOpacity={0.45} strokeWidth={1.2} strokeDasharray="3 5" />}
+      <path d={d} fill="none" stroke="transparent" strokeWidth={16} />
+      {hi && <path d={d} fill="none" stroke="#f59e0b" strokeWidth={width + 10} strokeOpacity={0.55} {...round} />}
+      {wire.style === "shielded" && <path d={d} fill="none" stroke="#57534e" strokeWidth={width + 6} strokeDasharray="2 3" {...round} />}
+      <path d={d} fill="none" style={{ stroke: bare ? "#57534e" : "var(--lay-wire-edge)" }} strokeOpacity={0.55} strokeWidth={width + 2} {...round} />
+      <path d={d} fill="none" stroke={c.fill} strokeWidth={width} {...round} />
+      {c.stripe && <path d={d} fill="none" stroke={c.stripe} strokeWidth={width} strokeDasharray="6 6" strokeLinejoin="round" />}
+      {wire.style === "twisted" && <path d={d} fill="none" style={{ stroke: "var(--lay-wire-edge)" }} strokeOpacity={0.45} strokeWidth={1.2} strokeDasharray="3 5" />}
     </g>
   );
 }

@@ -40,6 +40,7 @@ python3 -I scripts/grid.py /tmp/work/5e3-1.png /tmp/work/g.png --dpi 100 --crop 
 6. **Validate**: `npm run validate -- <slug>` until **0 errors**. Fix warnings too: they mean the drawing is misleading (wires over unrelated pins look connected).
 7. **Look at it**: start your own dev server once (`npx next dev -p <your port> &`), then `node scripts/shot.mjs <slug> /tmp/shots http://localhost:<port>` and Read the PNGs. Fix overlapping parts/labels and crossed-through pins. Compare against the source side by side.
 8. **Commit** that one amp: `git add src/data/amps/<maker>/ && git commit -m "Add <Maker> <name>"`.
+9. **Publish it right away**: `git pull --rebase origin main && git push origin HEAD:main` (if the push is rejected, pull --rebase and push again, up to 4 times). Each finished entry goes live as "needs review"; don't batch them up.
 
 ## Schematic symbols and their pins
 
@@ -66,7 +67,7 @@ Heaters are usually not drawn on schematics: add an annotation saying which pins
 
 ## Layouts (factory drawings)
 
-Coordinates are **page inches at 100 dpi** (read them off `scripts/grid.py`). Set `chassis: { x, y, w, h }` to the chassis outline on the page and `notToScale: true`.
+Coordinates are **page inches at 100 dpi** (read them off `scripts/grid.py`). Set `chassis: { x, y, w, h }` to the chassis outline on the page and `notToScale: true`. Factory layouts draw the chassis flattened out, with dashed lines where it folds: copy those as `chassis.folds` (`{ y }` for a horizontal fold, `{ x }` for a vertical one) and name each face in `chassis.panels` (`{ x, y, label }`, e.g. "Control panel", "Chassis pan", "Tube panel"), placed where the label doesn't cover a fixture. Wires are drawn as curves automatically: single spans sag a little (`curve` adjusts it, 0 = straight) and wires with `via` points curve smoothly through them, so add `via` points only where the original routes a wire around something.
 
 - **Boards**: `{ id: "MB", kind: "eyelet" | "turret" | "tagstrip", rect: [x, y, w, h], terminals: { name: [x, y], … } }`, one entry per eyelet/turret/lug, named meaningfully (`bB1`, `tG2`…). Regular grids can use `rows/cols/pitch` instead.
 - **Fixtures** (`kind`, terminals):
