@@ -1,0 +1,5 @@
+pymupdf>=1.24
+pillow>=10.1
+numpy>=1.26
+imagehash>=4.3
+rapidocr-onnxruntime>=1.3
