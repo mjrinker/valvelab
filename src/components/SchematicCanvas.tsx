@@ -1,5 +1,6 @@
 "use client";
 
+import { panelLabel } from "@/lib/schematic/panel";
 import { useMemo, type ReactNode } from "react";
 import PanZoomSvg, { type Hit } from "./PanZoomSvg";
 import type { Part, Schematic } from "@/lib/schematic/types";
@@ -137,6 +138,11 @@ export default function SchematicCanvas({
                   <tspan fontWeight={700}>{p.ref}</tspan>
                   <tspan x={p.x + lab.x} dy={12}>{p.value}</tspan>
                   {p.rating && <tspan fontSize={9} style={{ fill: "var(--sch-muted)" }}>{` ${p.rating}`}</tspan>}
+                  {panelLabel(p) && (
+                    <tspan x={p.x + lab.x} dy={12} fontSize={9.5} fontWeight={700} letterSpacing={0.5}>
+                      {panelLabel(p)!.toUpperCase()}
+                    </tspan>
+                  )}
                 </text>
               )}
               {showPinNumbers &&

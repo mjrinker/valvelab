@@ -1,5 +1,6 @@
 "use client";
 
+import { PANEL_KINDS, panelLabel } from "@/lib/schematic/panel";
 import { useCatalogEdit, type CatalogRef } from "@/lib/catalog-edit";
 import { useIsAdmin } from "@/lib/reviews";
 import { buildLayoutModel } from "@/lib/layout/geometry";
@@ -461,12 +462,13 @@ export default function Editor({
 
 function PartProps({ part, onChange }: { part: Part; onChange: (patch: Partial<Part>) => void }) {
   const sym = SYMBOLS[part.kind];
-  const field = (key: "ref" | "value" | "rating" | "label", label: string) => (
+  const field = (key: "ref" | "value" | "rating" | "label" | "panel", label: string, placeholder?: string) => (
     <label className="block">
       <span className="text-xs font-bold uppercase tracking-wide text-stone-500">{label}</span>
       <input
         key={`${part.id}-${key}`}
         defaultValue={part[key] ?? ""}
+        placeholder={placeholder}
         onBlur={(e) => e.target.value !== (part[key] ?? "") && onChange({ [key]: e.target.value })}
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
         className="mt-0.5 w-full rounded-md border border-stone-300 px-2 py-1"
@@ -485,6 +487,12 @@ function PartProps({ part, onChange }: { part: Part; onChange: (patch: Partial<P
           {field("ref", "Reference")}
           {field("value", "Value")}
           {field("rating", "Rating (wattage / voltage)")}
+          {PANEL_KINDS.has(part.kind) &&
+            field(
+              "panel",
+              "Panel label (e.g. Volume, Treble, Speed)",
+              part.panel === undefined && panelLabel(part) ? `${panelLabel(part)} (from the notes)` : "none",
+            )}
           <label className="block">
             <span className="text-xs font-bold uppercase tracking-wide text-stone-500">Notes / role in circuit</span>
             <textarea

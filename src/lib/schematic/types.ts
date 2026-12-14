@@ -62,6 +62,11 @@ export interface Part {
   rating?: string;
   /** Text for net labels (B+1, HTR A ...) */
   label?: string;
+  /**
+   * What the control is called on the amp's panel ("Volume", "Treble", "Speed"...).
+   * For pots it defaults to a name derived from `role` (see panelLabel); "" hides it.
+   */
+  panel?: string;
   /** What this specific part does in this circuit */
   role?: string;
   /** Physical tube/socket pin numbers keyed by symbol pin name */

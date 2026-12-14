@@ -50,6 +50,8 @@ python3 -I scripts/grid.py /tmp/work/5e3-1.png /tmp/work/g.png --dpi 100 --crop 
 
 **Revising an existing entry** (adding its layout page, fixing a value): edit its file (`.amp.ts`, or `.amp.json` for entries that maintainers have edited in the app), then the same steps 7–9. The migration is an update based on the last committed revision. If a maintainer has edited the entry in the app since, the update is held for them to decide instead of overwriting their work, so first run `npm run catalog:pull` when you can (it needs the Supabase URL and publishable key) and note in your report which entries you revised.
 
+**Panel labels**: pots get a panel label (Volume, Treble, Speed...) derived from the first control name in their `role`, so start a pot's role with it ("Volume control (1M audio)..."). Set `panel: "..."` only when the drawing names a control differently (e.g. `panel: "Depth"`), or on switches and jacks that have a panel name.
+
 ## Schematic symbols and their pins
 
 | kind | pins | notes |

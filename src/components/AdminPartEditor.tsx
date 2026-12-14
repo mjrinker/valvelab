@@ -1,5 +1,6 @@
 "use client";
 
+import { panelLabel } from "@/lib/schematic/panel";
 import { useState } from "react";
 import type { Part } from "@/lib/schematic/types";
 import type { AmpEntry } from "@/data/types";
@@ -10,13 +11,14 @@ const FIELDS = [
   ["ref", "Reference"],
   ["value", "Value"],
   ["rating", "Rating"],
+  ["panel", "Panel label"],
 ] as const;
 
 /** Maintainer-only: edit one part of a live catalog entry, or apply a reviewer's suggestion. */
 export default function AdminPartEditor({ catalog, part, reviews }: { catalog: CatalogRef; part: Part; reviews: PartReview[] }) {
   const edit = useCatalogEdit(catalog);
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState({ ref: part.ref ?? "", value: part.value ?? "", rating: part.rating ?? "", role: part.role ?? "" });
+  const [draft, setDraft] = useState({ ref: part.ref ?? "", value: part.value ?? "", rating: part.rating ?? "", panel: panelLabel(part) ?? "", role: part.role ?? "" });
   const applicable = reviews.filter((r) => isOpenIssue(r) && (r.field === "value" || r.field === "rating") && r.suggestion?.trim());
 
   if (!edit.editable)
@@ -27,9 +29,15 @@ export default function AdminPartEditor({ catalog, part, reviews }: { catalog: C
     const p = entry.schematic.parts.find((x) => x.id === part.id);
     if (!p) return;
     const changes: string[] = [];
-    for (const k of ["ref", "value", "rating", "role"] as const) {
+    for (const k of ["ref", "value", "rating", "panel", "role"] as const) {
       const next = draft[k].trim();
-      if ((p[k] ?? "") === next) continue;
+      const current = k === "panel" ? (panelLabel(p) ?? "") : (p[k] ?? "");
+      if (current === next) continue;
+      if (k === "panel") {
+        changes.push(`panel label ${current || "(none)"} → ${next || "(none)"}`);
+        p.panel = next; // "" hides a label derived from the description
+        continue;
+      }
       changes.push(k === "role" ? "description" : `${k} ${p[k] || "(none)"} → ${next || "(none)"}`);
       if (next) p[k] = next;
       else delete p[k];

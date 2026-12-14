@@ -1,5 +1,6 @@
 "use client";
 
+import { panelLabel } from "@/lib/schematic/panel";
 import type { Part, Schematic } from "@/lib/schematic/types";
 import { symbolFor } from "@/lib/schematic/symbols";
 import { KIND_INFO, supplierLinks, tubeInfo } from "@/lib/knowledge";
@@ -22,6 +23,7 @@ export function PartInfo({ part, schematic }: { part: Part; schematic: Schematic
           {part.value && <span className="font-semibold text-amber-700">{part.value}</span>}
         </h3>
         {part.rating && <div className="text-stone-500">{part.rating}</div>}
+        {panelLabel(part) && <div className="mt-0.5 text-xs font-bold uppercase tracking-wide text-stone-600">Panel: {panelLabel(part)}</div>}
       </div>
 
       {part.role && (
