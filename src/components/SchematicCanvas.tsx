@@ -124,7 +124,6 @@ export default function SchematicCanvas({
           const sym = symbolFor(p);
           const color = strokeFor(p);
           if (p.kind === "netlabel") return <NetLabel key={p.id} part={p} color={color} showVoltage={showVoltages} />;
-          const lab = sym.label?.(p.rot);
           const e = sym.extent;
           return (
             <g key={p.id} data-kind="part" data-id={p.id} style={{ cursor: "pointer", color }}>
@@ -134,40 +133,6 @@ export default function SchematicCanvas({
                   {sym.draw(p)}
                 </g>
               </g>
-              {lab && (p.ref || p.value) && (
-                <text x={p.x + lab.x} y={p.y + lab.y} textAnchor={lab.anchor} fontSize={11} fill="currentColor">
-                  <tspan fontWeight={700}>{p.ref}</tspan>
-                  <tspan x={p.x + lab.x} dy={12}>{displayValue(p)}</tspan>
-                  {p.rating && <tspan fontSize={9} style={{ fill: "var(--sch-muted)" }}>{` ${p.rating}`}</tspan>}
-                  {panelLabel(p) && (
-                    <tspan x={p.x + lab.x} dy={12} fontSize={9.5} fontWeight={700} letterSpacing={0.5}>
-                      {panelLabel(p)!.toUpperCase()}
-                    </tspan>
-                  )}
-                </text>
-              )}
-              {showPinNumbers &&
-                p.pinNums &&
-                Object.entries(p.pinNums).map(([pin, num]) => {
-                  const pos = pinPos(p, pin);
-                  if (!pos || !num) return null;
-                  return (
-                    <text key={pin} x={pos.x + 3} y={pos.y - 3} fontSize={8.5} style={{ fill: COLORS.pinNum }}>
-                      {num}
-                    </text>
-                  );
-                })}
-              {showVoltages &&
-                p.voltages &&
-                Object.entries(p.voltages).map(([pin, v]) => {
-                  const pos = pinPos(p, pin);
-                  if (!pos) return null;
-                  return (
-                    <text key={pin} x={pos.x + 5} y={pos.y + 11} fontSize={9} fontWeight={600} style={{ fill: COLORS.volt }}>
-                      {v}
-                    </text>
-                  );
-                })}
             </g>
           );
         })}
@@ -180,6 +145,53 @@ export default function SchematicCanvas({
           const pos = pinPos(part, pin);
           return pos ? <circle key={ref} cx={pos.x} cy={pos.y} r={3.2} style={{ fill: COLORS.wire }} pointerEvents="none" /> : null;
         })}
+
+        {/* text layer: drawn last, with a halo in the background colour, so wires and
+            part bodies never hide a label */}
+        <g style={{ stroke: "var(--sch-bg)" }} strokeWidth={3.5} strokeLinejoin="round" paintOrder="stroke">
+          {schematic.parts.map((p) => {
+            if (p.kind === "netlabel") return null;
+            const lab = symbolFor(p).label?.(p.rot);
+            return (
+              <g key={p.id} data-kind="part" data-id={p.id} style={{ cursor: "pointer", color: strokeFor(p) }}>
+                {lab && (p.ref || p.value) && (
+                  <text x={p.x + lab.x} y={p.y + lab.y} textAnchor={lab.anchor} fontSize={11} fill="currentColor">
+                    <tspan fontWeight={700}>{p.ref}</tspan>
+                    <tspan x={p.x + lab.x} dy={12}>{displayValue(p)}</tspan>
+                    {p.rating && <tspan fontSize={9} style={{ fill: "var(--sch-muted)" }}>{` ${p.rating}`}</tspan>}
+                    {panelLabel(p) && (
+                      <tspan x={p.x + lab.x} dy={12} fontSize={9.5} fontWeight={700} letterSpacing={0.5}>
+                        {panelLabel(p)!.toUpperCase()}
+                      </tspan>
+                    )}
+                  </text>
+                )}
+                {showPinNumbers &&
+                  p.pinNums &&
+                  Object.entries(p.pinNums).map(([pin, num]) => {
+                    const pos = pinPos(p, pin);
+                    if (!pos || !num) return null;
+                    return (
+                      <text key={pin} x={pos.x + 3} y={pos.y - 3} fontSize={8.5} style={{ fill: COLORS.pinNum }}>
+                        {num}
+                      </text>
+                    );
+                  })}
+                {showVoltages &&
+                  p.voltages &&
+                  Object.entries(p.voltages).map(([pin, v]) => {
+                    const pos = pinPos(p, pin);
+                    if (!pos) return null;
+                    return (
+                      <text key={pin} x={pos.x + 5} y={pos.y + 11} fontSize={9} fontWeight={600} style={{ fill: COLORS.volt }}>
+                        {v}
+                      </text>
+                    );
+                  })}
+              </g>
+            );
+          })}
+        </g>
 
         {/* editable pin targets */}
         {showPins &&

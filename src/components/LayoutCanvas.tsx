@@ -156,6 +156,18 @@ export default function LayoutCanvas({ schematic, layout, model, selectedPart, h
         <WireView key={w.id} wire={w} pts={[pos(w.a), ...(w.via ?? []).map(([x, y]) => ({ x, y })), pos(w.b)]} hi={!!highlightWires?.has(w.id)} />
       ))}
 
+      {/* labels on top of the wires, with a halo, so a wire never hides a name */}
+      {layout.fixtures.map((f) => (
+        <FixtureView key={`label-${f.id}`} f={f} hi={false} selected={!!f.part && f.part === selectedPart} labelOnly />
+      ))}
+      {layout.placements.map((pl) => {
+        const part = parts.get(pl.part);
+        const ends = Object.entries(pl.leads).map(([pin, t]) => ({ pin, at: pos(t) }));
+        if (!part || ends.length < 2 || ends.some((e) => !e.at)) return null;
+        const ordered = part.kind === "ecap" ? [...ends].sort((a) => (a.pin === "+" ? -1 : 1)) : ends;
+        return <ComponentBody key={`label-${pl.part}`} part={part} a={ordered[0].at!} b={ordered[1].at!} hi={false} selected={pl.part === selectedPart} labelOnly />;
+      })}
+
       {/* clickable terminals */}
       {[...model.netOfTerminal.keys()].map((t) => {
         const at = pos(t);
@@ -229,7 +241,20 @@ function BoardView({ board: b, highlightTerms }: { board: Board; highlightTerms?
   );
 }
 
-function FixtureView({ f, hi, selected, highlightTerms }: { f: Fixture; hi: boolean; selected: boolean; highlightTerms?: Set<string> }) {
+function FixtureView({
+  f,
+  hi,
+  selected,
+  highlightTerms,
+  labelOnly,
+}: {
+  f: Fixture;
+  hi: boolean;
+  selected: boolean;
+  highlightTerms?: Set<string>;
+  /** Render only the name label (the top text layer), or everything but it */
+  labelOnly?: boolean;
+}) {
   const cx = P(f.x);
   const cy = P(f.y);
   const r0 = f.rot ?? 0;
@@ -387,29 +412,33 @@ function FixtureView({ f, hi, selected, highlightTerms }: { f: Fixture; hi: bool
 
   const labelY =
     f.kind === "octal" ? cy + 86 : f.kind === "noval" || f.kind === "mini7" ? cy + 72 : f.kind === "generic" ? cy + P((f.h ?? 0.6) / 2) + 18 : f.kind === "joint" ? cy + 18 : cy + 52;
+  if (labelOnly) {
+    if (f.kind === "transformer" || f.kind === "groundlug" || (f.kind === "joint" && !f.label)) return null;
+    return (
+      <text
+        x={cx}
+        y={labelY}
+        textAnchor="middle"
+        fontSize={f.kind === "joint" ? 10 : 13}
+        fontWeight={700}
+        style={{ fill: selected ? "#2563eb" : "var(--lay-strong)", stroke: "var(--lay-halo)" }}
+        strokeWidth={4}
+        strokeLinejoin="round"
+        paintOrder="stroke"
+        pointerEvents="none"
+      >
+        {f.label}
+      </text>
+    );
+  }
   return (
     <g data-kind="fixture" data-id={f.id} style={{ cursor: "pointer" }}>
       {body}
-      {f.kind !== "transformer" && f.kind !== "groundlug" && !(f.kind === "joint" && !f.label) && (
-        <text
-          x={cx}
-          y={labelY}
-          textAnchor="middle"
-          fontSize={f.kind === "joint" ? 10 : 13}
-          fontWeight={700}
-          style={{ fill: selected ? "#2563eb" : "var(--lay-strong)", stroke: "var(--lay-halo)" }}
-          strokeWidth={4}
-          paintOrder="stroke"
-          pointerEvents="none"
-        >
-          {f.label}
-        </text>
-      )}
     </g>
   );
 }
 
-function ComponentBody({ part, a, b, hi, selected }: { part: Part; a: Pt; b: Pt; hi: boolean; selected: boolean }) {
+function ComponentBody({ part, a, b, hi, selected, labelOnly }: { part: Part; a: Pt; b: Pt; hi: boolean; selected: boolean; labelOnly?: boolean }) {
   const ax = P(a.x), ay = P(a.y), bx = P(b.x), by = P(b.y);
   const dist = Math.hypot(bx - ax, by - ay);
   const ang = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
@@ -422,6 +451,23 @@ function ComponentBody({ part, a, b, hi, selected }: { part: Part; a: Pt; b: Pt;
   const bands = kind === "resistor" && !fiveW ? resistorBands(part.value) : null;
   const vertical = Math.abs(Math.abs(ang) - 90) < 30;
 
+  if (labelOnly)
+    return (
+      <text
+        x={vertical ? mx + thick / 2 + 8 : mx}
+        y={vertical ? my + 4 : my - thick / 2 - 8}
+        textAnchor={vertical ? "start" : "middle"}
+        fontSize={12}
+        fontWeight={700}
+        style={{ fill: selected ? "#2563eb" : "var(--lay-strong)", stroke: "var(--lay-halo)" }}
+        strokeWidth={3.5}
+        strokeLinejoin="round"
+        paintOrder="stroke"
+        pointerEvents="none"
+      >
+        {part.ref}
+      </text>
+    );
   return (
     <g data-kind="part" data-id={part.id} style={{ cursor: "pointer" }}>
       <line x1={ax} y1={ay} x2={bx} y2={by} stroke="#9ca3af" strokeWidth={2.5} />
@@ -448,17 +494,6 @@ function ComponentBody({ part, a, b, hi, selected }: { part: Part; a: Pt; b: Pt;
         )}
         {!["resistor", "capacitor", "ecap"].includes(kind) && <rect x={-len / 2} y={-thick / 2} width={len} height={thick} rx={4} fill="#d6d3d1" stroke="#57534e" />}
       </g>
-      <text
-        x={vertical ? mx + thick / 2 + 8 : mx}
-        y={vertical ? my + 4 : my - thick / 2 - 8}
-        textAnchor={vertical ? "start" : "middle"}
-        fontSize={12}
-        fontWeight={700}
-        style={{ fill: selected ? "#2563eb" : "var(--lay-strong)" }}
-        pointerEvents="none"
-      >
-        {part.ref}
-      </text>
     </g>
   );
 }
