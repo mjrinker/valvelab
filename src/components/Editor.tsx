@@ -17,6 +17,39 @@ import SchematicCanvas, { type Target } from "./SchematicCanvas";
 import { PartInfo } from "./PartInfo";
 
 type Tool = { t: "select" } | { t: "wire" } | { t: "place"; kind: PartKind };
+
+const SEQ_MS = 650;
+/** Keyboard shortcuts: reference-designator letters → what to place. */
+export const SHORTCUTS: Record<string, PartKind | "wire"> = {
+  W: "wire",
+  R: "resistor",
+  C: "capacitor",
+  CE: "ecap",
+  E: "ecap",
+  VR: "pot",
+  P: "pot",
+  V: "triode",
+  VT: "triode",
+  VP: "pentode",
+  VD: "rectifier",
+  D: "diode",
+  J: "jack",
+  JS: "jacksw",
+  S: "switch",
+  SP: "spdt",
+  F: "fuse",
+  T: "ot",
+  TO: "ot",
+  TP: "pt",
+  TX: "xfmr",
+  L: "choke",
+  LS: "speaker",
+  PL: "lamp",
+  A: "acin",
+  B: "block",
+  G: "ground",
+  N: "netlabel",
+};
 type Sel = { type: "part" | "wire"; id: string } | null;
 
 /** Short ids for parts and wires inside one schematic. */
@@ -194,6 +227,9 @@ export default function Editor({
   };
 
   /* ---------- keyboard ---------- */
+  // Place parts by their reference-designator letters: R, C, VR, V, J… A second letter
+  // typed within SEQ_MS refines the first (V → VR pot, C → CE electrolytic).
+  const seq = useRef<{ keys: string; at: number }>({ keys: "", at: 0 });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
@@ -205,13 +241,25 @@ export default function Editor({
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
         e.preventDefault();
         redo();
-      } else if (e.key === "r" || e.key === "R") rotateSel();
-      else if (e.key === "Delete" || e.key === "Backspace") deleteSel();
+      } else if (e.key === " ") {
+        e.preventDefault();
+        rotateSel();
+      } else if (e.key === "Delete" || e.key === "Backspace") deleteSel();
       else if (e.key === "Escape") {
         setPending(null);
         setTool({ t: "select" });
-      } else if (e.key === "w" || e.key === "W") setTool({ t: "wire" });
-      else if (e.key === "v" || e.key === "V") setTool({ t: "select" });
+        seq.current.keys = "";
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[a-z]$/i.test(e.key)) {
+        const k = e.key.toUpperCase();
+        const now = Date.now();
+        const keys = now - seq.current.at < SEQ_MS ? seq.current.keys + k : k;
+        const hit = SHORTCUTS[keys] ? keys : SHORTCUTS[k] ? k : null;
+        if (!hit) return;
+        seq.current = { keys: hit, at: now };
+        const action = SHORTCUTS[hit];
+        setPending(null);
+        setTool(action === "wire" ? { t: "wire" } : { t: "place", kind: action });
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -353,7 +401,7 @@ export default function Editor({
         <span className="mx-1 h-6 w-px bg-stone-300" />
         <ToolBtn onClick={undo} disabled={!past.length}>Undo</ToolBtn>
         <ToolBtn onClick={redo} disabled={!future.length}>Redo</ToolBtn>
-        <ToolBtn onClick={rotateSel} disabled={sel?.type !== "part"}>Rotate</ToolBtn>
+        <ToolBtn onClick={rotateSel} disabled={sel?.type !== "part"} title="Rotate (Space)">Rotate</ToolBtn>
         <ToolBtn onClick={deleteSel} disabled={!sel}>Delete</ToolBtn>
         <span className="mx-1 h-6 w-px bg-stone-300" />
         <button onClick={save} className="rounded-md bg-amber-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-amber-700">
@@ -380,6 +428,25 @@ export default function Editor({
         <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
         <span className="text-sm text-stone-500">{status || (dirty ? "Unsaved changes" : "")}</span>
         <LightDrawingsToggle className="ml-auto" />
+        <details className="relative text-sm">
+          <summary className="cursor-pointer select-none rounded-md border border-stone-300 bg-white px-2 py-1 font-medium hover:bg-stone-50">⌨ Shortcuts</summary>
+          <div className="absolute right-0 z-20 mt-1 w-80 rounded-lg border border-stone-200 bg-white p-3 text-xs shadow-lg">
+            <p className="mb-2 text-stone-600">Type a part&apos;s reference letters to place it; a second letter right after refines the first (V → VR).</p>
+            <ul className="grid grid-cols-2 gap-x-3 gap-y-0.5">
+              {Object.entries(SHORTCUTS).map(([k, v]) => (
+                <li key={k}>
+                  <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono font-bold">{k}</kbd> {v === "wire" ? "Wire" : SYMBOLS[v].name}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-stone-600">
+              <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Space</kbd> rotate ·{" "}
+              <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Del</kbd> delete ·{" "}
+              <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Esc</kbd> select ·{" "}
+              <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Ctrl+Z</kbd> undo
+            </p>
+          </div>
+        </details>
       </div>
       {configured && ready && !user && (
         <div className="text-xs text-stone-500">
@@ -510,11 +577,24 @@ function PartProps({ part, onChange }: { part: Part; onChange: (patch: Partial<P
   );
 }
 
-function ToolBtn({ active, disabled, onClick, children }: { active?: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
+function ToolBtn({
+  active,
+  disabled,
+  onClick,
+  title,
+  children,
+}: {
+  active?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  title?: string;
+  children: React.ReactNode;
+}) {
   return (
     <button
       onClick={onClick}
       disabled={disabled}
+      title={title}
       className={`rounded-md border px-3 py-1.5 text-sm font-medium disabled:opacity-40 ${active ? "border-stone-900 bg-stone-900 text-white" : "border-stone-300 bg-white hover:bg-stone-50"}`}
     >
       {children}
