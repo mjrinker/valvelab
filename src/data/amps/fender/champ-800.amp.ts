@@ -240,7 +240,16 @@ const layout: Layout = {
     reference: "Fender \"Champ-Amp\" Layout, Model 800 (Amps1/Fender/Champ/800 TV.pdf, page 2; a redrawn copy marked \"not an original layout\")",
   },
   notToScale: true,
-  chassis: { x: 0.3, y: 1.1, w: 10.25, h: 6.4, rearLabel: "Tube sockets (top of drawing)", frontLabel: "Controls & jacks (bottom of drawing)" },
+  chassis: {
+    x: 0.3, y: 1.1, w: 10.25, h: 6.4,
+    rearLabel: "Tube sockets (top of drawing)", frontLabel: "Controls & jacks (bottom of drawing)",
+    // the drawing shows the chassis flattened, dashed where it folds
+    folds: [{ y: 5.85 }],
+    panels: [
+      { x: 2.3, y: 1.3, label: "Chassis pan" },
+      { x: 5.2, y: 7.25, label: "Control panel" },
+    ],
+  },
   boards: [],
   fixtures: [
     // sockets, bottom view

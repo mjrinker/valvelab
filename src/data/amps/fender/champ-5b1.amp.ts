@@ -240,7 +240,16 @@ const layout: Layout = {
     reference: "Fender \"Champ-Amp\" Layout, Model 5B1 (Amps1/Fender/Champ/5B1 TV.pdf, page 2; a redrawn copy marked \"not an original layout\")",
   },
   notToScale: true,
-  chassis: { x: 0.38, y: 1.23, w: 12.69, h: 8.13, rearLabel: "Tube sockets (top of drawing)", frontLabel: "Controls & jacks (bottom of drawing)" },
+  chassis: {
+    x: 0.38, y: 1.23, w: 12.69, h: 8.13,
+    rearLabel: "Tube sockets (top of drawing)", frontLabel: "Controls & jacks (bottom of drawing)",
+    // the drawing shows the chassis flattened, dashed where it folds
+    folds: [{ y: 7.2 }],
+    panels: [
+      { x: 2.7, y: 1.4, label: "Chassis pan" },
+      { x: 6.6, y: 8.95, label: "Control panel" },
+    ],
+  },
   boards: [],
   fixtures: [
     // sockets, bottom view

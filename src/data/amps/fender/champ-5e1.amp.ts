@@ -302,7 +302,17 @@ const layout: Layout = {
   title: "Fender 5E1 layout",
   source: { kind: "manufacturer", maker: "Fender", reference: "Fender \"Champ-Amp\" Layout, Model 5E1 (Amps1/Fender/Champ/5E1 NPTw1.pdf, page 2)" },
   notToScale: true,
-  chassis: { x: 0.75, y: 1.85, w: 14.3, h: 11.8, rearLabel: "Controls & jacks (top of drawing)", frontLabel: "Tube sockets (bottom of drawing)" },
+  chassis: {
+    x: 0.75, y: 1.85, w: 14.3, h: 11.8,
+    rearLabel: "Controls & jacks (top of drawing)", frontLabel: "Tube sockets (bottom of drawing)",
+    // the drawing shows the chassis flattened, dashed where it folds
+    folds: [{ y: 5.1 }, { y: 10.4 }],
+    panels: [
+      { x: 3.6, y: 2.15, label: "Control panel" },
+      { x: 0.95, y: 5.35, label: "Chassis pan" },
+      { x: 9.0, y: 10.6, label: "Tube panel" },
+    ],
+  },
   boards: [{ id: "MB", kind: "eyelet", label: "Eyelet board", rect: [5.45, 5.65, 9.5, 3.9], terminals: MB }],
   fixtures: [
     // sockets, bottom view

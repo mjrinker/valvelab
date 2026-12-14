@@ -240,7 +240,16 @@ const layout: Layout = {
     reference: "Fender \"Champ-Amp\" Layout, Model 5C1 (Amps1/Fender/Champ/5C1 WPTw1.pdf, page 2)",
   },
   notToScale: true,
-  chassis: { x: 0.49, y: 2, w: 16.86, h: 10.5, rearLabel: "Tube sockets (top of drawing)", frontLabel: "Controls & jacks (bottom of drawing)" },
+  chassis: {
+    x: 0.49, y: 2, w: 16.86, h: 10.5,
+    rearLabel: "Tube sockets (top of drawing)", frontLabel: "Controls & jacks (bottom of drawing)",
+    // the drawing shows the chassis flattened, dashed where it folds
+    folds: [{ y: 9.6 }],
+    panels: [
+      { x: 3.6, y: 2.3, label: "Chassis pan" },
+      { x: 8.8, y: 12.1, label: "Control panel" },
+    ],
+  },
   boards: [],
   fixtures: [
     // sockets, bottom view
