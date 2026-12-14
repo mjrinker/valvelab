@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import type { Schematic } from "@/lib/schematic/types";
 import type { Layout } from "@/lib/layout/types";
@@ -16,6 +16,11 @@ import { REVIEW_COLORS, partState, useReviews } from "@/lib/reviews";
 import { useAuth } from "./AuthProvider";
 
 type View = "schematic" | "layout" | "split";
+
+const subscribeHash = (cb: () => void) => {
+  window.addEventListener("hashchange", cb);
+  return () => window.removeEventListener("hashchange", cb);
+};
 type Sel =
   | { type: "part"; id: string }
   | { type: "net"; id: string } // schematic net
@@ -46,6 +51,19 @@ export default function SchematicViewer({
   const [review, setReview] = useState(false);
   const reviews = useReviews(reviewSlug ?? "", review && !!reviewSlug);
   const { user } = useAuth();
+
+  // Deep link: #review opens review mode, #review=R5 also selects that part (used by the maintainer inbox).
+  const hash = useSyncExternalStore(subscribeHash, () => window.location.hash, () => "");
+  const [seenHash, setSeenHash] = useState("");
+  if (hash !== seenHash) {
+    setSeenHash(hash);
+    const m = /^#review(?:=(.+))?$/.exec(hash);
+    if (m && reviewSlug) {
+      setReview(true);
+      setView("schematic");
+      setSel(m[1] ? { type: "part", id: decodeURIComponent(m[1]) } : null);
+    }
+  }
   const reviewColors = useMemo(() => {
     if (!review) return undefined;
     const m = new Map<string, string>();

@@ -5,8 +5,11 @@ import type { Part, Schematic } from "@/lib/schematic/types";
 import { computeNets, describePin, splitRef } from "@/lib/schematic/geometry";
 import { symbolFor } from "@/lib/schematic/symbols";
 import { useAuth } from "./AuthProvider";
+import { ResolutionBadge, ResolveControls } from "./ReviewResolution";
 import {
   ISSUE_FIELDS,
+  isOpenIssue,
+  useIsAdmin,
   REVIEW_COLORS,
   partState,
   reviewableParts,
@@ -53,6 +56,7 @@ export default function ReviewPanel({
   onSelectPart: (id: string | null) => void;
 }) {
   const { user, configured, signIn } = useAuth();
+  const admin = useIsAdmin(user?.id);
   const order = useMemo(() => reviewOrder(schematic), [schematic]);
   const uid = user?.id;
 
@@ -107,6 +111,7 @@ export default function ReviewPanel({
           api={api}
           userId={uid}
           signIn={signIn}
+          admin={admin}
           onPrev={() => {
             const i = order.findIndex((p) => p.id === part.id);
             onSelectPart(order[(i - 1 + order.length) % order.length].id);
@@ -144,7 +149,7 @@ export default function ReviewPanel({
               <h4 className="mb-1 font-bold">Reported issues</h4>
               <ul className="space-y-1">
                 {issues.map((p) => {
-                  const rs = (api.byPart.get(p.id) ?? []).filter((r) => r.status === "issue");
+                  const rs = (api.byPart.get(p.id) ?? []).filter(isOpenIssue);
                   return (
                     <li key={p.id}>
                       <button onClick={() => onSelectPart(p.id)} className="w-full rounded-md border border-red-200 bg-red-50 p-2 text-left text-red-900 hover:border-red-400">
@@ -208,6 +213,7 @@ function PartReviewCard({
   api,
   userId,
   signIn,
+  admin,
   onPrev,
   onNext,
   onDone,
@@ -219,6 +225,7 @@ function PartReviewCard({
   api: ReviewsApi;
   userId?: string;
   signIn: () => void;
+  admin: boolean;
   onPrev: () => void;
   onNext: () => void;
   onDone: () => void;
@@ -369,6 +376,8 @@ function PartReviewCard({
               </div>
               {mine.suggestion && <div>Should be: {mine.suggestion}</div>}
               {mine.comment && <div className="text-xs whitespace-pre-wrap">{mine.comment}</div>}
+              <ResolutionBadge review={mine} />
+              {admin && <ResolveControls review={mine} onResolve={(r, n) => api.resolve(mine.id, r, n)} />}
               <button disabled={busy} onClick={remove} className="mt-1 text-xs underline">
                 Withdraw
               </button>
@@ -412,6 +421,8 @@ function PartReviewCard({
                   </div>
                 )}
                 {r.comment && <div className="mt-0.5 text-xs text-stone-600 whitespace-pre-wrap">{r.comment}</div>}
+                <ResolutionBadge review={r} />
+                {admin && <ResolveControls review={r} onResolve={(res, n) => api.resolve(r.id, res, n)} />}
               </li>
             ))}
           </ul>
