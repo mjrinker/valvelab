@@ -576,12 +576,12 @@ const entry: AmpEntry = {
       title: "Feedback switch",
       body: "Put an SPST switch in series with R7 (22K): open removes the feedback for more gain and a looser, rawer sound.",
       patch: {
-        removeWires: [{ a: "R7.2", b: "NFB1.n" }],
-        changeParts: [{ id: "NFB1", set: { x: 750 } }],
-        addParts: [p("switch", "mod-fb-S", 720, 340, 0, { ref: "SW2", value: "SPST", panel: "Feedback", role: "Feedback on/off (mod)." })],
+        removeWires: [{ a: "JS1.j", b: "NFB2.n" }],
+        changeParts: [{ id: "NFB2", set: { y: 50 } }],
+        addParts: [p("switch", "mod-fb-S", 980, 90, 90, { ref: "SW2", value: "SPST", panel: "Feedback", role: "Feedback on/off (mod), at the speaker end of the feedback wire." })],
         addWires: [
-          { id: "mod-fb-w1", a: "R7.2", b: "mod-fb-S.1" },
-          { id: "mod-fb-w2", a: "mod-fb-S.2", b: "NFB1.n" },
+          { id: "mod-fb-w1", a: "JS1.j", b: "mod-fb-S.2" },
+          { id: "mod-fb-w2", a: "mod-fb-S.1", b: "NFB2.n" },
         ],
       },
     },
