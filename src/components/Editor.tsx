@@ -49,6 +49,7 @@ export const SHORTCUTS: Record<string, PartKind | "wire"> = {
   B: "block",
   G: "ground",
   N: "netlabel",
+  X: "junction",
 };
 type Sel = { type: "part" | "wire"; id: string } | null;
 
