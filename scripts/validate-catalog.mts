@@ -20,6 +20,7 @@ const { AMPS } = await import("../src/data/registry");
 const { pinNames, pinPos, resolvePin, wirePoints, splitRef } = await import("../src/lib/schematic/geometry");
 const { buildLayoutModel, terminalPos } = await import("../src/lib/layout/geometry");
 const { TUBES } = await import("../src/lib/knowledge");
+const { applyPatch } = await import("../src/lib/schematic/mods");
 type AmpEntry = import("../src/data/types").AmpEntry;
 
 const filter = process.argv[2] ?? "";
@@ -57,6 +58,26 @@ for (const amp of AMPS as AmpEntry[]) {
   if (checkSources) for (const src of amp.sources ?? []) if (!existsSync(join(sourcesRoot, src.file))) errs.push(`source file not found: ${src.file}`);
   if (!amp.buildGuide?.length) errs.push("empty build guide");
   if (!TUBES[amp.biasing.tube]) warns.push(`biasing.tube "${amp.biasing.tube}" has no entry in TUBES (bias calculator default won't match)`);
+
+  // ---- mods with a schematic patch: must apply cleanly to the stock circuit ----
+  for (const m of amp.mods ?? []) {
+    if (!m.patch) continue;
+    const P = m.patch;
+    const where = `mod "${m.title}"`;
+    for (const r of P.removeWires ?? []) {
+      const hit = typeof r === "string" ? s.wires.some((w) => w.id === r) : s.wires.some((w) => (w.a === r.a && w.b === r.b) || (w.a === r.b && w.b === r.a));
+      if (!hit) errs.push(`${where}: removeWires ${JSON.stringify(r)} matches no wire`);
+    }
+    for (const id of [...(P.removeParts ?? []), ...(P.changeParts ?? []).map((c) => c.id)])
+      if (!s.parts.some((p) => p.id === id)) errs.push(`${where}: no part "${id}" to remove or change`);
+    for (const p of P.addParts ?? []) if (s.parts.some((x) => x.id === p.id)) errs.push(`${where}: added part id "${p.id}" is already used`);
+    for (const w of P.addWires ?? []) if (s.wires.some((x) => x.id === w.id)) errs.push(`${where}: added wire id "${w.id}" is already used`);
+    const { schematic: out } = applyPatch(s, P);
+    for (const w of P.addWires ?? []) for (const end of [w.a, w.b]) if (!resolvePin(out, end)) errs.push(`${where}: wire ${w.id} end "${end}" is not a valid part.pin`);
+    const refs = new Map<string, number>();
+    for (const p of out.parts) if (p.ref) refs.set(p.ref, (refs.get(p.ref) ?? 0) + 1);
+    for (const p of P.addParts ?? []) if (p.ref && (refs.get(p.ref) ?? 0) > 1) warns.push(`${where}: ref ${p.ref} is also used in the stock circuit`);
+  }
 
   // ---- schematic ----
   const ids = new Map<string, number>();

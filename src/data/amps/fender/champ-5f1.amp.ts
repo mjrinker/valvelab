@@ -548,9 +548,43 @@ const entry: AmpEntry = {
   }),
   mods: [
     { title: "Grounded cord, no death cap", body: "Fit a 3-prong cord or IEC inlet, bond earth to the chassis, and omit the .05µF line-to-ground cap (C7). This is a safety upgrade, not a tone mod: do it on every build." },
-    { title: "Power-tube grid stopper", body: "Add a 1.5k resistor right at 6V6 pin 5 in series with the grid lead to suppress parasitic oscillation." },
-    { title: "Bypass the first stage", body: "Add a 25µF/25V cap across R4 (V1a cathode, as on many later Champs) for more gain and fuller bass." },
-    { title: "Feedback switch", body: "Put an SPST switch in series with R7 (22K): open removes the feedback for more gain and a looser, rawer sound." },
+    {
+      title: "Power-tube grid stopper",
+      body: "Add a 1.5k resistor right at 6V6 pin 5 in series with the grid lead to suppress parasitic oscillation.",
+      patch: {
+        removeWires: [{ a: "JG2.j", b: "V2.G1" }],
+        changeParts: [{ id: "V2", set: { x: 820 } }],
+        addParts: [p("resistor", "mod-gs-R", 750, 240, 0, { ref: "R13", value: "1.5K", rating: "1/2W", role: "Grid stopper (mod): solder it right at 6V6 pin 5." })],
+        addWires: [
+          { id: "mod-gs-w1", a: "JG2.j", b: "mod-gs-R.1" },
+          { id: "mod-gs-w2", a: "mod-gs-R.2", b: "V2.G1" },
+        ],
+      },
+    },
+    {
+      title: "Bypass the first stage",
+      body: "Add a 25µF/25V cap across R4 (V1a cathode, as on many later Champs) for more gain and fuller bass.",
+      patch: {
+        addParts: [p("ecap", "mod-byp-C", 380, 370, 90, { ref: "C10", value: "25µF", rating: "25V", role: "Cathode bypass cap (mod) across R4." })],
+        addWires: [
+          { id: "mod-byp-w1", a: "R4.1", b: "mod-byp-C.+" },
+          { id: "mod-byp-w2", a: "R4.2", b: "mod-byp-C.-" },
+        ],
+      },
+    },
+    {
+      title: "Feedback switch",
+      body: "Put an SPST switch in series with R7 (22K): open removes the feedback for more gain and a looser, rawer sound.",
+      patch: {
+        removeWires: [{ a: "R7.2", b: "NFB1.n" }],
+        changeParts: [{ id: "NFB1", set: { x: 750 } }],
+        addParts: [p("switch", "mod-fb-S", 720, 340, 0, { ref: "SW2", value: "SPST", panel: "Feedback", role: "Feedback on/off (mod)." })],
+        addWires: [
+          { id: "mod-fb-w1", a: "R7.2", b: "mod-fb-S.1" },
+          { id: "mod-fb-w2", a: "mod-fb-S.2", b: "NFB1.n" },
+        ],
+      },
+    },
     { title: "Bigger speaker", body: "A 10\" speaker in a larger cab gives far more low end than the original 8\"." },
   ],
   extraBom: standardHardware({

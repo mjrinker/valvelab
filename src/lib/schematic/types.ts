@@ -107,4 +107,34 @@ export interface Schematic {
   parts: Part[];
   wires: Wire[];
   annotations: Annotation[];
+  /** Mods carried into a design copied from the catalog, with which are switched on */
+  mods?: AppliedMod[];
+}
+
+/**
+ * A change to a schematic, applied in this order: removeWires, removeParts (and any
+ * wire on them), changeParts, addParts, addWires. Ids added by a mod should be
+ * distinctive (e.g. "mod-fb-S1") so they can't collide with the stock circuit.
+ */
+export interface SchematicPatch {
+  /** By id, or by its two ends (either way round) */
+  removeWires?: (string | { a: PinRef; b: PinRef })[];
+  removeParts?: string[];
+  /** A key set to null is removed from the part */
+  changeParts?: { id: string; set: { [K in keyof Omit<Part, "id" | "kind">]?: Part[K] | null } }[];
+  addParts?: Part[];
+  addWires?: Wire[];
+}
+
+/** A catalog mod: text, plus optionally the schematic change so it can be toggled on. */
+export interface SchematicMod {
+  title: string;
+  body: string;
+  patch?: SchematicPatch;
+}
+
+export interface AppliedMod extends SchematicMod {
+  on?: boolean;
+  /** How to take it back out of the design it was applied to */
+  undo?: SchematicPatch;
 }

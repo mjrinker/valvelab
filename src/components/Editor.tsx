@@ -1,6 +1,7 @@
 "use client";
 
 import { panelLabel } from "@/lib/schematic/panel";
+import { toggleMod } from "@/lib/schematic/mods";
 import { useCatalogEdit, type CatalogRef } from "@/lib/catalog-edit";
 import { useIsAdmin } from "@/lib/reviews";
 import { buildLayoutModel } from "@/lib/layout/geometry";
@@ -91,7 +92,7 @@ export default function Editor({
   const [sel, setSel] = useState<Sel>(null);
   const [pending, setPending] = useState<{ a: string; via: [number, number][] } | null>(null);
   const [hover, setHover] = useState<Pt | null>(null);
-  const [panel, setPanel] = useState<"props" | "info" | "bom">("props");
+  const [panel, setPanel] = useState<"props" | "info" | "bom" | "mods">("props");
   const [status, setStatus] = useState<string>("");
   const [dirty, setDirty] = useState(false);
   const drag = useRef<{ id: string; dx: number; dy: number; started: boolean } | null>(null);
@@ -342,7 +343,12 @@ export default function Editor({
   /** Maintainers: replace the catalog entry's schematic with this one. */
   const saveToCatalog = async () => {
     if (!catalog) return;
-    const schematic = { ...doc, title: catalog.amp.schematic.title };
+    if (doc.mods?.some((m) => m.on)) {
+      window.alert("Switch the mods off before saving to the catalog: the catalog holds the stock circuit.");
+      return;
+    }
+    const { mods: _mods, ...rest } = doc; // eslint-disable-line @typescript-eslint/no-unused-vars -- mods live on the entry
+    const schematic = { ...rest, title: catalog.amp.schematic.title };
     if (catalog.amp.layout) {
       const issues = buildLayoutModel(schematic, catalog.amp.layout).issues.filter((i) => i.severity === "error");
       if (issues.length && !window.confirm(`The wiring layout no longer matches this schematic (${issues.length} error${issues.length > 1 ? "s" : ""}, e.g. "${issues[0].message}"). Save anyway?`))
@@ -518,9 +524,9 @@ export default function Editor({
 
         <aside className="lg:w-96 shrink-0 rounded-lg border border-stone-200 bg-white p-4 lg:max-h-[78vh] lg:overflow-y-auto">
           <div className="mb-3 flex gap-1 text-sm">
-            {(["props", "info", "bom"] as const).map((p) => (
+            {(doc.mods?.length ? (["props", "info", "bom", "mods"] as const) : (["props", "info", "bom"] as const)).map((p) => (
               <button key={p} onClick={() => setPanel(p)} className={`rounded-md px-3 py-1 font-medium ${panel === p ? "bg-stone-900 text-white" : "text-stone-600 hover:bg-stone-100"}`}>
-                {p === "props" ? "Properties" : p === "info" ? "Part info" : `Parts list (${bom.reduce((n, l) => n + l.qty, 0)})`}
+                {p === "props" ? "Properties" : p === "info" ? "Part info" : p === "mods" ? "Mods" : `Parts list (${bom.reduce((n, l) => n + l.qty, 0)})`}
               </button>
             ))}
           </div>
@@ -547,6 +553,21 @@ export default function Editor({
             ) : (
               <p className="text-sm text-stone-500">Select a part or wire to edit it. Use “Add part…” to place new components and “Wire” to connect pins.</p>
             ))}
+
+          {panel === "mods" && (
+            <div className="space-y-2 text-sm">
+              <p className="text-stone-500">Mods from the catalog entry. Switching one off takes its changes back out, even after other edits.</p>
+              {(doc.mods ?? []).map((m, i) => (
+                <label key={m.title} className={`block cursor-pointer rounded-md border p-2 ${m.on ? "border-amber-400 bg-amber-50" : "border-stone-200"}`}>
+                  <span className="flex items-center gap-2 font-semibold">
+                    <input type="checkbox" checked={!!m.on} onChange={() => commit((d) => toggleMod(d, i))} className="accent-amber-600" />
+                    {m.title}
+                  </span>
+                  <span className="mt-1 block text-xs text-stone-600">{m.body}</span>
+                </label>
+              ))}
+            </div>
+          )}
 
           {panel === "info" &&
             (selectedPart ? <PartInfo part={selectedPart} schematic={doc} /> : <p className="text-sm text-stone-500">Select a part to see its info.</p>)}

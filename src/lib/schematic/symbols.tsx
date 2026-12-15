@@ -110,7 +110,7 @@ export const SYMBOLS: Record<PartKind, SymbolDef> = {
         <path d="M0,-40 L0,-12 M-10,-12 L10,-12" />
         <path d="M-40,0 L-14,0" />
         <path d="M-14,0 L14,0" strokeDasharray="3 3" />
-        <path d="M-10,12 L-10,15 L10,15 M0,15 L0,40" />
+        <path d="M-10,19 L-10,15 L10,15 M0,15 L0,40" />
       </>
     ),
     label: () => ({ x: 30, y: -6, anchor: "start" }),
@@ -130,7 +130,7 @@ export const SYMBOLS: Record<PartKind, SymbolDef> = {
         <path d="M-16,-4 L22,-4" strokeDasharray="3 3" />
         <path d="M-40,0 L-22,0 L-22,6" />
         <path d="M-22,6 L16,6" strokeDasharray="3 3" />
-        <path d="M-12,16 L12,16 M0,16 L0,40" />
+        <path d="M-12,20 L-12,16 L12,16 M0,16 L0,40" />
       </>
     ),
     label: () => ({ x: 32, y: 22, anchor: "start" }),

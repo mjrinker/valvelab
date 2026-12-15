@@ -1,4 +1,4 @@
-import type { Schematic } from "@/lib/schematic/types";
+import type { Schematic, SchematicMod } from "@/lib/schematic/types";
 import type { Layout } from "@/lib/layout/types";
 
 export interface BuildStep {
@@ -61,7 +61,8 @@ export interface AmpEntry {
     tube: string;
     cathodeResistor?: number;
   };
-  mods: { title: string; body: string }[];
+  /** Give a mod a `patch` so readers can switch it on in the schematic */
+  mods: SchematicMod[];
   extraBom: { item: string; qty: number }[];
   schematic: Schematic;
   /** Physical wiring layout linked to the schematic */

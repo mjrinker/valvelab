@@ -5,12 +5,32 @@ import type { AmpEntry } from "@/data/types";
 import BomTable from "./BomTable";
 import SchematicViewer from "./SchematicViewer";
 import BiasCalculator from "./BiasCalculator";
+import { withMods } from "@/lib/schematic/mods";
 
 const TABS = ["Schematic", "Wiring", "Build guide", "Parts", "Biasing", "Mods"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function AmpTabs({ amp, revision }: { amp: AmpEntry; revision: number }) {
   const [tab, setTab] = useState<Tab>("Schematic");
+  // Mods (by index) switched on in the schematic view; shared with the Mods tab.
+  const [on, setOn] = useState<number[]>([]);
+  const toggle = (i: number) => setOn((xs) => (xs.includes(i) ? xs.filter((x) => x !== i) : [...xs, i]));
+  const togglable = amp.mods.map((m, i) => (m.patch ? i : -1)).filter((i) => i >= 0);
+  const modded = tab === "Schematic" && on.length > 0;
+  const modToggles = togglable.length > 0 && (
+    <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+      <span className="font-semibold text-stone-600">Mods:</span>
+      {togglable.map((i) => (
+        <label
+          key={i}
+          className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 ${on.includes(i) ? "border-amber-500 bg-amber-50 text-amber-900" : "border-stone-300 bg-white"}`}
+        >
+          <input type="checkbox" checked={on.includes(i)} onChange={() => toggle(i)} className="accent-amber-600" />
+          {amp.mods[i].title}
+        </label>
+      ))}
+    </div>
+  );
   return (
     <div>
       <div className="mb-4 flex gap-1 overflow-x-auto border-b border-stone-300">
@@ -24,15 +44,18 @@ export default function AmpTabs({ amp, revision }: { amp: AmpEntry; revision: nu
           </button>
         ))}
       </div>
+      {tab === "Schematic" && modToggles}
+      {tab === "Wiring" && on.length > 0 && <p className="mb-3 text-sm text-stone-500">The wiring diagram shows the stock circuit; mods are drawn on the Schematic tab.</p>}
       {(tab === "Schematic" || tab === "Wiring") && (
         <SchematicViewer
-          key={tab}
-          schematic={amp.schematic}
+          key={`${tab}:${modded ? on.join(",") : ""}`}
+          schematic={modded ? withMods(amp.schematic, amp.mods, on) : amp.schematic}
           layout={amp.layout}
           initialView={tab === "Wiring" ? "layout" : "schematic"}
-          editHref={`/editor?from=${amp.slug}`}
-          reviewSlug={amp.slug}
-          catalog={{ amp, revision }}
+          editHref={`/editor?from=${amp.slug}${on.length ? `&mods=${on.join(",")}` : ""}`}
+          // Reviews and maintainer edits apply to the stock circuit only.
+          reviewSlug={modded ? undefined : amp.slug}
+          catalog={modded ? undefined : { amp, revision }}
         />
       )}
       {tab === "Build guide" && <BuildGuide amp={amp} />}
@@ -52,14 +75,22 @@ export default function AmpTabs({ amp, revision }: { amp: AmpEntry; revision: nu
       )}
       {tab === "Mods" && (
         <div className="grid gap-3 md:grid-cols-2 max-w-5xl">
-          {amp.mods.map((m) => (
-            <div key={m.title} className="rounded-lg border border-stone-200 bg-white p-4">
+          {amp.mods.map((m, i) => (
+            <div key={m.title} className={`rounded-lg border bg-white p-4 ${on.includes(i) ? "border-amber-400" : "border-stone-200"}`}>
               <h3 className="font-bold">{m.title}</h3>
               <p className="mt-1 text-sm text-stone-600">{m.body}</p>
+              {m.patch && (
+                <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm font-medium">
+                  <input type="checkbox" checked={on.includes(i)} onChange={() => toggle(i)} className="accent-amber-600" />
+                  Show on the schematic
+                </label>
+              )}
             </div>
           ))}
           <p className="text-sm text-stone-500 md:col-span-2">
-            Want to try one? Open the schematic in the editor, make the change, and save it to My designs.
+            {togglable.length
+              ? "Switch mods on here or above the schematic. “Open a copy in the editor” takes the switched-on mods with it, and you can toggle them there too."
+              : "Want to try one? Open the schematic in the editor, make the change, and save it to My designs."}
           </p>
         </div>
       )}
