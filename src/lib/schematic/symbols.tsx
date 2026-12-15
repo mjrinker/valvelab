@@ -236,7 +236,7 @@ export const SYMBOLS: Record<PartKind, SymbolDef> = {
     draw: () => (
       <>
         <rect x={-34} y={-10} width={14} height={36} rx={2} />
-        <path d="M30,0 L-2,0 L-8,-6 L-14,0 M30,20 L-20,20" />
+        <path d="M30,0 L-2,0 L-8,6 L-14,0 M30,20 L-20,20" />
       </>
     ),
     label: () => ({ x: -14, y: -30, anchor: "middle" }),
@@ -353,7 +353,7 @@ export const SYMBOLS: Record<PartKind, SymbolDef> = {
     draw: () => (
       <>
         <rect x={-34} y={-10} width={14} height={36} rx={2} />
-        <path d="M30,0 L-2,0 L-8,-6 L-14,0 M30,20 L-20,20 M30,-20 L4,-20 L4,-4" />
+        <path d="M30,0 L-2,0 L-8,6 L-14,0 M30,20 L-20,20 M30,-20 L4,-20 L4,-4" />
         <path d="M1,-8 L4,-3 L7,-8" />
       </>
     ),
