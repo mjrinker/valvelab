@@ -82,3 +82,70 @@ export function copyWithMods(s: Schematic, mods: SchematicMod[], on: number[]): 
   return on.reduce((acc, i) => (idx.includes(i) ? toggleMod(acc, idx.indexOf(i)) : acc), withList);
 }
 
+
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const partOf = (ref: string) => ref.slice(0, ref.indexOf("."));
+
+/**
+ * The patch that turns `base` into `next` (used to record a mod by editing the stock
+ * circuit). Stock wires are removed by their ends, since their ids are just numbers;
+ * wires on a removed part go with it. A wire whose ends or route changed is removed
+ * and re-added.
+ */
+export function diffSchematics(base: Schematic, next: Schematic): SchematicPatch {
+  const nextParts = new Map(next.parts.map((p) => [p.id, p]));
+  const baseParts = new Map(base.parts.map((p) => [p.id, p]));
+  const removeParts = base.parts.filter((p) => !nextParts.has(p.id)).map((p) => p.id);
+  const gone = new Set(removeParts);
+  const addParts = next.parts.filter((p) => !baseParts.has(p.id));
+  const changeParts: NonNullable<SchematicPatch["changeParts"]> = [];
+  for (const p of next.parts) {
+    const b = baseParts.get(p.id);
+    if (!b) continue;
+    if (b.kind !== p.kind) {
+      // A different kind of part under the same id: replace it.
+      removeParts.push(p.id);
+      addParts.push(p);
+      continue;
+    }
+    const set: Record<string, unknown> = {};
+    for (const k of new Set([...Object.keys(b), ...Object.keys(p)])) {
+      if (k === "id" || k === "kind") continue;
+      const bv = (b as unknown as Record<string, unknown>)[k];
+      const pv = (p as unknown as Record<string, unknown>)[k];
+      if (!sameJson(bv, pv)) set[k] = pv === undefined ? null : pv;
+    }
+    if (Object.keys(set).length) changeParts.push({ id: p.id, set: set as PartSet });
+  }
+  const replaced = new Set(removeParts.filter((id) => nextParts.has(id)));
+  const nextWires = new Map(next.wires.map((w) => [w.id, w]));
+  const removeWires: NonNullable<SchematicPatch["removeWires"]> = [];
+  const addWires: Wire[] = [];
+  for (const w of base.wires) {
+    if (gone.has(partOf(w.a)) || gone.has(partOf(w.b))) {
+      if (replaced.has(partOf(w.a)) || replaced.has(partOf(w.b))) {
+        // The part is re-added, so keep the wire if it survives unchanged.
+        const n = nextWires.get(w.id);
+        if (n && sameJson(n, w)) addWires.push({ ...n, id: `mod-${n.id}` });
+      }
+      continue;
+    }
+    const n = nextWires.get(w.id);
+    if (!n || !sameJson(n, w)) removeWires.push({ a: w.a, b: w.b });
+  }
+  const baseWireIds = new Set(base.wires.map((w) => w.id));
+  for (const w of next.wires) {
+    const b = baseWireIds.has(w.id) ? base.wires.find((x) => x.id === w.id) : undefined;
+    if (replaced.has(partOf(w.a)) || replaced.has(partOf(w.b))) if (b && sameJson(b, w)) continue; // handled above
+    if (!b || !sameJson(b, w)) addWires.push(baseWireIds.has(w.id) || !w.id.startsWith("mod-") ? { ...w, id: `mod-${w.id}` } : w);
+  }
+  const patch: SchematicPatch = {};
+  if (removeWires.length) patch.removeWires = removeWires;
+  if (removeParts.length) patch.removeParts = removeParts;
+  if (changeParts.length) patch.changeParts = changeParts;
+  if (addParts.length) patch.addParts = addParts;
+  if (addWires.length) patch.addWires = addWires;
+  return patch;
+}
+
+export const isEmptyPatch = (p: SchematicPatch) => !Object.values(p).some((v) => Array.isArray(v) && v.length);

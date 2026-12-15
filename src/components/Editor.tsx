@@ -1,7 +1,8 @@
 "use client";
 
 import { panelLabel } from "@/lib/schematic/panel";
-import { toggleMod } from "@/lib/schematic/mods";
+import { applyPatch, copyWithMods, diffSchematics, isEmptyPatch, toggleMod } from "@/lib/schematic/mods";
+import type { SchematicMod } from "@/lib/schematic/types";
 import { useCatalogEdit, type CatalogRef } from "@/lib/catalog-edit";
 import { useIsAdmin } from "@/lib/reviews";
 import { buildLayoutModel } from "@/lib/layout/geometry";
@@ -316,6 +317,10 @@ export default function Editor({
   /* ---------- persistence ---------- */
   const save = async () => {
     if (!ready) return;
+    if (modDraft?.recording) {
+      window.alert("You're recording a mod: press Save mod (or Cancel) in the Mods panel first.");
+      return;
+    }
     const design: Omit<Design, "createdAt" | "updatedAt"> = {
       id: id ?? newId(),
       name,
@@ -343,6 +348,10 @@ export default function Editor({
   /** Maintainers: replace the catalog entry's schematic with this one. */
   const saveToCatalog = async () => {
     if (!catalog) return;
+    if (modDraft?.recording) {
+      window.alert("Finish or cancel the mod you're recording first.");
+      return;
+    }
     if (doc.mods?.some((m) => m.on)) {
       window.alert("Switch the mods off before saving to the catalog: the catalog holds the stock circuit.");
       return;
@@ -361,6 +370,78 @@ export default function Editor({
       setDirty(false);
       setStatus(`Saved to the catalog ✓`);
     } else setStatus("");
+  };
+
+  /* ---------- maintainers: write the entry's mods ---------- */
+  // A draft mod. While `recording`, the canvas holds the stock circuit (plus the mod's
+  // existing change, if any) and whatever is drawn becomes the mod's patch.
+  const [modDraft, setModDraft] = useState<{ index: number | null; title: string; body: string; recording: boolean; keepPatch: boolean } | null>(null);
+  const beforeRecording = useRef<typeof hist | null>(null);
+  const canWriteMods = !!catalog && isAdmin && catalogEdit.editable;
+  const catalogMods = catalog?.amp.mods ?? [];
+
+  const editMod = (index: number | null) => {
+    const m = index === null ? undefined : catalogMods[index];
+    setModDraft({ index, title: m?.title ?? "", body: m?.body ?? "", recording: false, keepPatch: !!m?.patch });
+  };
+  const startRecording = () => {
+    if (!catalog || !modDraft) return;
+    if (dirty && !window.confirm("Recording starts from the stock circuit. Your unsaved changes on the canvas will be set aside until you finish. Continue?")) return;
+    const m = modDraft.index === null ? undefined : catalogMods[modDraft.index];
+    const stock = structuredClone(catalog.amp.schematic);
+    beforeRecording.current = hist;
+    setHist({ doc: m?.patch ? applyPatch(stock, m.patch).schematic : stock, past: [], future: [] });
+    setModDraft({ ...modDraft, recording: true });
+    setSel(null);
+  };
+  const stopRecording = () => {
+    if (beforeRecording.current) setHist(beforeRecording.current);
+    beforeRecording.current = null;
+  };
+  const cancelMod = () => {
+    if (modDraft?.recording) stopRecording();
+    setModDraft(null);
+  };
+  const writeMods = async (mods: SchematicMod[], summary: string) => {
+    if (!catalog) return false;
+    setStatus("Saving to catalog…");
+    const ok = await catalogEdit.save({ ...catalog.amp, mods }, summary);
+    setStatus(ok ? "Mods saved to the catalog ✓" : "");
+    if (ok) {
+      // Fresh copy of the stock circuit carrying the updated mods, all switched off.
+      setHist({ doc: copyWithMods(catalog.amp.schematic, mods, []), past: [], future: [] });
+      beforeRecording.current = null;
+      setDirty(false);
+    }
+    return ok;
+  };
+  const saveMod = async () => {
+    if (!catalog || !modDraft) return;
+    const title = modDraft.title.trim();
+    if (!title) return window.alert("Give the mod a title.");
+    if (catalogMods.some((m, i) => m.title === title && i !== modDraft.index)) return window.alert("Another mod already has that title.");
+    const old = modDraft.index === null ? undefined : catalogMods[modDraft.index];
+    let patch = modDraft.keepPatch ? old?.patch : undefined;
+    if (modDraft.recording) {
+      const { mods: _m, ...drawn } = doc; // eslint-disable-line @typescript-eslint/no-unused-vars -- not part of the circuit
+      const p = diffSchematics(catalog.amp.schematic, drawn);
+      patch = isEmptyPatch(p) ? undefined : p;
+    }
+    const mod: SchematicMod = { title, body: modDraft.body.trim(), ...(patch && { patch }) };
+    const mods = modDraft.index === null ? [...catalogMods, mod] : catalogMods.map((m, i) => (i === modDraft.index ? mod : m));
+    if (await writeMods(mods, `${modDraft.index === null ? "Added" : "Edited"} mod "${title}"`)) setModDraft(null);
+  };
+  const deleteMod = async (index: number) => {
+    const m = catalogMods[index];
+    if (!m || !window.confirm(`Delete the mod "${m.title}" from ${catalog?.amp.name}?`)) return;
+    await writeMods(catalogMods.filter((_, i) => i !== index), `Removed mod "${m.title}"`);
+  };
+  const moveMod = async (index: number, by: -1 | 1) => {
+    const j = index + by;
+    if (j < 0 || j >= catalogMods.length) return;
+    const mods = [...catalogMods];
+    [mods[index], mods[j]] = [mods[j], mods[index]];
+    await writeMods(mods, "Reordered mods");
   };
 
   const exportJson = () => {
@@ -504,6 +585,16 @@ export default function Editor({
           {dirty ? " (save first: you'll leave this page to sign in)" : ""}.
         </div>
       )}
+      {modDraft?.recording && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <span className="font-semibold">● Recording mod “{modDraft.title || "untitled"}”</span>
+          <span className="text-amber-800">Change the stock circuit as the mod would; whatever differs when you save becomes the mod.</span>
+          <button onClick={saveMod} disabled={catalogEdit.busy} className="ml-auto rounded-md bg-stone-900 px-3 py-1 font-semibold text-white disabled:opacity-50">
+            {catalogEdit.busy ? "Saving…" : "Save mod"}
+          </button>
+          <button onClick={cancelMod} className="rounded-md border border-stone-300 bg-white px-3 py-1">Cancel</button>
+        </div>
+      )}
       <div className="text-xs text-stone-500">{hint}</div>
 
       <div className="flex flex-col lg:flex-row gap-4">
@@ -524,7 +615,7 @@ export default function Editor({
 
         <aside className="lg:w-96 shrink-0 rounded-lg border border-stone-200 bg-white p-4 lg:max-h-[78vh] lg:overflow-y-auto">
           <div className="mb-3 flex gap-1 text-sm">
-            {(doc.mods?.length ? (["props", "info", "bom", "mods"] as const) : (["props", "info", "bom"] as const)).map((p) => (
+            {(doc.mods?.length || canWriteMods ? (["props", "info", "bom", "mods"] as const) : (["props", "info", "bom"] as const)).map((p) => (
               <button key={p} onClick={() => setPanel(p)} className={`rounded-md px-3 py-1 font-medium ${panel === p ? "bg-stone-900 text-white" : "text-stone-600 hover:bg-stone-100"}`}>
                 {p === "props" ? "Properties" : p === "info" ? "Part info" : p === "mods" ? "Mods" : `Parts list (${bom.reduce((n, l) => n + l.qty, 0)})`}
               </button>
@@ -556,16 +647,34 @@ export default function Editor({
 
           {panel === "mods" && (
             <div className="space-y-2 text-sm">
-              <p className="text-stone-500">Mods from the catalog entry. Switching one off takes its changes back out, even after other edits.</p>
-              {(doc.mods ?? []).map((m, i) => (
-                <label key={m.title} className={`block cursor-pointer rounded-md border p-2 ${m.on ? "border-amber-400 bg-amber-50" : "border-stone-200"}`}>
-                  <span className="flex items-center gap-2 font-semibold">
-                    <input type="checkbox" checked={!!m.on} onChange={() => commit((d) => toggleMod(d, i))} className="accent-amber-600" />
-                    {m.title}
-                  </span>
-                  <span className="mt-1 block text-xs text-stone-600">{m.body}</span>
-                </label>
-              ))}
+              {!!doc.mods?.length && !modDraft?.recording && (
+                <>
+                  <p className="text-stone-500">Mods from the catalog entry. Switching one off takes its changes back out, even after other edits.</p>
+                  {doc.mods.map((m, i) => (
+                    <label key={m.title} className={`block cursor-pointer rounded-md border p-2 ${m.on ? "border-amber-400 bg-amber-50" : "border-stone-200"}`}>
+                      <span className="flex items-center gap-2 font-semibold">
+                        <input type="checkbox" checked={!!m.on} onChange={() => commit((d) => toggleMod(d, i))} className="accent-amber-600" />
+                        {m.title}
+                      </span>
+                      <span className="mt-1 block text-xs text-stone-600">{m.body}</span>
+                    </label>
+                  ))}
+                </>
+              )}
+              {canWriteMods && (
+                <ModManager
+                  mods={catalogMods}
+                  draft={modDraft}
+                  busy={catalogEdit.busy}
+                  onEdit={editMod}
+                  onChange={(patch) => setModDraft((d) => (d ? { ...d, ...patch } : d))}
+                  onRecord={startRecording}
+                  onSave={saveMod}
+                  onCancel={cancelMod}
+                  onDelete={deleteMod}
+                  onMove={moveMod}
+                />
+              )}
             </div>
           )}
 
@@ -662,5 +771,94 @@ function ToolBtn({
     >
       {children}
     </button>
+  );
+}
+
+type ModDraft = { index: number | null; title: string; body: string; recording: boolean; keepPatch: boolean };
+
+/** Maintainers: add, edit, reorder and delete the catalog entry's mods. */
+function ModManager({
+  mods,
+  draft,
+  busy,
+  onEdit,
+  onChange,
+  onRecord,
+  onSave,
+  onCancel,
+  onDelete,
+  onMove,
+}: {
+  mods: SchematicMod[];
+  draft: ModDraft | null;
+  busy: boolean;
+  onEdit: (index: number | null) => void;
+  onChange: (patch: Partial<ModDraft>) => void;
+  onRecord: () => void;
+  onSave: () => void;
+  onCancel: () => void;
+  onDelete: (index: number) => void;
+  onMove: (index: number, by: -1 | 1) => void;
+}) {
+  const box = "mt-0.5 w-full rounded-md border border-stone-300 bg-white px-2 py-1";
+  if (draft) {
+    const had = draft.index !== null && !!mods[draft.index]?.patch;
+    return (
+      <div className="space-y-2 rounded-md border border-amber-400 bg-amber-50/60 p-3">
+        <p className="font-semibold">{draft.index === null ? "New mod" : "Edit mod"}</p>
+        <label className="block">
+          <span className="text-xs font-bold uppercase text-stone-500">Title</span>
+          <input value={draft.title} onChange={(e) => onChange({ title: e.target.value })} className={box} />
+        </label>
+        <label className="block">
+          <span className="text-xs font-bold uppercase text-stone-500">Description</span>
+          <textarea value={draft.body} onChange={(e) => onChange({ body: e.target.value })} rows={3} className={box} />
+        </label>
+        <div className="text-xs text-stone-600">
+          {draft.recording ? (
+            <p className="font-semibold text-amber-900">● Recording: edit the circuit on the canvas. Whatever differs from the stock circuit when you save becomes the mod.</p>
+          ) : (
+            <>
+              <p>
+                Circuit change: {had && draft.keepPatch ? "yes (switch it on in the viewer to see it)" : "none, text only"}
+              </p>
+              <div className="mt-1 flex flex-wrap gap-2">
+                <button onClick={onRecord} className="rounded-md border border-stone-300 bg-white px-2 py-1 font-medium">
+                  {had && draft.keepPatch ? "Redraw on the schematic" : "Draw it on the schematic"}
+                </button>
+                {had && draft.keepPatch && (
+                  <button onClick={() => onChange({ keepPatch: false })} className="rounded-md border border-stone-300 bg-white px-2 py-1">
+                    Make it text only
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+        <div className="flex gap-2 pt-1">
+          <button onClick={onSave} disabled={busy} className="rounded-md bg-stone-900 px-3 py-1 font-semibold text-white disabled:opacity-50">
+            {busy ? "Saving…" : "Save mod"}
+          </button>
+          <button onClick={onCancel} className="rounded-md border border-stone-300 bg-white px-3 py-1">Cancel</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2 border-t border-stone-200 pt-3">
+      <p className="text-xs font-bold uppercase tracking-wide text-stone-500">Catalog mods (maintainers)</p>
+      {mods.map((m, i) => (
+        <div key={m.title} className="flex items-center gap-1 rounded-md border border-stone-200 p-2">
+          <span className="min-w-0 flex-1 truncate" title={m.body}>
+            {m.title} {m.patch ? <span className="text-xs text-amber-700">· circuit</span> : <span className="text-xs text-stone-400">· text</span>}
+          </span>
+          <button onClick={() => onMove(i, -1)} disabled={busy || i === 0} className="px-1 text-stone-500 disabled:opacity-30" title="Move up">↑</button>
+          <button onClick={() => onMove(i, 1)} disabled={busy || i === mods.length - 1} className="px-1 text-stone-500 disabled:opacity-30" title="Move down">↓</button>
+          <button onClick={() => onEdit(i)} className="rounded border border-stone-300 px-2 text-xs">Edit</button>
+          <button onClick={() => onDelete(i)} disabled={busy} className="rounded border border-red-200 px-2 text-xs text-red-700">Delete</button>
+        </div>
+      ))}
+      <button onClick={() => onEdit(null)} className="rounded-md border border-amber-500 bg-amber-50 px-3 py-1 font-semibold text-amber-900">+ New mod</button>
+    </div>
   );
 }
