@@ -16,7 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { Part, PartKind, Rotation, Schematic, Wire } from "@/lib/schematic/types";
 import { PALETTE, SYMBOLS } from "@/lib/schematic/symbols";
-import { orthoPath, resolvePin, snap, type Pt } from "@/lib/schematic/geometry";
+import { orthoPath, resolvePin, snap, spliceJunction, type Pt } from "@/lib/schematic/geometry";
 import { buildBom } from "@/lib/knowledge";
 import { newId, type Design } from "@/lib/designs";
 import { useAuth, useDesignStore } from "./AuthProvider";
@@ -367,6 +367,17 @@ export default function Editor({
 
   const onTap = (t: Target, pt: Pt, mods: PointerMods) => {
     if (tool.t === "place") {
+      // A junction dropped on a wire splits it there, so the junction is really connected.
+      if (tool.kind === "junction" && t.type === "wire") {
+        const j: Part = { id: uid("p"), kind: "junction", x: 0, y: 0, rot: 0 };
+        const out = spliceJunction(doc, t.id, pt, j, () => uid("w"));
+        if (out) {
+          commit(out);
+          setSel({ type: "part", id: j.id });
+          setTool({ t: "select" });
+          return;
+        }
+      }
       if (t.type === "bg" || t.type === "wire") placePart(tool.kind, pt);
       return;
     }

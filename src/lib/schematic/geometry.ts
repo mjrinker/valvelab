@@ -189,3 +189,44 @@ export function describePin(s: Schematic, ref: PinRef): string {
   const numText = num ? (/^\d+$/.test(num) ? ` (pin ${num})` : ` (${num} lead)`) : "";
   return `${p.ref ?? sym.name}${pinLabel ? ` ${pinLabel}` : ""}${numText}`;
 }
+
+/**
+ * Where a wire passes closest to `pt`, snapped to the grid and kept on the wire:
+ * the point, and the index of the path segment it lies on.
+ */
+export function nearestOnWire(s: Schematic, w: Wire, pt: Pt): { at: Pt; seg: number; path: Pt[] } | null {
+  const path = wirePoints(s, w);
+  let best: { at: Pt; seg: number; d: number } | null = null;
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = path[i];
+    const b = path[i + 1];
+    const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, Math.min(lo, hi)), Math.max(lo, hi));
+    // Segments are horizontal or vertical: slide along the axis, snapped, without leaving it.
+    const at = a.x === b.x ? { x: a.x, y: clamp(snap(pt.y), a.y, b.y) } : { x: clamp(snap(pt.x), a.x, b.x), y: a.y };
+    const d = Math.hypot(at.x - pt.x, at.y - pt.y);
+    if (!best || d < best.d) best = { at, seg: i, d };
+  }
+  return best ? { at: best.at, seg: best.seg, path } : null;
+}
+
+/**
+ * Splice a junction into a wire: the wire is replaced by two wires that meet at the
+ * new junction, following the same path. Returns null if the point is at a wire end.
+ */
+export function spliceJunction(s: Schematic, wireId: string, pt: Pt, junction: Part, newId: () => string): Schematic | null {
+  const w = s.wires.find((x) => x.id === wireId);
+  if (!w) return null;
+  const hit = nearestOnWire(s, w, pt);
+  if (!hit) return null;
+  const { at, seg, path } = hit;
+  const same = (p: Pt) => p.x === at.x && p.y === at.y;
+  if (same(path[0]) || same(path[path.length - 1])) return null;
+  const j: Part = { ...junction, x: at.x, y: at.y };
+  const corners = (pts: Pt[]) => pts.filter((p) => !same(p)).map((p) => [p.x, p.y] as [number, number]);
+  const viaA = corners(path.slice(1, seg + 1));
+  const viaB = corners(path.slice(seg + 1, path.length - 1));
+  const { via: _v, ...rest } = w; // eslint-disable-line @typescript-eslint/no-unused-vars -- replaced below
+  const w1: Wire = { ...rest, id: newId(), b: `${j.id}.j`, ...(viaA.length && { via: viaA }) };
+  const w2: Wire = { ...rest, id: newId(), a: `${j.id}.j`, ...(viaB.length && { via: viaB }) };
+  return { ...s, parts: [...s.parts, j], wires: s.wires.flatMap((x) => (x.id === wireId ? [w1, w2] : [x])) };
+}
