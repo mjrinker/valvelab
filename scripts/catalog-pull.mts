@@ -13,8 +13,8 @@
  *
  *   npm run catalog:pull
  */
-import { existsSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { canonical, importStatement, migrationsDir, nextTimestamp, root } from "./lib/catalog-sql.mjs";
 
@@ -66,6 +66,7 @@ for (const r of changed) {
   statements.push(importStatement(r.slug, json, r.revision, null));
   const src = fileOf.get(r.slug);
   const dest = src ? src.replace(/\.amp\.ts$/, ".amp.json") : join(ampsDir, r.maker.toLowerCase().replace(/[^a-z0-9]+/g, "-"), `${r.slug}.amp.json`);
+  mkdirSync(dirname(dest), { recursive: true }); // a new maker gets its own folder
   writeFileSync(dest, JSON.stringify(JSON.parse(json), null, 1) + "\n");
   if (src && src !== dest) unlinkSync(src);
   console.log(`  ${r.slug} r${r.committed_revision} → r${r.revision}: ${relative(root, dest)}`);

@@ -63,12 +63,15 @@ export default function Editor({
   designId,
   basedOn,
   initialName,
+  folder,
   catalog,
 }: {
   initial?: Schematic;
   designId?: string;
   basedOn?: string;
   initialName?: string;
+  /** Folder the saved design is filed under (kept on save) */
+  folder?: string;
   /** Opened from a live catalog entry: maintainers can save the schematic back to it */
   catalog?: CatalogRef;
 }) {
@@ -316,6 +319,7 @@ export default function Editor({
       id: id ?? newId(),
       name,
       basedOn,
+      folder,
       schematic: { ...doc, title: name },
     };
     setStatus("Saving…");

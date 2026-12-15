@@ -6,6 +6,8 @@ import type { Design } from "@/lib/designs";
 import { getAmpSummary } from "@/data/catalog-client";
 import { useAuth, useDesignStore } from "@/components/AuthProvider";
 
+const NEW_FOLDER = "\u0000new";
+
 export default function DesignsPage() {
   const { store, ready } = useDesignStore();
   const { configured, user, signIn, migrated } = useAuth();
@@ -43,6 +45,72 @@ export default function DesignsPage() {
       alert("Couldn't delete that design. Please try again.");
     }
   };
+
+  const refresh = async () => setDesigns(await store.list());
+
+  const move = async (d: Design, choice: string) => {
+    let folder: string | undefined = choice || undefined;
+    if (choice === NEW_FOLDER) {
+      const name = prompt("New folder name")?.trim();
+      if (!name) return;
+      folder = name.slice(0, 100);
+    }
+    if ((folder ?? "") === (d.folder ?? "")) return;
+    try {
+      await store.save({ ...d, folder });
+      await refresh();
+    } catch (e) {
+      console.error(e);
+      alert("Couldn't move that design. Please try again.");
+    }
+  };
+
+  const renameFolder = async (from: string) => {
+    const to = prompt(`Rename folder "${from}" to`, from)?.trim().slice(0, 100);
+    if (!to || to === from || !designs) return;
+    try {
+      for (const d of designs.filter((x) => x.folder === from)) await store.save({ ...d, folder: to });
+      await refresh();
+    } catch (e) {
+      console.error(e);
+      alert("Couldn't rename that folder. Please try again.");
+    }
+  };
+
+  const folders = [...new Set((designs ?? []).map((d) => d.folder).filter((f): f is string => !!f))].sort((a, b) =>
+    a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }),
+  );
+  const groups: { folder?: string; items: Design[] }[] = [
+    ...folders.map((f) => ({ folder: f, items: (designs ?? []).filter((d) => d.folder === f) })),
+    { folder: undefined, items: (designs ?? []).filter((d) => !d.folder) },
+  ].filter((g) => g.items.length);
+
+  const row = (d: Design) => (
+    <li key={d.id} className="flex flex-wrap items-center gap-3 p-4">
+      <div className="flex-1 min-w-0">
+        <Link href={`/designs/${d.id}`} className="font-semibold hover:underline">{d.name}</Link>
+        <div className="text-xs text-stone-500">
+          {d.schematic.parts.length} parts · updated {new Date(d.updatedAt).toLocaleString()}
+          {d.basedOn && <> · based on {getAmpSummary(d.basedOn)?.name ?? d.basedOn}</>}
+        </div>
+      </div>
+      <select
+        aria-label={`Folder for ${d.name}`}
+        value={d.folder ?? ""}
+        onChange={(e) => move(d, e.target.value)}
+        className="rounded-md border border-stone-300 bg-white px-2 py-1 text-sm"
+      >
+        <option value="">No folder</option>
+        {folders.map((f) => (
+          <option key={f} value={f}>📁 {f}</option>
+        ))}
+        <option value={NEW_FOLDER}>+ New folder…</option>
+      </select>
+      <Link href={`/designs/${d.id}`} className="rounded-md border border-stone-300 px-3 py-1 text-sm">View</Link>
+      <Link href={`/editor?id=${d.id}`} className="rounded-md border border-stone-300 px-3 py-1 text-sm">Edit</Link>
+      <button onClick={() => remove(d)} className="rounded-md border border-red-200 px-3 py-1 text-sm text-red-700">Delete</button>
+    </li>
+  );
 
   return (
     <div className="space-y-4 max-w-4xl">
@@ -83,22 +151,32 @@ export default function DesignsPage() {
           No designs yet. Open any amp from the <Link href="/" className="underline">catalog</Link> and choose “Open a copy in the editor”, or start a blank design.
         </p>
       ) : (
-        <ul className="divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
-          {designs.map((d) => (
-            <li key={d.id} className="flex flex-wrap items-center gap-3 p-4">
-              <div className="flex-1 min-w-0">
-                <Link href={`/designs/${d.id}`} className="font-semibold hover:underline">{d.name}</Link>
-                <div className="text-xs text-stone-500">
-                  {d.schematic.parts.length} parts · updated {new Date(d.updatedAt).toLocaleString()}
-                  {d.basedOn && <> · based on {getAmpSummary(d.basedOn)?.name ?? d.basedOn}</>}
-                </div>
-              </div>
-              <Link href={`/designs/${d.id}`} className="rounded-md border border-stone-300 px-3 py-1 text-sm">View</Link>
-              <Link href={`/editor?id=${d.id}`} className="rounded-md border border-stone-300 px-3 py-1 text-sm">Edit</Link>
-              <button onClick={() => remove(d)} className="rounded-md border border-red-200 px-3 py-1 text-sm text-red-700">Delete</button>
-            </li>
-          ))}
-        </ul>
+        <div className="space-y-3">
+          {groups.map((g) =>
+            g.folder === undefined && !folders.length ? (
+              <ul key="" className="divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">{g.items.map(row)}</ul>
+            ) : (
+              <details key={g.folder ?? ""} open className="rounded-lg border border-stone-200 bg-white">
+                <summary className="flex cursor-pointer select-none items-center gap-2 px-4 py-2 font-semibold">
+                  <span>{g.folder ? `📁 ${g.folder}` : "Not in a folder"}</span>
+                  <span className="text-xs font-normal text-stone-500">{g.items.length}</span>
+                  {g.folder && (
+                    <button
+                      onClick={(e) => {
+                        e.preventDefault();
+                        renameFolder(g.folder!);
+                      }}
+                      className="ml-auto rounded-md border border-stone-300 px-2 py-0.5 text-xs font-normal"
+                    >
+                      Rename
+                    </button>
+                  )}
+                </summary>
+                <ul className="divide-y divide-stone-200 border-t border-stone-200">{g.items.map(row)}</ul>
+              </details>
+            ),
+          )}
+        </div>
       )}
     </div>
   );

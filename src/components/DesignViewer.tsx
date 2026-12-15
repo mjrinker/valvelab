@@ -7,10 +7,15 @@ import SchematicViewer from "./SchematicViewer";
 import BomTable from "./BomTable";
 import DesignStatus from "./DesignStatus";
 import { useDesign } from "./useDesign";
+import PromoteToCatalog from "./PromoteToCatalog";
+import { useAuth } from "./AuthProvider";
+import { useIsAdmin } from "@/lib/reviews";
 
 export default function DesignViewer({ id }: { id: string }) {
   const state = useDesign(id);
   const [tab, setTab] = useState<"Schematic" | "Parts">("Schematic");
+  const { user } = useAuth();
+  const isAdmin = useIsAdmin(user?.id);
   if (state.status !== "ok") return <DesignStatus state={state} />;
   const d = state.design;
   const base = d.basedOn ? getAmpSummary(d.basedOn) : undefined;
@@ -29,6 +34,11 @@ export default function DesignViewer({ id }: { id: string }) {
             </>
           )}
         </p>
+        {isAdmin && (
+          <div className="mt-3">
+            <PromoteToCatalog design={d} />
+          </div>
+        )}
       </div>
       <div className="flex gap-1 border-b border-stone-300">
         {(["Schematic", "Parts"] as const).map((t) => (

@@ -7,6 +7,8 @@ export interface Design {
   name: string;
   /** Catalog slug this design was forked from, if any */
   basedOn?: string;
+  /** Folder the owner filed it under, if any */
+  folder?: string;
   schematic: Schematic;
   createdAt: string;
   updatedAt: string;
@@ -72,17 +74,19 @@ interface DesignRow {
   id: string;
   name: string;
   based_on: string | null;
+  folder: string | null;
   schematic: Schematic;
   created_at: string;
   updated_at: string;
 }
 
-const COLUMNS = "id, name, based_on, schematic, created_at, updated_at";
+const COLUMNS = "id, name, based_on, folder, schematic, created_at, updated_at";
 
 const fromRow = (r: DesignRow): Design => ({
   id: r.id,
   name: r.name,
   basedOn: r.based_on ?? undefined,
+  folder: r.folder ?? undefined,
   schematic: r.schematic,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
@@ -112,7 +116,7 @@ export const accountDesignStore: DesignStore = {
   async save(d) {
     const { data, error } = await db()
       .from("designs")
-      .upsert({ id: isUuid(d.id) ? d.id : newId(), name: d.name.trim() || "Untitled design", based_on: d.basedOn ?? null, schematic: d.schematic })
+      .upsert({ id: isUuid(d.id) ? d.id : newId(), name: d.name.trim() || "Untitled design", based_on: d.basedOn ?? null, folder: d.folder?.trim() || null, schematic: d.schematic })
       .select(COLUMNS)
       .single();
     if (error) throw error;
