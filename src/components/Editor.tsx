@@ -248,6 +248,16 @@ export default function Editor({
     else setSel(null);
   };
 
+  // The shortcuts popover opens under its button, nudged left if it would run off the window.
+  const [shortcutsPos, setShortcutsPos] = useState<{ left: number; top: number }>({ left: 8, top: 120 });
+  const placeShortcuts = (e: React.SyntheticEvent<HTMLDetailsElement>) => {
+    const el = e.currentTarget;
+    if (!el.open) return;
+    const r = el.querySelector("summary")!.getBoundingClientRect();
+    const w = Math.min(320, window.innerWidth - 16);
+    setShortcutsPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), top: r.bottom + 4 });
+  };
+
   /* ---------- keyboard ---------- */
   // Place parts by their reference-designator letters: R, C, VR, V, J… A second letter
   // typed within SEQ_MS refines the first (V → VR pot, C → CE electrolytic).
@@ -455,9 +465,9 @@ export default function Editor({
         <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
         <span className="text-sm text-stone-500">{status || (dirty ? "Unsaved changes" : "")}</span>
         <LightDrawingsToggle className="ml-auto" />
-        <details className="relative text-sm">
+        <details className="relative text-sm" onToggle={placeShortcuts}>
           <summary className="cursor-pointer select-none rounded-md border border-stone-300 bg-white px-2 py-1 font-medium hover:bg-stone-50">⌨ Shortcuts</summary>
-          <div className="fixed right-4 top-28 z-30 max-h-[70vh] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-stone-200 bg-white p-3 text-xs shadow-lg">
+          <div style={shortcutsPos} className="fixed z-30 max-h-[70vh] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-stone-200 bg-white p-3 text-xs shadow-lg">
             <p className="mb-2 text-stone-600">Type a part&apos;s reference letters to place it; a second letter right after refines the first (V → VR).</p>
             <ul className="grid grid-cols-2 gap-x-3 gap-y-0.5">
               {Object.entries(SHORTCUTS).map(([k, v]) => (
