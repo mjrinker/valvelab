@@ -17,10 +17,19 @@ interface Props {
   /** Rendered first, inside the SVG, sized to the current view (e.g. grid patterns). */
   backdrop?: (vb: Box) => ReactNode;
   /** Return true to take over this gesture (prevents panning). */
-  onDown?: (hit: Hit, pt: Pt) => boolean;
+  /** `mods` says how the gesture started: return true to take it over (no pan). */
+  onDown?: (hit: Hit, pt: Pt, mods: PointerMods) => boolean;
   onMove?: (pt: Pt) => void;
   onUp?: (pt: Pt) => void;
-  onTap?: (hit: Hit, pt: Pt) => void;
+  onTap?: (hit: Hit, pt: Pt, mods: PointerMods) => void;
+}
+
+export interface PointerMods {
+  shift: boolean;
+  /** Alt, Ctrl or Cmd held: callers should let the drag pan */
+  panKey: boolean;
+  /** "mouse", "pen" or "touch" */
+  pointer: string;
 }
 
 function resolveHit(el: EventTarget | null): Hit {
@@ -79,10 +88,14 @@ export default function PanZoomSvg({ bounds, children, background, cursor, class
     moved: number;
     pinchDist?: number;
     pinchMid?: { x: number; y: number };
+    mods?: PointerMods;
   }>({ mode: "none", hit: null, last: { x: 0, y: 0 }, moved: 0 });
 
   const handleDown = (e: React.PointerEvent) => {
-    if (e.button !== 0 && e.pointerType === "mouse") return;
+    // Left button: normal gestures. Middle button: always pans.
+    if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return;
+    const middle = e.pointerType === "mouse" && e.button === 1;
+    if (middle) e.preventDefault();
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     svgRef.current?.setPointerCapture(e.pointerId);
     if (pointers.current.size === 2) {
@@ -97,8 +110,9 @@ export default function PanZoomSvg({ bounds, children, background, cursor, class
       return;
     }
     const hit = resolveHit(e.target);
-    const captured = onDown?.(hit, toSvg(e.clientX, e.clientY)) ?? false;
-    gesture.current = { mode: captured ? "item" : "pan", hit, last: { x: e.clientX, y: e.clientY }, moved: 0 };
+    const mods = { shift: e.shiftKey, panKey: e.altKey || e.ctrlKey || e.metaKey, pointer: e.pointerType };
+    const captured = !middle && (onDown?.(hit, toSvg(e.clientX, e.clientY), mods) ?? false);
+    gesture.current = { mode: captured ? "item" : "pan", hit, last: { x: e.clientX, y: e.clientY }, moved: middle ? 999 : 0, mods };
   };
 
   const handleMove = (e: React.PointerEvent) => {
@@ -139,7 +153,7 @@ export default function PanZoomSvg({ bounds, children, background, cursor, class
     }
     if (g.mode === "none") return;
     const pt = toSvg(e.clientX, e.clientY);
-    if (g.moved < 6) onTap?.(g.hit, pt);
+    if (g.moved < 6) onTap?.(g.hit, pt, g.mods ?? { shift: false, panKey: false, pointer: "mouse" });
     onUp?.(pt);
     g.mode = "none";
   };
@@ -154,6 +168,7 @@ export default function PanZoomSvg({ bounds, children, background, cursor, class
         className="w-full h-full select-none"
         style={{ touchAction: "none", cursor: cursor ?? "grab", background: background ?? "var(--sch-bg)" }}
         onPointerDown={handleDown}
+        onMouseDown={(e) => e.button === 1 && e.preventDefault()}
         onPointerMove={handleMove}
         onPointerUp={handleUp}
         onPointerCancel={handleUp}

@@ -3,7 +3,7 @@
 import { displayValue } from "@/lib/schematic/format";
 import { panelLabel } from "@/lib/schematic/panel";
 import { useMemo, type ReactNode } from "react";
-import PanZoomSvg, { type Hit } from "./PanZoomSvg";
+import PanZoomSvg, { type Hit, type PointerMods } from "./PanZoomSvg";
 import type { Part, Schematic } from "@/lib/schematic/types";
 import { symbolFor } from "@/lib/schematic/symbols";
 import { bounds, pinNames, pinPos, wireCounts, wirePoints, type Pt } from "@/lib/schematic/geometry";
@@ -24,10 +24,10 @@ interface Props {
   /** Extra SVG drawn in schematic coordinates (editor previews) */
   overlay?: ReactNode;
   /** Return true to take over this gesture (prevents panning). */
-  onDown?: (t: Target, pt: Pt) => boolean;
+  onDown?: (t: Target, pt: Pt, mods: PointerMods) => boolean;
   onMove?: (pt: Pt) => void;
   onUp?: (pt: Pt) => void;
-  onTap?: (t: Target, pt: Pt) => void;
+  onTap?: (t: Target, pt: Pt, mods: PointerMods) => void;
   cursor?: string;
   className?: string;
 }
@@ -92,10 +92,10 @@ export default function SchematicCanvas({
           <rect x={vb.x} y={vb.y} width={vb.w} height={vb.h} fill="url(#grid)" />
         </>
       )}
-      onDown={onDown && ((h, pt) => onDown(toTarget(h), pt))}
+      onDown={onDown && ((h, pt, m) => onDown(toTarget(h), pt, m))}
       onMove={onMove}
       onUp={onUp}
-      onTap={onTap && ((h, pt) => onTap(toTarget(h), pt))}
+      onTap={onTap && ((h, pt, m) => onTap(toTarget(h), pt, m))}
     >
         {/* annotations */}
         {schematic.annotations.map((a) => (

@@ -3,6 +3,11 @@
 import { panelLabel } from "@/lib/schematic/panel";
 import { applyPatch, copyWithMods, diffSchematics, isEmptyPatch, toggleMod } from "@/lib/schematic/mods";
 import type { SchematicMod } from "@/lib/schematic/types";
+import { extract, merge, offsetBeside, partsIn, renumber, type Fragment, type RenumberOrder } from "@/lib/schematic/clipboard";
+import type { PointerMods } from "./PanZoomSvg";
+import InsertDialog from "./InsertDialog";
+
+const CLIP_KEY = "valvelab.clipboard.v1";
 import { useCatalogEdit, type CatalogRef } from "@/lib/catalog-edit";
 import { useIsAdmin } from "@/lib/reviews";
 import { buildLayoutModel } from "@/lib/layout/geometry";
@@ -96,7 +101,19 @@ export default function Editor({
   const [panel, setPanel] = useState<"props" | "info" | "bom" | "mods">("props");
   const [status, setStatus] = useState<string>("");
   const [dirty, setDirty] = useState(false);
-  const drag = useRef<{ id: string; dx: number; dy: number; started: boolean } | null>(null);
+  // Several parts selected (marquee, shift-click, paste). `sel` then is null.
+  const [group, setGroup] = useState<string[]>([]);
+  const groupSet = useMemo(() => new Set(group), [group]);
+  const [box, setBox] = useState<{ a: Pt; b: Pt; add: boolean } | null>(null);
+  const drag = useRef<{
+    ids: string[];
+    start: Pt;
+    orig: Map<string, { x: number; y: number }>;
+    /** Bends of wires inside a moved group, which travel with it */
+    vias: Map<string, [number, number][]>;
+    started: boolean;
+  } | null>(null);
+  const [inserting, setInserting] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   /* ---------- history ---------- */
@@ -157,6 +174,13 @@ export default function Editor({
   );
 
   const deleteSel = useCallback(() => {
+    if (group.length) {
+      const ids = new Set(group);
+      const pid = (r: string) => r.slice(0, r.indexOf("."));
+      commit((d) => ({ ...d, parts: d.parts.filter((p) => !ids.has(p.id)), wires: d.wires.filter((w) => !ids.has(pid(w.a)) && !ids.has(pid(w.b))) }));
+      setGroup([]);
+      return;
+    }
     if (!sel) return;
     if (sel.type === "part") {
       commit((d) => ({
@@ -168,7 +192,70 @@ export default function Editor({
       commit((d) => ({ ...d, wires: d.wires.filter((w) => w.id !== sel.id) }));
     }
     setSel(null);
-  }, [sel, commit]);
+  }, [sel, group, commit]);
+
+  /* ---------- clipboard ---------- */
+  const selectedIds = useCallback(() => (group.length ? group : sel?.type === "part" ? [sel.id] : []), [group, sel]);
+  const selectIds = (ids: string[]) => {
+    if (ids.length === 1) {
+      setGroup([]);
+      setSel({ type: "part", id: ids[0] });
+    } else {
+      setSel(null);
+      setGroup(ids);
+    }
+  };
+  const copySel = useCallback(() => {
+    const ids = selectedIds();
+    if (!ids.length) return false;
+    localStorage.setItem(CLIP_KEY, JSON.stringify(extract(doc, ids)));
+    setStatus(`Copied ${ids.length} part${ids.length > 1 ? "s" : ""}`);
+    return true;
+  }, [doc, selectedIds]);
+  const cutSel = useCallback(() => {
+    if (copySel()) deleteSel();
+  }, [copySel, deleteSel]);
+  const pasteClip = useCallback(() => {
+    let frag: Fragment;
+    try {
+      frag = JSON.parse(localStorage.getItem(CLIP_KEY) ?? "null");
+    } catch {
+      return;
+    }
+    if (!frag?.parts?.length) return;
+    // Drop it at the pointer if it's over the canvas, else just down and right of the original.
+    const x0 = Math.min(...frag.parts.map((p) => p.x));
+    const y0 = Math.min(...frag.parts.map((p) => p.y));
+    const dx = hover ? snap(hover.x) - snap(x0) : 40;
+    const dy = hover ? snap(hover.y) - snap(y0) : 40;
+    const { schematic, ids } = merge(doc, frag, dx, dy);
+    commit(schematic);
+    selectIds(ids);
+    setStatus(`Pasted ${ids.length} part${ids.length > 1 ? "s" : ""}`);
+  }, [doc, hover, commit]);
+  const selectAll = useCallback(() => selectIds(doc.parts.map((p) => p.id)), [doc]);
+
+  const insertFragments = (frags: { name: string; schematic: Schematic }[]) => {
+    let s = doc;
+    const all: string[] = [];
+    for (const f of frags) {
+      const frag = { parts: f.schematic.parts, wires: f.schematic.wires };
+      const { dx, dy } = offsetBeside(s, frag);
+      const out = merge(s, frag, dx, dy);
+      s = out.schematic;
+      all.push(...out.ids);
+    }
+    commit(s);
+    selectIds(all);
+    setStatus(`Inserted ${frags.map((f) => f.name).join(", ")}`);
+  };
+
+  const renumberParts = (order: RenumberOrder) => {
+    const only = group.length ? new Set(group) : undefined;
+    const { schematic, changed } = renumber(doc, order, only);
+    if (changed) commit(schematic);
+    setStatus(changed ? `Renumbered ${changed} part${changed > 1 ? "s" : ""}${only ? " in the selection" : ""} (Ctrl+Z undoes)` : "Already in order");
+  };
 
   const nextRef = (kind: PartKind) => {
     const base = SYMBOLS[kind].defaults.ref;
@@ -202,11 +289,27 @@ export default function Editor({
   };
 
   /* ---------- canvas events ---------- */
-  const onDown = (t: Target, pt: Pt) => {
-    if (tool.t === "select" && t.type === "part") {
-      const p = doc.parts.find((q) => q.id === t.id)!;
-      drag.current = { id: p.id, dx: pt.x - p.x, dy: pt.y - p.y, started: false };
-      setSel({ type: "part", id: p.id });
+  const onDown = (t: Target, pt: Pt, mods: PointerMods) => {
+    if (tool.t !== "select") return false;
+    if (t.type === "part") {
+      if (mods.shift) return true; // shift-click toggles in onTap; no drag
+      const ids = groupSet.has(t.id) ? group : [t.id];
+      if (!groupSet.has(t.id)) {
+        setGroup([]);
+        setSel({ type: "part", id: t.id });
+      }
+      const orig = new Map(doc.parts.filter((p) => ids.includes(p.id)).map((p) => [p.id, { x: p.x, y: p.y }]));
+      const inside = new Set(ids);
+      const pid = (r: string) => r.slice(0, r.indexOf("."));
+      const vias = new Map(
+        ids.length > 1 ? doc.wires.filter((w) => w.via && inside.has(pid(w.a)) && inside.has(pid(w.b))).map((w) => [w.id, w.via!]) : [],
+      );
+      drag.current = { ids, start: pt, orig, vias, started: false };
+      return true;
+    }
+    // Drag on empty canvas with a mouse draws a selection box (touch still pans).
+    if (t.type === "bg" && mods.pointer !== "touch" && !mods.panKey) {
+      setBox({ a: pt, b: pt, add: mods.shift });
       return true;
     }
     return false;
@@ -214,21 +317,55 @@ export default function Editor({
 
   const onMove = (pt: Pt) => {
     setHover(pt);
+    if (box) {
+      setBox({ ...box, b: pt });
+      return;
+    }
     const dr = drag.current;
     if (!dr) return;
-    const nx = snap(pt.x - dr.dx);
-    const ny = snap(pt.y - dr.dy);
-    const p = doc.parts.find((q) => q.id === dr.id);
-    if (!p || (p.x === nx && p.y === ny)) return;
-    updatePart(dr.id, { x: nx, y: ny }, !dr.started);
+    const dx = snap(pt.x - dr.start.x);
+    const dy = snap(pt.y - dr.start.y);
+    const first = dr.orig.values().next().value;
+    const cur = doc.parts.find((p) => p.id === dr.ids[0]);
+    if (!first || !cur || (cur.x === first.x + dx && cur.y === first.y + dy)) return;
+    commit(
+      (d) => ({
+        ...d,
+        parts: d.parts.map((p) => {
+          const o = dr.orig.get(p.id);
+          return o ? { ...p, x: o.x + dx, y: o.y + dy } : p;
+        }),
+        wires: dr.vias.size
+          ? d.wires.map((w) => {
+              const v = dr.vias.get(w.id);
+              return v ? { ...w, via: v.map(([x, y]) => [x + dx, y + dy] as [number, number]) } : w;
+            })
+          : d.wires,
+      }),
+      !dr.started,
+    );
     dr.started = true;
   };
 
   const onUp = () => {
     drag.current = null;
+    if (box) {
+      const moved = Math.abs(box.a.x - box.b.x) + Math.abs(box.a.y - box.b.y) > 4;
+      if (moved) {
+        const hit = partsIn(doc, box.a, box.b);
+        const base = box.add ? selectedIds() : [];
+        const ids = [...new Set([...base, ...hit])];
+        if (ids.length) selectIds(ids);
+        else if (!box.add) {
+          setGroup([]);
+          setSel(null);
+        }
+      }
+      setBox(null);
+    }
   };
 
-  const onTap = (t: Target, pt: Pt) => {
+  const onTap = (t: Target, pt: Pt, mods: PointerMods) => {
     if (tool.t === "place") {
       if (t.type === "bg" || t.type === "wire") placePart(tool.kind, pt);
       return;
@@ -249,6 +386,13 @@ export default function Editor({
       return;
     }
     // select tool
+    if (t.type === "part" && mods.shift) {
+      const cur = selectedIds();
+      selectIds(cur.includes(t.id) ? cur.filter((x) => x !== t.id) : [...cur, t.id]);
+      return;
+    }
+    if (box && mods.shift) return; // shift-click on empty space keeps the selection
+    setGroup([]);
     if (t.type === "part") setSel({ type: "part", id: t.id });
     else if (t.type === "wire") setSel({ type: "wire", id: t.id });
     else setSel(null);
@@ -279,6 +423,14 @@ export default function Editor({
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
         e.preventDefault();
         redo();
+      } else if ((e.ctrlKey || e.metaKey) && ["c", "x", "v", "a"].includes(e.key.toLowerCase())) {
+        if (window.getSelection()?.toString()) return; // let the browser copy page text
+        e.preventDefault();
+        const k = e.key.toLowerCase();
+        if (k === "c") copySel();
+        else if (k === "x") cutSel();
+        else if (k === "v") pasteClip();
+        else selectAll();
       } else if (e.key === " ") {
         e.preventDefault();
         rotateSel();
@@ -289,6 +441,7 @@ export default function Editor({
       else if (e.key === "Escape") {
         setPending(null);
         setTool({ t: "select" });
+        setGroup([]);
         seq.current.keys = "";
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[a-z]$/i.test(e.key)) {
         const k = e.key.toUpperCase();
@@ -304,7 +457,7 @@ export default function Editor({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo, rotateSel, flipSel, deleteSel]);
+  }, [undo, redo, rotateSel, flipSel, deleteSel, copySel, cutSel, pasteClip, selectAll]);
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
@@ -467,6 +620,13 @@ export default function Editor({
 
   /* ---------- preview overlay ---------- */
   const overlay = useMemo(() => {
+    if (box) {
+      const x = Math.min(box.a.x, box.b.x);
+      const y = Math.min(box.a.y, box.b.y);
+      return (
+        <rect x={x} y={y} width={Math.abs(box.a.x - box.b.x)} height={Math.abs(box.a.y - box.b.y)} fill="#2563eb" fillOpacity={0.08} stroke="#2563eb" strokeDasharray="4 3" pointerEvents="none" />
+      );
+    }
     if (tool.t === "wire" && pending) {
       const a = resolvePin(doc, pending.a);
       if (!a) return null;
@@ -484,7 +644,7 @@ export default function Editor({
       );
     }
     return null;
-  }, [tool, pending, hover, doc]);
+  }, [tool, pending, hover, doc, box]);
 
   const bom = useMemo(() => buildBom(doc), [doc]);
   const hint =
@@ -494,7 +654,7 @@ export default function Editor({
         : "Click a pin (blue circle) to start a wire."
       : tool.t === "place"
         ? `Click the canvas to place: ${SYMBOLS[tool.kind].name}`
-        : "Drag parts to move them. Space rotates, Shift+H/V flips, Del deletes, W draws wires, Ctrl+Z undoes.";
+        : "Drag parts to move them; drag on empty space to select several. Space rotates, Shift+H/V flips, Del deletes, W draws wires, Ctrl+C/X/V copy, cut and paste, Ctrl+Z undoes.";
 
   return (
     <div className="flex flex-col gap-3">
@@ -531,7 +691,38 @@ export default function Editor({
         <ToolBtn onClick={rotateSel} disabled={sel?.type !== "part"} title="Rotate (Space)">Rotate</ToolBtn>
         <ToolBtn onClick={() => flipSel("h")} disabled={sel?.type !== "part"} title="Flip horizontally (Shift+H)">Flip ↔</ToolBtn>
         <ToolBtn onClick={() => flipSel("v")} disabled={sel?.type !== "part"} title="Flip vertically (Shift+V)">Flip ↕</ToolBtn>
-        <ToolBtn onClick={deleteSel} disabled={!sel}>Delete</ToolBtn>
+        <ToolBtn onClick={deleteSel} disabled={!sel && !group.length}>Delete</ToolBtn>
+        <span className="mx-1 h-6 w-px bg-stone-300" />
+        <ToolBtn onClick={cutSel} disabled={sel?.type !== "part" && !group.length} title="Cut (Ctrl+X)">Cut</ToolBtn>
+        <ToolBtn onClick={copySel} disabled={sel?.type !== "part" && !group.length} title="Copy (Ctrl+C)">Copy</ToolBtn>
+        <ToolBtn onClick={pasteClip} title="Paste at the pointer (Ctrl+V)">Paste</ToolBtn>
+        <ToolBtn onClick={() => setInserting(true)} title="Add other schematics to this one">Insert…</ToolBtn>
+        <details className="relative text-sm">
+          <summary className="cursor-pointer select-none rounded-md border border-stone-300 bg-white px-3 py-1.5 font-medium hover:bg-stone-50" title="Renumber reference designators by position">
+            Renumber
+          </summary>
+          <div className="absolute left-0 z-20 mt-1 w-64 rounded-lg border border-stone-200 bg-white p-2 text-sm shadow-lg">
+            <p className="px-2 pb-1 text-xs text-stone-500">{group.length ? `The ${group.length} selected parts, by position:` : "Every part, by position:"}</p>
+            {(
+              [
+                ["columns", "Left to right (signal flow)"],
+                ["rows", "Top to bottom, then left to right"],
+              ] as const
+            ).map(([o, label]) => (
+              <button
+                key={o}
+                onClick={(e) => {
+                  renumberParts(o);
+                  (e.currentTarget.closest("details") as HTMLDetailsElement).open = false;
+                }}
+                className="block w-full rounded px-2 py-1 text-left hover:bg-stone-100"
+              >
+                {label}
+              </button>
+            ))}
+            <p className="px-2 pt-1 text-xs text-stone-500">R, C, V… each count from 1. V1a/V1b stay paired. Ctrl+Z undoes.</p>
+          </div>
+        </details>
         <span className="mx-1 h-6 w-px bg-stone-300" />
         <button onClick={save} className="rounded-md bg-amber-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-amber-700">
           Save
@@ -553,7 +744,7 @@ export default function Editor({
           </Link>
         )}
         <ToolBtn onClick={exportJson}>Export</ToolBtn>
-        <ToolBtn onClick={() => fileInput.current?.click()}>Import</ToolBtn>
+        <ToolBtn onClick={() => fileInput.current?.click()} title="Replace this design with a .json file">Import</ToolBtn>
         <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
         <span className="text-sm text-stone-500">{status || (dirty ? "Unsaved changes" : "")}</span>
         <LightDrawingsToggle className="ml-auto" />
@@ -573,7 +764,12 @@ export default function Editor({
               <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Shift+H</kbd>/<kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Shift+V</kbd> flip ·{" "}
               <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Del</kbd> delete ·{" "}
               <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Esc</kbd> select ·{" "}
-              <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Ctrl+Z</kbd> undo
+              <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Ctrl+Z</kbd> undo ·{" "}
+              <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Ctrl+C</kbd>/<kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">X</kbd>/<kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">V</kbd> copy, cut, paste ·{" "}
+              <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Ctrl+A</kbd> select all
+            </p>
+            <p className="mt-1 text-stone-600">
+              Drag on empty space to select a group; Shift adds to it. To pan, middle-drag or hold Alt/Ctrl while dragging; the scroll wheel zooms.
             </p>
           </div>
         </details>
@@ -596,6 +792,7 @@ export default function Editor({
         </div>
       )}
       <div className="text-xs text-stone-500">{hint}</div>
+      {inserting && <InsertDialog onInsert={insertFragments} onClose={() => setInserting(false)} />}
 
       <div className="flex flex-col lg:flex-row gap-4">
         <SchematicCanvas
@@ -603,6 +800,7 @@ export default function Editor({
           className="flex-1 min-w-0 h-[60vh] lg:h-[74vh] rounded-lg border border-stone-300"
           selectedPart={selectedPart?.id}
           selectedWire={selectedWire?.id}
+          highlightParts={groupSet}
           showPins={tool.t === "wire"}
           showVoltages={false}
           overlay={overlay}
@@ -623,7 +821,18 @@ export default function Editor({
           </div>
 
           {panel === "props" &&
-            (selectedPart ? (
+            (group.length > 1 ? (
+              <div className="space-y-3 text-sm">
+                <p className="font-semibold">{group.length} parts selected</p>
+                <p className="text-stone-600">Drag any of them to move the group. Shift-click adds or removes a part.</p>
+                <div className="flex flex-wrap gap-2">
+                  <button onClick={copySel} className="rounded-md border border-stone-300 px-3 py-1">Copy</button>
+                  <button onClick={cutSel} className="rounded-md border border-stone-300 px-3 py-1">Cut</button>
+                  <button onClick={deleteSel} className="rounded-md border border-red-200 px-3 py-1 text-red-700">Delete</button>
+                  <button onClick={() => renumberParts("columns")} className="rounded-md border border-stone-300 px-3 py-1">Renumber them</button>
+                </div>
+              </div>
+            ) : selectedPart ? (
               <PartProps part={selectedPart} onChange={(patch) => updatePart(selectedPart.id, patch)} />
             ) : selectedWire ? (
               <div className="space-y-3 text-sm">
