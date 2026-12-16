@@ -3,6 +3,12 @@ import { computeNets, pinNames } from "./geometry";
 
 /** Parts that are always the power supply. */
 const SEEDS = new Set<Part["kind"]>(["acin", "pt", "rectifier", "fuse", "choke", "lamp"]);
+/** In-line parts that carry the supply from one node to the next. */
+const SERIES = new Set<Part["kind"]>(["resistor", "choke", "switch", "spdt", "fuse", "diode", "lamp"]);
+/** Parts that make a node part of the circuit proper (a tube electrode, a control, an output). */
+const CIRCUIT = new Set<Part["kind"]>(["triode", "pentode", "ot", "speaker", "jack", "jacksw", "pot"]);
+/** Never counted as power supply, whatever they touch. */
+const NEVER = new Set<Part["kind"]>(["triode", "pentode", "ot", "speaker", "jack", "jacksw", "ground", "junction"]);
 
 /** Power-supply parts drawn with a generic symbol, recognised by what they're called. */
 function isSupplyPart(p: Part): boolean {
@@ -13,33 +19,46 @@ function isSupplyPart(p: Part): boolean {
   if (p.kind === "switch" || p.kind === "spdt") return /standby|power|\bAC\b|mains/i.test(text);
   return false;
 }
-/** In-line parts that carry the supply from one node to the next. */
-const SERIES = new Set<Part["kind"]>(["resistor", "choke", "switch", "spdt", "fuse", "diode", "lamp"]);
-/** Never counted as power supply, whatever they touch. */
-const NEVER = new Set<Part["kind"]>(["triode", "pentode", "ot", "speaker", "jack", "jacksw", "netlabel", "ground", "junction"]);
+
+export interface SupplySections {
+  /** Every power-supply part */
+  power: Set<string>;
+  /** The B+ rail: filter caps, dropping resistors, chokes and labels on the filtered B+ nodes */
+  rail: Set<string>;
+}
 
 /**
- * The power-supply parts of a schematic, worked out from the wiring: the AC inlet, fuse,
- * power transformer, rectifier and chokes, plus every node the supply reaches through
- * in-line parts (dropping resistors, standby and power switches) that is a filtered
- * supply node (it has an electrolytic to ground), and the parts sitting only on those
- * nodes (filter caps, dropping resistors, pilot lamp). Plate loads and other parts that
- * feed a tube from the supply stay in the signal path.
+ * The power supply of a schematic, worked out from the wiring: the AC inlet, fuse,
+ * switches, power transformer, rectifier, chokes and pilot lamp, plus every node the
+ * supply reaches through in-line parts (dropping resistors, diodes, switches) that is a
+ * filtered supply node or just a link between in-line parts, and the parts sitting only
+ * on those nodes (filter caps, dropping resistors, the bias supply, B+ labels). Plate
+ * loads and anything else that feeds a tube or a control stay in the signal path.
  */
-export function powerSupplyParts(s: Schematic): Set<string> {
+export function supplySections(s: Schematic): SupplySections {
   const { netOfPin } = computeNets(s);
-  const nets = (p: Part) => pinNames(p).map((pin) => netOfPin.get(`${p.id}.${pin}`)!).filter(Boolean);
+  const pinNet = (p: Part, pin: string) => netOfPin.get(`${p.id}.${pin}`);
+  const nets = (p: Part) => pinNames(p).map((pin) => pinNet(p, pin)!).filter(Boolean);
   const ground = new Set(s.parts.filter((p) => p.kind === "ground").flatMap(nets));
   const live = (p: Part) => nets(p).filter((n) => !ground.has(n));
 
-  // Nodes with an electrolytic to ground: supply filter nodes (or cathode bypasses,
-  // which the supply never reaches through an in-line part).
+  // What touches each net
+  const kindsOn = new Map<string, Set<Part["kind"]>>();
+  for (const p of s.parts) for (const n of nets(p)) (kindsOn.get(n) ?? kindsOn.set(n, new Set()).get(n)!).add(p.kind);
+
+  // Filtered nodes: an electrolytic to ground. B+ rail nodes have its + side on them
+  // (bias supplies are negative: + to ground).
   const filtered = new Set<string>();
+  const rail = new Set<string>();
   for (const p of s.parts)
     if (p.kind === "ecap") {
-      const ns = nets(p);
-      if (ns.some((n) => ground.has(n))) ns.filter((n) => !ground.has(n)).forEach((n) => filtered.add(n));
+      const plus = pinNet(p, "+");
+      const minus = pinNet(p, "-");
+      if (plus && minus && ground.has(minus) && !ground.has(plus)) (filtered.add(plus), rail.add(plus));
+      if (plus && minus && ground.has(plus) && !ground.has(minus)) filtered.add(minus);
     }
+  // A link between in-line parts (e.g. between a bias diode and its resistor)
+  const isLink = (n: string) => [...(kindsOn.get(n) ?? [])].every((k) => SERIES.has(k) || k === "capacitor" || k === "ecap" || k === "junction" || k === "netlabel");
 
   const supply = new Set(s.parts.filter(isSupplyPart).flatMap(live));
   const seedNets = new Set(supply);
@@ -50,18 +69,25 @@ export function powerSupplyParts(s: Schematic): Set<string> {
       const ns = live(p);
       if (!ns.some((n) => supply.has(n))) continue;
       for (const n of ns)
-        if (!supply.has(n) && (filtered.has(n) || seedNets.has(n))) {
+        if (!supply.has(n) && (filtered.has(n) || seedNets.has(n) || (isLink(n) && ![...(kindsOn.get(n) ?? [])].some((k) => CIRCUIT.has(k))))) {
           supply.add(n);
           grew = true;
         }
     }
   }
 
-  const out = new Set<string>();
+  const power = new Set<string>();
+  const railParts = new Set<string>();
   for (const p of s.parts) {
     if (NEVER.has(p.kind)) continue;
     const ns = live(p);
-    if (isSupplyPart(p) || (ns.length && ns.every((n) => supply.has(n)))) out.add(p.id);
+    if (isSupplyPart(p) || (ns.length && ns.every((n) => supply.has(n)))) {
+      power.add(p.id);
+      if (!isSupplyPart(p) || p.kind === "choke") if (ns.length && ns.every((n) => rail.has(n) && supply.has(n))) railParts.add(p.id);
+    }
   }
-  return out;
+  return { power, rail: railParts };
 }
+
+/** Just the power-supply part ids. */
+export const powerSupplyParts = (s: Schematic) => supplySections(s).power;

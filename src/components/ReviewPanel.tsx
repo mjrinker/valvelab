@@ -2,7 +2,7 @@
 
 import { displayValue } from "@/lib/schematic/format";
 import { usePrefs, type ReviewOrder } from "@/lib/prefs";
-import { powerSupplyParts } from "@/lib/schematic/sections";
+import { supplySections } from "@/lib/schematic/sections";
 import { useMemo, useState } from "react";
 import type { Part, Schematic } from "@/lib/schematic/types";
 import { computeNets, describePin, splitRef } from "@/lib/schematic/geometry";
@@ -25,8 +25,9 @@ import {
 
 /**
  * The order parts come up in review mode (a reader preference). The default follows
- * the signal path left to right (input toward the speaker), then the power supply right
- * to left (toward the AC plug). Within a column of parts, top to bottom.
+ * the signal path left to right (input toward the speaker), then the B+ rail (filter
+ * caps, dropping resistors) and the rest of the power supply right to left, toward the
+ * AC plug. Within a column of parts, top to bottom.
  */
 export function reviewOrder(s: Schematic, order: ReviewOrder = "signal-then-power-back"): Part[] {
   const COL = 40; // parts within this many drawing units count as one column
@@ -41,9 +42,31 @@ export function reviewOrder(s: Schematic, order: ReviewOrder = "signal-then-powe
     const name = (p: Part) => p.ref || p.label || symbolFor(p).name;
     return parts.sort((a, b) => name(a).localeCompare(name(b), undefined, { numeric: true, sensitivity: "base" }) || ltr(a, b));
   }
-  const power = powerSupplyParts(s);
+  const sections = supplySections(s);
+  const power = new Set(sections.power);
+  const rail = new Set(sections.rail);
+  // A net label goes with what it's wired to: a B+ label drawn at a plate load is
+  // reviewed with the signal path, the one at the filter cap with the rail.
+  const byId = new Map(s.parts.map((p) => [p.id, p]));
+  const pid = (r: string) => r.slice(0, r.indexOf("."));
+  const neighbours = (id: string, seen = new Set<string>([id])): string[] =>
+    s.wires.flatMap((w) => {
+      const other = pid(w.a) === id ? pid(w.b) : pid(w.b) === id ? pid(w.a) : null;
+      if (!other || seen.has(other)) return [];
+      seen.add(other);
+      return byId.get(other)?.kind === "junction" ? neighbours(other, seen) : [other];
+    });
+  for (const p of parts)
+    if (p.kind === "netlabel" && power.has(p.id) && neighbours(p.id).some((n) => !power.has(n) && byId.get(n)?.kind !== "ground")) {
+      power.delete(p.id);
+      rail.delete(p.id);
+    }
   const signal = parts.filter((p) => !power.has(p.id)).sort(ltr);
-  const supply = parts.filter((p) => power.has(p.id)).sort(order === "signal-then-power-back" ? rtl : ltr);
+  const railParts = parts.filter((p) => rail.has(p.id));
+  const restParts = parts.filter((p) => power.has(p.id) && !rail.has(p.id));
+  if (order === "signal-then-power-back") return [...signal, ...railParts.sort(rtl), ...restParts.sort(rtl)];
+  // Forward: from the AC plug through the rectifier and out along the B+ rail.
+  const supply = [...restParts.sort(ltr), ...railParts.sort(ltr)];
   return order === "power-then-signal" ? [...supply, ...signal] : [...signal, ...supply];
 }
 
