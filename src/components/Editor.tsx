@@ -24,7 +24,7 @@ import { useAuth, useDesignStore } from "./AuthProvider";
 import SchematicCanvas, { type Target } from "./SchematicCanvas";
 import { PartInfo } from "./PartInfo";
 
-type Tool = { t: "select" } | { t: "wire" } | { t: "place"; kind: PartKind };
+type Tool = { t: "select" } | { t: "hand" } | { t: "wire" } | { t: "place"; kind: PartKind };
 
 const SEQ_MS = 650;
 /** Keyboard shortcuts: reference-designator letters → what to place. */
@@ -368,6 +368,7 @@ export default function Editor({
   };
 
   const onTap = (t: Target, pt: Pt, mods: PointerMods) => {
+    if (tool.t === "hand") return; // the hand only pans
     if (tool.t === "place") {
       // A junction dropped on a wire splits it there, so the junction is really connected.
       if (tool.kind === "junction" && t.type === "wire") {
@@ -456,6 +457,11 @@ export default function Editor({
         setTool({ t: "select" });
         setGroup([]);
         seq.current.keys = "";
+      } else if (e.key === "h" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        // H toggles the hand (pan) tool
+        setPending(null);
+        seq.current.keys = "";
+        setTool((t) => (t.t === "hand" ? { t: "select" } : { t: "hand" }));
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[a-z]$/i.test(e.key)) {
         const k = e.key.toUpperCase();
         const now = Date.now();
@@ -667,7 +673,9 @@ export default function Editor({
         : "Click a pin (blue circle) to start a wire."
       : tool.t === "place"
         ? `Click the canvas to place: ${SYMBOLS[tool.kind].name}`
-        : "Drag parts to move them; drag on empty space to select several. Space rotates, Shift+H/V flips, Del deletes, W draws wires, Ctrl+C/X/V copy, cut and paste, Ctrl+Z undoes.";
+        : tool.t === "hand"
+          ? "Hand: drag to move around the drawing. Press H again (or Esc) to go back to selecting."
+          : "Drag parts to move them; drag on empty space to select several. H toggles the hand, Space rotates, Shift+H/V flips, Del deletes, W draws wires, Ctrl+C/X/V copy, cut and paste, Ctrl+Z undoes.";
 
   return (
     <div className="flex flex-col gap-3">
@@ -683,6 +691,7 @@ export default function Editor({
           aria-label="Design name"
         />
         <ToolBtn active={tool.t === "select"} onClick={() => { setTool({ t: "select" }); setPending(null); }}>Select</ToolBtn>
+        <ToolBtn active={tool.t === "hand"} onClick={() => { setTool(tool.t === "hand" ? { t: "select" } : { t: "hand" }); setPending(null); }} title="Hand: drag to move around the drawing (H)">✋ Hand</ToolBtn>
         <ToolBtn active={tool.t === "wire"} onClick={() => setTool({ t: "wire" })}>Wire</ToolBtn>
         <select
           className="rounded-md border border-stone-300 px-2 py-1.5 text-sm"
@@ -782,7 +791,7 @@ export default function Editor({
               <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Ctrl+A</kbd> select all
             </p>
             <p className="mt-1 text-stone-600">
-              Drag on empty space to select a group; Shift adds to it. To pan, middle-drag or hold Alt/Ctrl while dragging; the scroll wheel zooms.
+              Drag on empty space to select a group; Shift adds to it. To pan, use the Hand tool (H), middle-drag, or hold Alt/Ctrl while dragging; the scroll wheel zooms.
             </p>
           </div>
         </details>
@@ -821,7 +830,7 @@ export default function Editor({
           onMove={onMove}
           onUp={onUp}
           onTap={onTap}
-          cursor={tool.t === "select" ? "default" : "crosshair"}
+          cursor={tool.t === "select" ? "default" : tool.t === "hand" ? "grab" : "crosshair"}
         />
 
         <aside className="lg:w-96 shrink-0 rounded-lg border border-stone-200 bg-white p-4 lg:max-h-[78vh] lg:overflow-y-auto">
