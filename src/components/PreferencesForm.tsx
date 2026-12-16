@@ -129,9 +129,9 @@ export default function PreferencesForm() {
       <Section title="Appearance" hint="Kept in this browser.">
         <div className="flex flex-wrap gap-2 text-sm">
           {(["system", "light", "dark"] as ThemePref[]).map((t) => (
-            <label key={t} className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 capitalize ${theme === t ? "border-amber-500 bg-amber-50" : "border-stone-200"}`}>
+            <label key={t} className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 ${theme === t ? "border-amber-500 bg-amber-50" : "border-stone-200"}`}>
               <input type="radio" name="theme" checked={theme === t} onChange={() => setTheme(t)} className="accent-amber-600" />
-              {t === "system" ? "Match my device" : t}
+              {t === "system" ? "Match my device" : t === "light" ? "Light" : "Dark"}
             </label>
           ))}
         </div>
