@@ -20,6 +20,22 @@ export interface SymbolDef {
   defaults: { ref?: string; value?: string; rating?: string; label?: string };
 }
 
+/**
+ * Pentodes with a real suppressor grid, as opposed to beam tetrodes. Matches the type
+ * with its suffixes dropped (6SJ7GT → 6SJ7, 6BQ5/EL84).
+ */
+const TRUE_PENTODES = new Set([
+  "6SJ7", "6SH7", "6SK7", "6J7", "6C6", "6D6", "6AU6", "6BA6", "6CB6", "6AK5", "6AM6", "EF86", "6267", "5879", "EF91", "EF184",
+  "EF40", "EF37", "6BQ5", "EL84", "7189", "EL34", "6CA7", "6F6", "6K6", "42", "41", "6AG7", "6BR8", "6GW8", "6BM8", "ECL86", "ECL82",
+]);
+export function isTruePentode(type: string | undefined): boolean {
+  if (!type) return false;
+  return type
+    .toUpperCase()
+    .split(/[\s/,]+/)
+    .some((t) => TRUE_PENTODES.has(t.replace(/(GTA|GTB|GT|GA|GC|G|A|B)$/, "")) || TRUE_PENTODES.has(t));
+}
+
 const twoTermLabel = (rot: Rotation): LabelPos =>
   rot === 0 || rot === 180 ? { x: 0, y: -26, anchor: "middle" } : { x: 14, y: -4, anchor: "start" };
 
@@ -117,19 +133,27 @@ export const SYMBOLS: Record<PartKind, SymbolDef> = {
     defaults: { ref: "V1a", value: "12AX7" },
   },
   pentode: {
-    name: "Power pentode / beam tetrode",
+    name: "Pentode / beam tetrode",
     category: "Tubes",
     pins: { P: [0, -40], G1: [-40, 0], G2: [40, -10], K: [0, 40] },
     pinLabels: { P: "plate", G1: "control grid", G2: "screen grid", K: "cathode" },
     extent: 40,
-    draw: () => (
+    // True pentodes (6SJ7, EF86, EL84, EL34…) get the suppressor grid, tied to the
+    // cathode; beam tetrodes (6V6, 6L6, 5881…) have only two grids.
+    draw: (p) => (
       <>
         <circle r={28} />
         <path d="M0,-40 L0,-16 M-12,-16 L12,-16" />
+        {isTruePentode(p.value) && (
+          <>
+            <path d="M-18,-10 L14,-10" strokeDasharray="3 3" />
+            <path d="M-18,-10 L-18,16 L-12,16" strokeWidth={1.2} />
+          </>
+        )}
         <path d="M40,-10 L22,-10 L22,-4" />
-        <path d="M-16,-4 L22,-4" strokeDasharray="3 3" />
-        <path d="M-40,0 L-22,0 L-22,6" />
-        <path d="M-22,6 L16,6" strokeDasharray="3 3" />
+        <path d="M-13,-4 L22,-4" strokeDasharray="3 3" />
+        <path d="M-40,0 L-24,0 L-24,6" />
+        <path d="M-24,6 L16,6" strokeDasharray="3 3" />
         <path d="M-12,20 L-12,16 L12,16 M0,16 L0,40" />
       </>
     ),
