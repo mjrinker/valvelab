@@ -2,6 +2,7 @@
 
 import { displayValue } from "@/lib/schematic/format";
 import { usePrefs } from "@/lib/prefs";
+import { powerSupplyParts } from "@/lib/schematic/sections";
 import { useMemo, useState } from "react";
 import type { Part, Schematic } from "@/lib/schematic/types";
 import { computeNets, describePin, splitRef } from "@/lib/schematic/geometry";
@@ -23,12 +24,18 @@ import {
 } from "@/lib/reviews";
 
 /**
- * Review order: left to right across the drawing (the way signal flows on most
- * schematics), top to bottom within each column of parts.
+ * Review order: the signal path left to right (input toward the speaker), then the
+ * power supply right to left (toward the AC plug). Within a column of parts, top to
+ * bottom.
  */
 export function reviewOrder(s: Schematic): Part[] {
   const COL = 40; // parts within this many drawing units count as one column
-  return [...reviewableParts(s)].sort((a, b) => Math.round(a.x / COL) - Math.round(b.x / COL) || a.y - b.y || a.x - b.x);
+  const power = powerSupplyParts(s);
+  const col = (p: Part) => Math.round(p.x / COL);
+  const parts = [...reviewableParts(s)];
+  const signal = parts.filter((p) => !power.has(p.id)).sort((a, b) => col(a) - col(b) || a.y - b.y || a.x - b.x);
+  const supply = parts.filter((p) => power.has(p.id)).sort((a, b) => col(b) - col(a) || a.y - b.y || b.x - a.x);
+  return [...signal, ...supply];
 }
 
 const partName = (p: Part) => p.ref || p.label || symbolFor(p).name;
