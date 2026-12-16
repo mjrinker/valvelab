@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncPrefs } from "@/lib/prefs";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase/client";
@@ -31,6 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(supabaseConfigured);
   const [migrated, setMigrated] = useState(0);
+  useSyncPrefs(user?.id);
 
   useEffect(() => {
     const supabase = getSupabase();

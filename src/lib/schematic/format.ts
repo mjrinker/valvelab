@@ -7,6 +7,18 @@ import type { Part } from "./types";
  * Anything it can't parse is returned unchanged.
  */
 
+/** How a reader likes values written (see the Preferences page). */
+export interface DisplayPrefs {
+  /** "engineering": pF, nF, µF. "vintage": pF below 1nF, µF above (no nF). "printed": as on the drawing. */
+  caps: "engineering" | "vintage" | "printed";
+  /** "K": 1.5K. "k": 1.5k. "rkm": 1k5, 470R. "printed": as on the drawing. */
+  ohms: "K" | "k" | "rkm" | "printed";
+  /** Wattage ratings: "fraction" (½W) or "decimal" (0.5W). */
+  watts: "fraction" | "decimal";
+}
+
+export const DEFAULT_DISPLAY: DisplayPrefs = { caps: "engineering", ohms: "K", watts: "fraction" };
+
 const CAP_KINDS = new Set(["capacitor", "ecap"]);
 const RES_KINDS = new Set(["resistor", "pot"]);
 
@@ -15,16 +27,18 @@ function num(n: number): string {
   return String(Number(n.toPrecision(3)));
 }
 
-function formatFarads(f: number): string {
-  if (f < 1e-9) return `${num(f * 1e12)}pF`;
-  if (f < 1e-6) return `${num(f * 1e9)}nF`;
+function formatFarads(f: number, style: DisplayPrefs["caps"] = "engineering"): string {
+  // Below 1nF is pF either way (1000pF counts as pF in vintage style too).
+  if (f < 1e-9 || (style === "vintage" && f < 1.0001e-9)) return `${num(f * 1e12)}pF`;
+  if (f < 1e-6 && style === "engineering") return `${num(f * 1e9)}nF`;
   return `${num(f * 1e6)}µF`;
 }
 
-function formatOhms(r: number): string {
-  if (r >= 1e6) return `${num(r / 1e6)}M`;
-  if (r >= 1e3) return `${num(r / 1e3)}K`;
-  return `${num(r)}Ω`;
+function formatOhms(r: number, style: DisplayPrefs["ohms"] = "K"): string {
+  const [v, unit] = r >= 1e6 ? [r / 1e6, "M"] : r >= 1e3 ? [r / 1e3, style === "K" ? "K" : "k"] : [r, style === "rkm" ? "R" : "Ω"];
+  // RKM puts the unit where the decimal point goes: 1k5, 4M7, 2R2.
+  if (style === "rkm") return num(v).replace(/^(\d+)\.(\d+)$/, `$1${unit}$2`).replace(/^(\d+)$/, `$1${unit}`);
+  return `${num(v)}${unit}`;
 }
 
 const NUM = String.raw`(\d+\.?\d*|\.\d+)`;
@@ -36,7 +50,8 @@ const FRACTIONS: Record<string, string> = { "¼": ".25", "½": ".5", "¾": ".75"
 /** Keep "-LT"-style suffixes attached; separate words with a space. */
 const suffix = (rest: string | undefined) => (!rest ? "" : /^[-/(,]/.test(rest) ? rest : ` ${rest}`);
 
-export function formatCapacitance(value: string, electrolytic: boolean): string {
+export function formatCapacitance(value: string, electrolytic: boolean, style: DisplayPrefs["caps"] = "engineering"): string {
+  if (style === "printed") return value;
   const m = CAP_RE.exec(value);
   if (!m) return value;
   const n = parseFloat(m[1]);
@@ -49,10 +64,11 @@ export function formatCapacitance(value: string, electrolytic: boolean): string 
   // No unit: old drawings print µF values below 1 (".02") and pF values as whole numbers ("250"),
   // except electrolytics, whose whole numbers are µF ("25").
   else f = n < 1 || electrolytic ? n * 1e-6 : n * 1e-12;
-  return formatFarads(f) + suffix(m[3]);
+  return formatFarads(f, style) + suffix(m[3]);
 }
 
-export function formatResistance(value: string): string {
+export function formatResistance(value: string, style: DisplayPrefs["ohms"] = "K"): string {
+  if (style === "printed") return value;
   const m = RES_RE.exec(value.replace(/^\s*([¼½¾])/, (_, f: string) => FRACTIONS[f]));
   if (!m) return value;
   const n = parseFloat(m[1]);
@@ -60,13 +76,35 @@ export function formatResistance(value: string): string {
   const unit = (m[2] ?? "").toLowerCase();
   const mult = unit === "meg" || unit === "m" ? 1e6 : unit === "k" ? 1e3 : 1;
   const taper = m[3] ? m[3].toUpperCase() : "";
-  return formatOhms(n * mult) + taper + suffix(m[4]);
+  return formatOhms(n * mult, style) + taper + suffix(m[4]);
 }
 
 /** A part's value in standard notation (unchanged for kinds it doesn't know). */
-export function displayValue(p: Pick<Part, "kind" | "value">): string | undefined {
+export function displayValue(p: Pick<Part, "kind" | "value">, prefs: DisplayPrefs = DEFAULT_DISPLAY): string | undefined {
   if (!p.value) return p.value;
-  if (CAP_KINDS.has(p.kind)) return formatCapacitance(p.value, p.kind === "ecap");
-  if (RES_KINDS.has(p.kind)) return formatResistance(p.value);
+  if (CAP_KINDS.has(p.kind)) return formatCapacitance(p.value, p.kind === "ecap", prefs.caps);
+  if (RES_KINDS.has(p.kind)) return formatResistance(p.value, prefs.ohms);
   return p.value;
+}
+
+const FRAC: [number, string][] = [
+  [0.125, "⅛"],
+  [0.25, "¼"],
+  [0.5, "½"],
+  [0.75, "¾"],
+];
+
+/** A rating such as "1/2W" or "0.5W, 600V" with wattages written the preferred way. */
+export function displayRating(rating: string | undefined, prefs: DisplayPrefs = DEFAULT_DISPLAY): string | undefined {
+  if (!rating) return rating;
+  return rating.replace(/(?<![\d./])(\d+\s*\/\s*\d+|\d*\.\d+|\d+|[⅛¼½¾])\s*(w|watts?)\b/gi, (all, n: string) => {
+    const glyph = FRAC.find(([, g]) => g === n);
+    const v = glyph ? glyph[0] : n.includes("/") ? Number(n.split("/")[0]) / Number(n.split("/")[1]) : Number(n);
+    if (!isFinite(v) || v <= 0) return all;
+    if (prefs.watts === "decimal") return `${num(v)}W`;
+    const whole = Math.floor(v);
+    const f = FRAC.find(([x]) => Math.abs(v - whole - x) < 1e-6);
+    if (v === whole) return `${whole}W`;
+    return f ? `${whole || ""}${f[1]}W` : `${num(v)}W`;
+  });
 }

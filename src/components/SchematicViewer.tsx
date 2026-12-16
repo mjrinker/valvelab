@@ -3,6 +3,7 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import type { Schematic } from "@/lib/schematic/types";
+import { usePrefs } from "@/lib/prefs";
 import type { Layout } from "@/lib/layout/types";
 import { computeNets, describePin, splitRef } from "@/lib/schematic/geometry";
 import { buildLayoutModel, describeTerminal } from "@/lib/layout/geometry";
@@ -50,8 +51,12 @@ export default function SchematicViewer({
 }) {
   const [view, setView] = useState<View>(layout ? initialView : "schematic");
   const [sel, setSel] = useState<Sel>(null);
-  const [volts, setVolts] = useState(true);
-  const [pinNums, setPinNums] = useState(true);
+  // null = follow the reader's preference until they flip the switch here.
+  const prefs = usePrefs();
+  const [voltsSet, setVolts] = useState<boolean | null>(null);
+  const [pinNumsSet, setPinNums] = useState<boolean | null>(null);
+  const volts = voltsSet ?? prefs.showVoltages;
+  const pinNums = pinNumsSet ?? prefs.showPinNumbers;
   const [review, setReview] = useState(false);
   const reviews = useReviews(reviewSlug ?? "", review && !!reviewSlug);
   const { user } = useAuth();

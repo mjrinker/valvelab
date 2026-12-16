@@ -1,6 +1,7 @@
 "use client";
 
 import { panelLabel } from "@/lib/schematic/panel";
+import { usePrefs } from "@/lib/prefs";
 import { applyPatch, copyWithMods, diffSchematics, isEmptyPatch, toggleMod } from "@/lib/schematic/mods";
 import type { SchematicMod } from "@/lib/schematic/types";
 import { extract, merge, offsetBeside, partsIn, renumber, type Fragment, type RenumberOrder } from "@/lib/schematic/clipboard";
@@ -85,6 +86,7 @@ export default function Editor({
   const { store, ready } = useDesignStore();
   const { configured, user, signIn } = useAuth();
   const isAdmin = useIsAdmin(user?.id);
+  const prefs = usePrefs();
   const catalogEdit = useCatalogEdit(catalog);
   const [hist, setHist] = useState<{ doc: Schematic; past: Schematic[]; future: Schematic[] }>(() => ({
     doc: structuredClone(initial ?? blank()),
@@ -657,7 +659,7 @@ export default function Editor({
     return null;
   }, [tool, pending, hover, doc, box]);
 
-  const bom = useMemo(() => buildBom(doc), [doc]);
+  const bom = useMemo(() => buildBom(doc, prefs), [doc, prefs]);
   const hint =
     tool.t === "wire"
       ? pending
@@ -840,7 +842,7 @@ export default function Editor({
                   <button onClick={copySel} className="rounded-md border border-stone-300 px-3 py-1">Copy</button>
                   <button onClick={cutSel} className="rounded-md border border-stone-300 px-3 py-1">Cut</button>
                   <button onClick={deleteSel} className="rounded-md border border-red-200 px-3 py-1 text-red-700">Delete</button>
-                  <button onClick={() => renumberParts("columns")} className="rounded-md border border-stone-300 px-3 py-1">Renumber them</button>
+                  <button onClick={() => renumberParts(prefs.renumberOrder)} className="rounded-md border border-stone-300 px-3 py-1">Renumber them</button>
                 </div>
               </div>
             ) : selectedPart ? (

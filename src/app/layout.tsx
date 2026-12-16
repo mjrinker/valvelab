@@ -44,6 +44,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               ))}
             </nav>
             <div className="ml-auto flex items-center gap-3">
+              <Link href="/settings" className="text-sm text-stone-300 hover:text-white" title="Preferences">⚙ Preferences</Link>
               <ThemeToggle />
               <AuthButton />
             </div>

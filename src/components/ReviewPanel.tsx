@@ -1,6 +1,7 @@
 "use client";
 
 import { displayValue } from "@/lib/schematic/format";
+import { usePrefs } from "@/lib/prefs";
 import { useMemo, useState } from "react";
 import type { Part, Schematic } from "@/lib/schematic/types";
 import { computeNets, describePin, splitRef } from "@/lib/schematic/geometry";
@@ -53,6 +54,7 @@ export default function ReviewPanel({
   selectedPart?: string;
   onSelectPart: (id: string | null) => void;
 }) {
+  const prefs = usePrefs();
   const { user, configured, signIn } = useAuth();
   const admin = useIsAdmin(user?.id);
   const order = useMemo(() => reviewOrder(schematic), [schematic]);
@@ -152,7 +154,7 @@ export default function ReviewPanel({
                   return (
                     <li key={p.id}>
                       <button onClick={() => onSelectPart(p.id)} className="w-full rounded-md border border-red-200 bg-red-50 p-2 text-left text-red-900 hover:border-red-400">
-                        <span className="font-bold">{partName(p)}</span> {displayValue(p)}
+                        <span className="font-bold">{partName(p)}</span> {displayValue(p, prefs)}
                         {rs.map((r) => (
                           <span key={r.id} className="block text-xs">
                             {ISSUE_FIELDS.find((f) => f.id === r.field)?.label}
@@ -240,6 +242,7 @@ function PartReviewCard({
   onDone: () => void;
   onClose: () => void;
 }) {
+  const prefs = usePrefs();
   const { netOfPin, nets } = useMemo(() => computeNets(schematic), [schematic]);
   const mine = reviews.find((r) => r.user_id === userId);
   const others = reviews.filter((r) => r.user_id !== userId);
@@ -303,9 +306,9 @@ function PartReviewCard({
       <div className="rounded-md border border-stone-200 p-3">
         <div className="text-xs uppercase tracking-wide text-stone-500">{symbolFor(part).name}</div>
         <div className="text-xl font-bold">
-          {partName(part)} {part.value && <span className="font-semibold">{displayValue(part)}</span>}
+          {partName(part)} {part.value && <span className="font-semibold">{displayValue(part, prefs)}</span>}
         </div>
-        {part.value && displayValue(part) !== part.value && <div className="text-xs text-stone-500">Printed as “{part.value}”: check this against the source</div>}
+        {part.value && displayValue(part, prefs) !== part.value && <div className="text-xs text-stone-500">Printed as “{part.value}”: check this against the source</div>}
         {part.rating && <div className="text-stone-600">Rating: {part.rating}</div>}
         {part.voltages && Object.keys(part.voltages).length > 0 && (
           <div className="text-stone-600">

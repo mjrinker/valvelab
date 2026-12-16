@@ -1,6 +1,7 @@
 "use client";
 
-import { displayValue } from "@/lib/schematic/format";
+import { displayRating, displayValue } from "@/lib/schematic/format";
+import { usePrefs } from "@/lib/prefs";
 import { panelLabel } from "@/lib/schematic/panel";
 import type { Part, Schematic } from "@/lib/schematic/types";
 import { symbolFor } from "@/lib/schematic/symbols";
@@ -8,6 +9,7 @@ import { KIND_INFO, supplierLinks, tubeInfo } from "@/lib/knowledge";
 import { computeNets, describePin, pinNames } from "@/lib/schematic/geometry";
 
 export function PartInfo({ part, schematic }: { part: Part; schematic: Schematic }) {
+  const prefs = usePrefs();
   const sym = symbolFor(part);
   const info = KIND_INFO[part.kind];
   const tube = ["triode", "pentode", "rectifier"].includes(part.kind) ? tubeInfo(part.value) : undefined;
@@ -21,10 +23,10 @@ export function PartInfo({ part, schematic }: { part: Part; schematic: Schematic
         <div className="text-xs uppercase tracking-wide text-stone-500">{sym.name}</div>
         <h3 className="text-xl font-bold text-stone-900">
           {part.kind === "netlabel" ? part.label : part.ref}{" "}
-          {part.value && <span className="font-semibold text-amber-700">{displayValue(part)}</span>}
+          {part.value && <span className="font-semibold text-amber-700">{displayValue(part, prefs)}</span>}
         </h3>
-        {part.rating && <div className="text-stone-500">{part.rating}</div>}
-        {part.value && displayValue(part) !== part.value && <div className="text-xs text-stone-500">Printed on the drawing as “{part.value}”</div>}
+        {part.rating && <div className="text-stone-500">{displayRating(part.rating, prefs)}</div>}
+        {part.value && displayValue(part, prefs) !== part.value && <div className="text-xs text-stone-500">Printed on the drawing as “{part.value}”</div>}
         {panelLabel(part) && <div className="mt-0.5 text-xs font-bold uppercase tracking-wide text-stone-600">Panel: {panelLabel(part)}</div>}
       </div>
 

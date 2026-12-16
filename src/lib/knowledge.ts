@@ -1,5 +1,5 @@
 import type { Part, PartKind, Schematic } from "./schematic/types";
-import { displayValue } from "./schematic/format";
+import { displayRating, displayValue, type DisplayPrefs } from "./schematic/format";
 import { SYMBOLS } from "./schematic/symbols";
 
 export interface KindInfo {
@@ -209,7 +209,7 @@ const BOM_ORDER: PartKind[] = [
   "pt", "ot", "xfmr", "choke", "jack", "jacksw", "speaker", "fuse", "switch", "spdt", "acin", "lamp", "block",
 ];
 
-export function buildBom(s: Schematic): BomLine[] {
+export function buildBom(s: Schematic, prefs?: DisplayPrefs): BomLine[] {
   const map = new Map<string, BomLine>();
   const dualTriodesSeen = new Set<string>();
   for (const p of s.parts) {
@@ -226,9 +226,11 @@ export function buildBom(s: Schematic): BomLine[] {
       dualTriodesSeen.add(base);
       ref = base;
     }
-    const value = displayValue(p) ?? ""; // standard notation, so ".02" and ".02µF" are one line
-    const key = `${p.kind}|${value}|${p.rating ?? ""}`;
-    const line = map.get(key) ?? { kind: p.kind, value, rating: p.rating ?? "", refs: [], qty: 0 };
+    // Group on the standard notation, so ".02" and ".02µF" are one line.
+    const grouped = displayValue(p) ?? "";
+    const groupedRating = displayRating(p.rating) ?? "";
+    const key = `${p.kind}|${grouped}|${groupedRating}`;
+    const line = map.get(key) ?? { kind: p.kind, value: displayValue(p, prefs) ?? "", rating: displayRating(p.rating, prefs) ?? "", refs: [], qty: 0 };
     line.refs.push(ref);
     line.qty++;
     map.set(key, line);

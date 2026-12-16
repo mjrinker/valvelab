@@ -1,12 +1,14 @@
 "use client";
 
 import type { Schematic } from "@/lib/schematic/types";
+import { usePrefs } from "@/lib/prefs";
 import { buildBom, supplierLinks } from "@/lib/knowledge";
 import { SYMBOLS } from "@/lib/schematic/symbols";
 
 /** Bill of materials generated from a schematic, with supplier search links. */
 export default function BomTable({ schematic }: { schematic: Schematic }) {
-  const bom = buildBom(schematic);
+  const prefs = usePrefs();
+  const bom = buildBom(schematic, prefs);
   if (!bom.length) return <p className="text-sm text-stone-500">No components yet.</p>;
   return (
       <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
