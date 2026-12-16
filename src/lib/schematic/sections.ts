@@ -54,7 +54,10 @@ export function supplySections(s: Schematic): SupplySections {
     if (p.kind === "ecap") {
       const plus = pinNet(p, "+");
       const minus = pinNet(p, "-");
-      if (plus && minus && ground.has(minus) && !ground.has(plus)) (filtered.add(plus), rail.add(plus));
+      if (plus && minus && ground.has(minus) && !ground.has(plus)) {
+        filtered.add(plus);
+        rail.add(plus);
+      }
       if (plus && minus && ground.has(plus) && !ground.has(minus)) filtered.add(minus);
     }
   // A link between in-line parts (e.g. between a bias diode and its resistor)
