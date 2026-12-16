@@ -14,6 +14,8 @@ export type Target = { type: "part"; id: string } | { type: "pin"; ref: string }
 interface Props {
   schematic: Schematic;
   selectedPart?: string | null;
+  /** Pan to keep this part in view when it changes (review navigation) */
+  focusPart?: string | null;
   selectedWire?: string | null;
   highlightWires?: Set<string>;
   highlightParts?: Set<string>;
@@ -54,6 +56,7 @@ function toTarget(hit: Hit): Target {
 export default function SchematicCanvas({
   schematic,
   selectedPart,
+  focusPart,
   selectedWire,
   highlightWires,
   highlightParts,
@@ -82,6 +85,7 @@ export default function SchematicCanvas({
   return (
     <PanZoomSvg
       bounds={box}
+      focus={focusPart ? partMap.get(focusPart) : null}
       className={className}
       cursor={cursor}
       backdrop={(vb) => (

@@ -169,6 +169,7 @@ export default function SchematicViewer({
       schematic={schematic}
       className={`${view === "split" ? "h-[50vh] lg:h-[70vh]" : "h-[60vh] lg:h-[72vh]"} rounded-lg border border-stone-300 shadow-inner`}
       selectedPart={part?.id}
+      focusPart={part?.id}
       highlightWires={hi.sWires}
       highlightParts={hi.sParts}
       partColors={reviewColors}

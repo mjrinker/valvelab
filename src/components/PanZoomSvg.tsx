@@ -22,6 +22,8 @@ interface Props {
   onMove?: (pt: Pt) => void;
   onUp?: (pt: Pt) => void;
   onTap?: (hit: Hit, pt: Pt, mods: PointerMods) => void;
+  /** When this point changes and is out of view (or near the edge), glide it to the centre. */
+  focus?: Pt | null;
 }
 
 export interface PointerMods {
@@ -42,7 +44,7 @@ function resolveHit(el: EventTarget | null): Hit {
  * SVG with mouse-wheel zoom, drag-to-pan, pinch-zoom on touch, tap detection,
  * and zoom/fit buttons. Shared by the schematic and wiring-layout canvases.
  */
-export default function PanZoomSvg({ bounds, children, background, cursor, className, backdrop, onDown, onMove, onUp, onTap }: Props) {
+export default function PanZoomSvg({ bounds, children, background, cursor, className, backdrop, onDown, onMove, onUp, onTap, focus }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [vb, setVb] = useState<Box>(bounds);
   const minW = bounds.w / 12;
@@ -67,6 +69,32 @@ export default function PanZoomSvg({ bounds, children, background, cursor, class
     },
     [minW, maxW],
   );
+
+  // Bring the focus point into view, keeping the zoom.
+  const vbRef = useRef(vb);
+  useEffect(() => {
+    vbRef.current = vb;
+  }, [vb]);
+  const fx = focus?.x;
+  const fy = focus?.y;
+  useEffect(() => {
+    if (fx === undefined || fy === undefined) return;
+    const from = vbRef.current;
+    const mx = from.w * 0.1;
+    const my = from.h * 0.1;
+    if (fx > from.x + mx && fx < from.x + from.w - mx && fy > from.y + my && fy < from.y + from.h - my) return;
+    const to = { ...from, x: fx - from.w / 2, y: fy - from.h / 2 };
+    const t0 = performance.now();
+    let raf = 0;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - t0) / 250);
+      const e = 1 - (1 - t) ** 3; // ease out
+      setVb({ ...from, x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e });
+      if (t < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [fx, fy]);
 
   // Wheel zoom needs a non-passive listener to stop page scroll.
   useEffect(() => {
