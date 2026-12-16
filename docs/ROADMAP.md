@@ -1,0 +1,32 @@
+# Roadmap: agreed, not started
+
+Parked by the maintainer for the week of 2026-12-21.
+
+## Wiring diagrams
+- Review and edit wiring diagrams (review mode on the Wiring tab, maintainer layout editor).
+- Component style options in wiring diagrams: jacks (Cliff vs Switchcraft/Fender), capacitor
+  brands, resistor types (carbon comp, carbon film, metal film), etc. Also needed by pricing
+  below, so a "68K ½W" can be matched to the right part.
+
+## Parts pricing and cart
+- Cart: add catalog amps and designs with quantities; parts pooled across the cart
+  (two amps' 68K ½W resistors become one line).
+- Price list in the database: vendors (name, URL, shipping rules: flat rate, free-shipping
+  threshold) and offers per part spec (SKU, URL, price breaks and/or pack sizes, last checked).
+- Optimiser: for each subset of vendors, cheapest way to cover each line's quantity
+  (price breaks, packs: e.g. a 10-pack beats 8 singles), plus shipping per vendor used;
+  pick the cheapest total. Show per-vendor lists, spares, and savings vs the naive route.
+- Price source: admin-maintained list (decided 2026-12-16). Admin UI with CSV import, and an
+  admin-only HTTP endpoint that takes a JSON payload of offers (authenticated; upserts by
+  vendor + SKU). Mouser/Digi-Key APIs possible later.
+- Vendors to start with: Antique Electronic Supply, Tube Depot, Ted Weber, Tubes and More
+  (manual list; no public APIs). Amazon needs an Associates account, so not for now.
+  Candidates to check: Mojotone, Amplified Parts, CE Distribution, Parts Express.
+
+## Amp sound simulation
+- Step 1: SPICE netlist export from a schematic + offline render of a dry guitar WAV
+  (tube, transformer, rectifier models; cabinet impulse response).
+- Step 2: on the website, upload a recording or record one in the browser (UX2-style
+  interface; disable echo cancellation, noise suppression and auto gain), play it back
+  through the amp.
+- Later: real-time engine (Rust/C++), browser AudioWorklet, then a VST3/AU plugin.
