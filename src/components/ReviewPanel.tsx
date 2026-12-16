@@ -319,46 +319,6 @@ function PartReviewCard({
         </button>
       </div>
 
-      <div className="rounded-md border border-stone-200 p-3">
-        <div className="text-xs uppercase tracking-wide text-stone-500">{symbolFor(part).name}</div>
-        <div className="text-xl font-bold">
-          {partName(part)} {part.value && <span className="font-semibold">{displayValue(part, prefs)}</span>}
-        </div>
-        {part.value && displayValue(part, prefs) !== part.value && <div className="text-xs text-stone-500">Printed as “{part.value}”: check this against the source</div>}
-        {part.rating && <div className="text-stone-600">Rating: {part.rating}</div>}
-        {part.voltages && Object.keys(part.voltages).length > 0 && (
-          <div className="text-stone-600">
-            Voltages: {Object.entries(part.voltages).map(([k, v]) => (k === "net" ? v : `${k} ${v}`)).join(", ")}
-          </div>
-        )}
-        {connections.length > 0 && (
-          <div className="mt-2">
-            <div className="text-xs font-semibold text-stone-500">Connections in this drawing</div>
-            <ul className="mt-0.5 space-y-0.5 text-xs">
-              {connections.map((c, i) => {
-                const d = describePin(schematic, `${part.id}.${c.pin}`);
-                const name = d === partName(part) ? (part.kind === "netlabel" ? "Label" : `Lead ${i + 1}`) : d.replace(`${partName(part)} `, "");
-                return (
-                <li key={c.pin}>
-                  <span className="font-semibold">{name}</span> →{" "}
-                  {c.to.length ? c.to.join(", ") : <em>nothing</em>}
-                </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
-      </div>
-
-      {admin && catalog && (
-        <AdminPartEditor
-          key={`${part.id}:${catalog.revision}`}
-          catalog={catalog}
-          part={catalog.amp.schematic.parts.find((p) => p.id === part.id) ?? part}
-          reviews={reviews}
-        />
-      )}
-
       {!userId ? (
         <button onClick={signIn} className="w-full rounded-md bg-stone-900 px-3 py-2 font-semibold text-white hover:bg-stone-700">
           Sign in with Google to review this part
@@ -434,6 +394,46 @@ function PartReviewCard({
             </button>
           </div>
         </div>
+      )}
+
+      <div className="rounded-md border border-stone-200 p-3">
+        <div className="text-xs uppercase tracking-wide text-stone-500">{symbolFor(part).name}</div>
+        <div className="text-xl font-bold">
+          {partName(part)} {part.value && <span className="font-semibold">{displayValue(part, prefs)}</span>}
+        </div>
+        {part.value && displayValue(part, prefs) !== part.value && <div className="text-xs text-stone-500">Printed as “{part.value}”: check this against the source</div>}
+        {part.rating && <div className="text-stone-600">Rating: {part.rating}</div>}
+        {part.voltages && Object.keys(part.voltages).length > 0 && (
+          <div className="text-stone-600">
+            Voltages: {Object.entries(part.voltages).map(([k, v]) => (k === "net" ? v : `${k} ${v}`)).join(", ")}
+          </div>
+        )}
+        {connections.length > 0 && (
+          <div className="mt-2">
+            <div className="text-xs font-semibold text-stone-500">Connections in this drawing</div>
+            <ul className="mt-0.5 space-y-0.5 text-xs">
+              {connections.map((c, i) => {
+                const d = describePin(schematic, `${part.id}.${c.pin}`);
+                const name = d === partName(part) ? (part.kind === "netlabel" ? "Label" : `Lead ${i + 1}`) : d.replace(`${partName(part)} `, "");
+                return (
+                <li key={c.pin}>
+                  <span className="font-semibold">{name}</span> →{" "}
+                  {c.to.length ? c.to.join(", ") : <em>nothing</em>}
+                </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+      </div>
+
+      {admin && catalog && (
+        <AdminPartEditor
+          key={`${part.id}:${catalog.revision}`}
+          catalog={catalog}
+          part={catalog.amp.schematic.parts.find((p) => p.id === part.id) ?? part}
+          reviews={reviews}
+        />
       )}
 
       <div>
