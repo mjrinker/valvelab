@@ -113,6 +113,22 @@ export default function PreferencesForm() {
         </label>
       </Section>
 
+      <Section title="Review order" hint="The order parts come up in when you review a schematic.">
+        <Choice
+          name="reviewOrder"
+          value={prefs.reviewOrder}
+          onChange={(reviewOrder) => set({ reviewOrder })}
+          options={[
+            { value: "signal-then-power-back", label: "Signal path, then power supply back", example: "Input → speaker, then right to left toward the AC plug" },
+            { value: "signal-then-power", label: "Signal path, then power supply", example: "Both left to right, signal first" },
+            { value: "power-then-signal", label: "Power supply, then signal path", example: "Both left to right, power first" },
+            { value: "columns", label: "Left to right across the drawing", example: "Column by column, top to bottom" },
+            { value: "rows", label: "Top to bottom across the drawing", example: "Row by row, left to right" },
+            { value: "alpha", label: "By reference", example: "C1, C2… F1, J1, J2… R1, R2… V1a, V1b" },
+          ]}
+        />
+      </Section>
+
       <Section title="Editor">
         <p className="text-sm text-stone-600">“Renumber them” on a selection uses:</p>
         <Choice

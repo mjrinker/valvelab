@@ -1,7 +1,7 @@
 "use client";
 
 import { displayValue } from "@/lib/schematic/format";
-import { usePrefs } from "@/lib/prefs";
+import { usePrefs, type ReviewOrder } from "@/lib/prefs";
 import { powerSupplyParts } from "@/lib/schematic/sections";
 import { useMemo, useState } from "react";
 import type { Part, Schematic } from "@/lib/schematic/types";
@@ -24,18 +24,27 @@ import {
 } from "@/lib/reviews";
 
 /**
- * Review order: the signal path left to right (input toward the speaker), then the
- * power supply right to left (toward the AC plug). Within a column of parts, top to
- * bottom.
+ * The order parts come up in review mode (a reader preference). The default follows
+ * the signal path left to right (input toward the speaker), then the power supply right
+ * to left (toward the AC plug). Within a column of parts, top to bottom.
  */
-export function reviewOrder(s: Schematic): Part[] {
+export function reviewOrder(s: Schematic, order: ReviewOrder = "signal-then-power-back"): Part[] {
   const COL = 40; // parts within this many drawing units count as one column
-  const power = powerSupplyParts(s);
+  const ROW = 40;
   const col = (p: Part) => Math.round(p.x / COL);
+  const ltr = (a: Part, b: Part) => col(a) - col(b) || a.y - b.y || a.x - b.x;
+  const rtl = (a: Part, b: Part) => col(b) - col(a) || a.y - b.y || b.x - a.x;
   const parts = [...reviewableParts(s)];
-  const signal = parts.filter((p) => !power.has(p.id)).sort((a, b) => col(a) - col(b) || a.y - b.y || a.x - b.x);
-  const supply = parts.filter((p) => power.has(p.id)).sort((a, b) => col(b) - col(a) || a.y - b.y || b.x - a.x);
-  return [...signal, ...supply];
+  if (order === "columns") return parts.sort(ltr);
+  if (order === "rows") return parts.sort((a, b) => Math.round(a.y / ROW) - Math.round(b.y / ROW) || a.x - b.x || a.y - b.y);
+  if (order === "alpha") {
+    const name = (p: Part) => p.ref || p.label || symbolFor(p).name;
+    return parts.sort((a, b) => name(a).localeCompare(name(b), undefined, { numeric: true, sensitivity: "base" }) || ltr(a, b));
+  }
+  const power = powerSupplyParts(s);
+  const signal = parts.filter((p) => !power.has(p.id)).sort(ltr);
+  const supply = parts.filter((p) => power.has(p.id)).sort(order === "signal-then-power-back" ? rtl : ltr);
+  return order === "power-then-signal" ? [...supply, ...signal] : [...signal, ...supply];
 }
 
 const partName = (p: Part) => p.ref || p.label || symbolFor(p).name;
@@ -64,7 +73,7 @@ export default function ReviewPanel({
   const prefs = usePrefs();
   const { user, configured, signIn } = useAuth();
   const admin = useIsAdmin(user?.id);
-  const order = useMemo(() => reviewOrder(schematic), [schematic]);
+  const order = useMemo(() => reviewOrder(schematic, prefs.reviewOrder), [schematic, prefs.reviewOrder]);
   const uid = user?.id;
 
   const mineCount = order.filter((p) => api.byPart.get(p.id)?.some((r) => r.user_id === uid)).length;

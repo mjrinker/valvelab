@@ -12,9 +12,13 @@ export interface Prefs extends DisplayPrefs {
   showPinNumbers: boolean;
   /** Editor: "Renumber" default order */
   renumberOrder: "columns" | "rows";
+  /** Order parts come up in review mode */
+  reviewOrder: ReviewOrder;
 }
 
-export const DEFAULT_PREFS: Prefs = { ...DEFAULT_DISPLAY, showVoltages: true, showPinNumbers: true, renumberOrder: "columns" };
+export type ReviewOrder = "signal-then-power-back" | "signal-then-power" | "power-then-signal" | "columns" | "rows" | "alpha";
+
+export const DEFAULT_PREFS: Prefs = { ...DEFAULT_DISPLAY, showVoltages: true, showPinNumbers: true, renumberOrder: "columns", reviewOrder: "signal-then-power-back" };
 
 const KEY = "valvelab.prefs.v1";
 const listeners = new Set<() => void>();
@@ -31,6 +35,7 @@ function clean(x: unknown): Partial<Prefs> {
     ...pick("showVoltages", [true, false]),
     ...pick("showPinNumbers", [true, false]),
     ...pick("renumberOrder", ["columns", "rows"]),
+    ...pick("reviewOrder", ["signal-then-power-back", "signal-then-power", "power-then-signal", "columns", "rows", "alpha"]),
   } as Partial<Prefs>;
 }
 
