@@ -6,9 +6,9 @@ const SEEDS = new Set<Part["kind"]>(["acin", "pt", "rectifier", "fuse", "choke",
 /** In-line parts that carry the supply from one node to the next. */
 const SERIES = new Set<Part["kind"]>(["resistor", "choke", "switch", "spdt", "fuse", "diode", "lamp"]);
 /** Parts that make a node part of the circuit proper (a tube electrode, a control, an output). */
-const CIRCUIT = new Set<Part["kind"]>(["triode", "pentode", "ot", "speaker", "jack", "jacksw", "pot"]);
+const CIRCUIT = new Set<Part["kind"]>(["triode", "pentode", "ot", "speaker", "jack", "jacksw", "plug", "pot"]);
 /** Never counted as power supply, whatever they touch. */
-const NEVER = new Set<Part["kind"]>(["triode", "pentode", "ot", "speaker", "jack", "jacksw", "ground", "junction"]);
+const NEVER = new Set<Part["kind"]>(["triode", "pentode", "ot", "speaker", "jack", "jacksw", "plug", "ground", "junction"]);
 
 /** Power-supply parts drawn with a generic symbol, recognised by what they're called. */
 function isSupplyPart(p: Part): boolean {

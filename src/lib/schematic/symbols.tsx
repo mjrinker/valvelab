@@ -266,6 +266,26 @@ export const SYMBOLS: Record<PartKind, SymbolDef> = {
     label: () => ({ x: -14, y: -30, anchor: "middle" }),
     defaults: { ref: "J", value: "Input" },
   },
+  plug: {
+    // A ¼" plug, tip pointing right: put it to the left of a jack's opening to show a
+    // cable (a speaker, a footswitch) plugged in. Leads come off the left.
+    name: "¼\" plug",
+    category: "I/O",
+    pins: { T: [-40, 0], S: [-40, 20] },
+    pinLabels: { T: "tip", S: "sleeve" },
+    extent: 40,
+    draw: () => (
+      <>
+        <path d="M-40,0 L-26,0 L-26,6 M-40,20 L-26,20 L-26,14" />
+        <rect x={-26} y={4} width={8} height={12} rx={1.5} />
+        <path d="M-18,6 L8,6 L8,14 L-18,14" />
+        <path d="M8,7.5 L18,7.5 L22,10 L18,12.5 L8,12.5" />
+        <path d="M2,6 L2,14" strokeWidth={1} />
+      </>
+    ),
+    label: () => ({ x: -10, y: -10, anchor: "middle" }),
+    defaults: { ref: "P", value: "Speaker plug" },
+  },
   speaker: {
     name: "Speaker",
     category: "I/O",
@@ -544,6 +564,7 @@ export const PALETTE: PartKind[] = [
   "choke",
   "jack",
   "jacksw",
+  "plug",
   "speaker",
   "fuse",
   "switch",

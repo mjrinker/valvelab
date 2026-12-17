@@ -43,6 +43,7 @@ export const SHORTCUTS: Record<string, PartKind | "wire"> = {
   D: "diode",
   J: "jack",
   JS: "jacksw",
+  JP: "plug",
   S: "switch",
   SP: "spdt",
   F: "fuse",
