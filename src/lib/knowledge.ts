@@ -95,11 +95,6 @@ export const KIND_INFO: Partial<Record<PartKind, KindInfo>> = {
     buying: "A 3-pin IEC C14 inlet, or a strain-relieved 3-conductor cord.",
     danger: "Earth goes straight to the chassis on its own dedicated bolt. This is the single most important safety connection in the amp.",
   },
-  plug: {
-    what: "The ¼\" plug on a cable, here usually the speaker cable plugged into the amp's speaker jack. Tip carries the signal, sleeve is ground.",
-    buying: "Switchcraft 280 or Neutrik NP2X-style plugs; use proper speaker cable (unshielded, 16–18 AWG), never a shielded instrument cable, between amp and speaker.",
-    tips: ["Never run a tube amp without a speaker or a suitable load plugged in: the output transformer can fail."],
-  },
   jacksw: {
     what: "A jack with an extra switch contact that touches the tip when nothing is plugged in. Fender used these on the inputs so an unused input grounds or reconfigures the input network.",
     buying: "Switchcraft 12A-style switched jacks (or Cliff-style with a switch).",
@@ -211,7 +206,7 @@ export interface BomLine {
 
 const BOM_ORDER: PartKind[] = [
   "resistor", "capacitor", "ecap", "pot", "diode", "triode", "pentode", "rectifier",
-  "pt", "ot", "xfmr", "choke", "jack", "jacksw", "plug", "speaker", "fuse", "switch", "spdt", "acin", "lamp", "block",
+  "pt", "ot", "xfmr", "choke", "jack", "jacksw", "speaker", "fuse", "switch", "spdt", "acin", "lamp", "block",
 ];
 
 export function buildBom(s: Schematic, prefs?: DisplayPrefs): BomLine[] {

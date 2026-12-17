@@ -20,7 +20,6 @@ export type PartKind =
   | "choke"
   | "jack"
   | "jacksw"
-  | "plug"
   | "speaker"
   | "fuse"
   | "switch"
