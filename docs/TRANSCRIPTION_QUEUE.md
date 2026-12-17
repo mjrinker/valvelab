@@ -34,6 +34,14 @@ Already done (usage tests): Harvard 5F10 and 6G10, Bronco, Musicmaster Bass, Stu
 ## Then, in order
 Marshall, Vox, Weber, Gibson, then everything else in Amps2–Amps9.
 
+## Bargain-bin brands (Supro, Silvertone, Danelectro, Valco and the like)
+When the run reaches these, start here:
+- **Supro 1624T Dual-Tone** (first, before any other bargain-bin amp): `Amps8/Supro/1624T.pdf`. One-page redraw
+  (ClassicTubeAmps): 2× 12AX7 preamp with two channels (volume each, shared tone), 12AX7 tremolo
+  (speed, intensity, footswitch jack), 6973 push-pull, 5Y3, 250K 7W bias/cathode network. No layout.
+  Maker "Supro", family "Dual-Tone", code "1624T".
+- Then the rest of `Amps8/Supro`, `Amps8/Silvertone`, and similar brands.
+
 ## Skipped on purpose
 - Deluxe 5E3-A NPTw2.pdf: third-party kit layout (Mission Tweedy), not Fender, no schematic.
 - Princeton "Woody Princeton Final Draft.jpg": 2020 hobbyist redraw that changes the circuit.
