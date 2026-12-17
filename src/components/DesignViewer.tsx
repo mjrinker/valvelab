@@ -36,7 +36,7 @@ export default function DesignViewer({ id }: { id: string }) {
         </p>
         {isAdmin && (
           <div className="mt-3">
-            <PromoteToCatalog design={d} />
+            <PromoteToCatalog key={d.id} design={d} />
           </div>
         )}
       </div>

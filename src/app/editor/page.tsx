@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import Editor from "@/components/Editor";
+import FreshEditor from "@/components/FreshEditor";
 import EditorLoader from "@/components/EditorLoader";
 import { getLiveAmp } from "@/data/catalog";
 import { copyWithMods } from "@/lib/schematic/mods";
@@ -24,7 +24,7 @@ async function EditorFromParams({ searchParams }: { searchParams: PageProps<"/ed
   const live = from ? await getLiveAmp(from) : null;
   const amp = live?.amp;
   return (
-    <Editor
+    <FreshEditor
       key={from ? `${from}:${mods.join(",")}` : "blank"}
       initial={amp ? copyWithMods(amp.schematic, amp.mods, mods) : undefined}
       basedOn={amp?.slug}
