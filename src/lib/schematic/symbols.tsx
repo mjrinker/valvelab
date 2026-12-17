@@ -283,7 +283,7 @@ export const SYMBOLS: Record<PartKind, SymbolDef> = {
         <path d="M2,6 L2,14" strokeWidth={1} />
       </>
     ),
-    label: () => ({ x: -10, y: -10, anchor: "middle" }),
+    label: () => ({ x: -10, y: 36, anchor: "middle" }),
     defaults: { ref: "P", value: "Speaker plug" },
   },
   speaker: {
