@@ -57,6 +57,21 @@ export function useCatalogEdit(ref: CatalogRef | undefined) {
     [ref, finish],
   );
 
+  /** Mark the entry verified or back to needs review (sends only the flag, not the entry). */
+  const setVerified = useCallback(
+    async (verified: boolean) => {
+      if (!ref) return false;
+      setBusy(true);
+      const { error } = await getSupabase()!.rpc("admin_set_verification", {
+        p_slug: ref.amp.slug,
+        p_verified: verified,
+        p_base_revision: ref.revision,
+      });
+      return finish(error);
+    },
+    [ref, finish],
+  );
+
   /** Apply a reviewer's suggested value/rating to the part and mark the report fixed. */
   const applySuggestion = useCallback(
     async (reviewId: string, note?: string) => {
@@ -68,5 +83,5 @@ export function useCatalogEdit(ref: CatalogRef | undefined) {
     [ref, finish],
   );
 
-  return { editable, busy, error, save, applySuggestion };
+  return { editable, busy, error, save, setVerified, applySuggestion };
 }

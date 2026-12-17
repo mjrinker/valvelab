@@ -115,7 +115,7 @@ export function AdminVerifyToggle({ catalog, approvals, openIssues }: { catalog:
         disabled={edit.busy}
         onClick={() => {
           if (!verified && openIssues > 0 && !window.confirm(`There ${openIssues === 1 ? "is 1 open issue" : `are ${openIssues} open issues`}. Mark verified anyway?`)) return;
-          edit.save({ ...catalog.amp, verification: verified ? "needs-review" : "verified" }, verified ? "Marked needs review" : "Marked verified");
+          edit.setVerified(!verified);
         }}
         className={`rounded-md px-3 py-1.5 font-semibold disabled:opacity-50 ${verified ? "border border-stone-300 bg-white" : "bg-emerald-700 text-white hover:bg-emerald-800"}`}
       >
