@@ -3,7 +3,6 @@
 import { panelLabel } from "@/lib/schematic/panel";
 import { useState } from "react";
 import type { Part } from "@/lib/schematic/types";
-import type { AmpEntry } from "@/data/types";
 import { useCatalogEdit, type CatalogRef } from "@/lib/catalog-edit";
 import { isOpenIssue, type PartReview } from "@/lib/reviews";
 
@@ -24,26 +23,26 @@ export default function AdminPartEditor({ catalog, part, reviews }: { catalog: C
   if (!edit.editable)
     return <p className="text-xs text-stone-500">Editing is available once this entry is served from the database.</p>;
 
+  // Sends only the fields that changed, not the whole entry.
   const save = async () => {
-    const entry: AmpEntry = structuredClone(catalog.amp);
-    const p = entry.schematic.parts.find((x) => x.id === part.id);
+    const p = catalog.amp.schematic.parts.find((x) => x.id === part.id);
     if (!p) return;
     const changes: string[] = [];
+    const set: Record<string, string | null> = {};
     for (const k of ["ref", "value", "rating", "panel", "role"] as const) {
       const next = draft[k].trim();
       const current = k === "panel" ? (panelLabel(p) ?? "") : (p[k] ?? "");
       if (current === next) continue;
       if (k === "panel") {
         changes.push(`panel label ${current || "(none)"} → ${next || "(none)"}`);
-        p.panel = next; // "" hides a label derived from the description
+        set.panel = next; // "" hides a label derived from the description
         continue;
       }
       changes.push(k === "role" ? "description" : `${k} ${p[k] || "(none)"} → ${next || "(none)"}`);
-      if (next) p[k] = next;
-      else delete p[k];
+      set[k] = next || null;
     }
     if (!changes.length) return setOpen(false);
-    if (await edit.save(entry, `${part.ref || part.id}: ${changes.join(", ")}`)) setOpen(false);
+    if (await edit.updatePart(part.id, set, `${part.ref || part.id}: ${changes.join(", ")}`)) setOpen(false);
   };
 
   return (

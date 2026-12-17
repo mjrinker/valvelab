@@ -57,6 +57,23 @@ export function useCatalogEdit(ref: CatalogRef | undefined) {
     [ref, finish],
   );
 
+  /** Change some fields of one part (sends only the changes). A null removes the field. */
+  const updatePart = useCallback(
+    async (partId: string, set: Record<string, string | null>, summary: string) => {
+      if (!ref) return false;
+      setBusy(true);
+      const { error } = await getSupabase()!.rpc("admin_update_part", {
+        p_slug: ref.amp.slug,
+        p_part_id: partId,
+        p_set: set,
+        p_base_revision: ref.revision,
+        p_summary: summary,
+      });
+      return finish(error);
+    },
+    [ref, finish],
+  );
+
   /** Mark the entry verified or back to needs review (sends only the flag, not the entry). */
   const setVerified = useCallback(
     async (verified: boolean) => {
@@ -83,5 +100,5 @@ export function useCatalogEdit(ref: CatalogRef | undefined) {
     [ref, finish],
   );
 
-  return { editable, busy, error, save, setVerified, applySuggestion };
+  return { editable, busy, error, save, updatePart, setVerified, applySuggestion };
 }
