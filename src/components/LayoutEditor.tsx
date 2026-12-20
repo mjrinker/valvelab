@@ -68,11 +68,17 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
   /* ---------- canvas ---------- */
   const onDown = (t: LayoutTarget, pt: Pt) => {
     if (tool.t !== "select") return false;
-    if (t.type === "fixture") {
-      const f = l.fixtures.find((x) => x.id === t.id);
+    // Wires often run across a socket's centre: a press near a fixture's centre grabs the
+    // fixture (a click without moving still selects the wire).
+    const near =
+      t.type === "wire" || t.type === "bg" || t.type === "term"
+        ? l.fixtures.find((f) => Math.hypot(f.x - pt.x, f.y - pt.y) < 0.3)
+        : undefined;
+    if (t.type === "fixture" || near) {
+      const f = near ?? (t.type === "fixture" ? l.fixtures.find((x) => x.id === t.id) : undefined);
       if (!f) return false;
       drag.current = { kind: "fixture", id: f.id, dx: pt.x - f.x, dy: pt.y - f.y, started: false };
-      setSel({ type: "fixture", id: f.id });
+      if (!near) setSel({ type: "fixture", id: f.id });
       return true;
     }
     if (t.type === "via") {
@@ -93,6 +99,7 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
       const f = l.fixtures.find((q) => q.id === d.id);
       if (!f || (f.x === x && f.y === y)) return;
       commit((q) => ({ ...q, fixtures: q.fixtures.map((g) => (g.id === d.id ? { ...g, x, y } : g)) }), !d.started);
+      if (!d.started) setSel({ type: "fixture", id: d.id });
     } else {
       const v: [number, number] = [round(snap(pt.x)), round(snap(pt.y))];
       commit((q) => ({ ...q, wires: q.wires.map((w) => (w.id === d.wire ? { ...w, via: (w.via ?? []).map((p, j) => (j === d.i ? v : p)) } : w)) }), !d.started);
