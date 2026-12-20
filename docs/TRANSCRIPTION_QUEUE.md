@@ -10,6 +10,18 @@ Work for the nightly agent runs (1am–5am). Take items from the top. When one i
   - fender-deluxe-6g3
   - fender-princeton-reverb-aa1164 (dense, blurry layout), fender-tremolux-6g9 (rotated, low-res layout)
 - Older entries still marked `verification: "draft"`: change to `"needs-review"` (cosmetic; both mean the same).
+- **Mod circuit changes (backfill)**: give each existing entry's clear circuit mods a `patch` so they can be
+  switched on in the schematic (see "mods" in docs/TRANSCRIBING.md and the Champ 5F1 for examples). No source
+  reading needed: work from the entry's own schematic. About 10 entries per night, alongside new work. Leave
+  text-only mods (grounded cord / no death cap, bigger speaker, tube swaps with no wiring change) without a
+  patch. Never change the stock circuit; validate to 0 errors, screenshot each with its mods switched on, then
+  `npm run catalog:migration -- <slug>` as usual. Remove an entry from this list when done.
+  Remaining: bassman-5b6, bassman-5e6, bassman-5e6a, bassman-5f6, bassman-5f6a, bassman-6g6, bronco,
+  champ-5b1, champ-5c1, champ-5d1, champ-5e1, champ-800, champ-aa764, concert-aa763, deluxe-26, deluxe-5a3,
+  deluxe-5b3, deluxe-5c3, deluxe-5d3, deluxe-5e3, deluxe-6g3, harvard-5f10, harvard-6g10, princeton-5b2,
+  princeton-5c2, princeton-5d2, princeton-5e2, princeton-5f2, princeton-5f2a, princeton-6g2, princeton-aa964,
+  princeton-reverb-aa1164, tremolux-6g9, vibro-champ-aa764, vibro-champ-ab764, vibrolux-5e11, vibrolux-5f11
+  (all `fender-…`). The Champ 5F1's remaining mods are text-only on purpose.
 
 ## Fender, wave 1 leftovers
 - Concert: 6G12 Brown1, 6G12-A Brown2 (low-res scans; dense harmonic vibrato)
