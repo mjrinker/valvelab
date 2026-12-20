@@ -14,7 +14,7 @@ import LayoutCanvas, { WIRE_COLORS, type LayoutTarget } from "./LayoutCanvas";
 import { PartInfo, Section } from "./PartInfo";
 import { symbolFor } from "@/lib/schematic/symbols";
 import ReviewPanel, { Legend as ReviewLegend } from "./ReviewPanel";
-import { REVIEW_COLORS, partState, useReviews } from "@/lib/reviews";
+import { REVIEW_COLORS, partState, useIsAdmin, useReviews } from "@/lib/reviews";
 import { useAuth } from "./AuthProvider";
 import type { CatalogRef } from "@/lib/catalog-edit";
 
@@ -61,6 +61,7 @@ export default function SchematicViewer({
   const [review, setReview] = useState(false);
   const reviews = useReviews(reviewSlug ?? "", review && !!reviewSlug);
   const { user } = useAuth();
+  const isAdmin = useIsAdmin(user?.id);
 
   // Deep link: #review opens review mode, #review=R5 also selects that part (used by the maintainer inbox).
   const hash = useSyncExternalStore(subscribeHash, () => window.location.hash, () => "");
@@ -248,6 +249,15 @@ export default function SchematicViewer({
             >
               {errors ? `✗ ${errors} wiring error${errors > 1 ? "s" : ""}` : warnings ? `⚠ ${warnings} warning${warnings > 1 ? "s" : ""}` : "✓ Wiring matches schematic"}
             </button>
+          )}
+          {isAdmin && catalog && catalog.revision > 0 && layout && view !== "schematic" && (
+            <Link
+              href={`/amps/${catalog.amp.slug}/edit-wiring`}
+              className={`${editHref ? "" : "ml-auto "}rounded-md border border-amber-500 bg-amber-50 px-3 py-1.5 font-medium text-amber-900 hover:bg-amber-100`}
+              title="Maintainers: move fixtures, reroute and recolour wires, then save to the catalog"
+            >
+              Edit wiring
+            </Link>
           )}
           {editHref && (
             <Link href={editHref} className="ml-auto rounded-md bg-stone-900 px-3 py-1.5 font-medium text-white hover:bg-stone-700">

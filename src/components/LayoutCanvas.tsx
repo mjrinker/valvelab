@@ -5,14 +5,16 @@ import { displayValue } from "@/lib/schematic/format";
 import { useMemo, type ReactNode } from "react";
 import type { Part, Schematic } from "@/lib/schematic/types";
 import type { Board, Fixture, Layout, LayoutWire, WireColor } from "@/lib/layout/types";
-import { PPI, boardRect, boardTerminalAt, boardTerminalNames, fixtureTerminals, layoutBounds, rot, terminalPos, type LayoutModel, type Pt } from "@/lib/layout/geometry";
-import PanZoomSvg, { type Hit } from "./PanZoomSvg";
+import { PPI, allTerminals, boardRect, boardTerminalAt, boardTerminalNames, fixtureTerminals, layoutBounds, rot, terminalPos, type LayoutModel, type Pt } from "@/lib/layout/geometry";
+import PanZoomSvg, { type Hit, type PointerMods } from "./PanZoomSvg";
 
 export type LayoutTarget =
-  | { type: "part"; id: string } // schematic part (board-mounted or fixture's part)
+  | { type: "part"; id: string }
   | { type: "fixture"; id: string }
   | { type: "term"; id: string }
   | { type: "wire"; id: string }
+  /** Editor handles: a wire bend point, id "<wireId>:<index>" */
+  | { type: "via"; id: string }
   | { type: "bg" };
 
 interface Props {
@@ -29,6 +31,15 @@ interface Props {
   partColors?: Map<string, string>;
   /** Pan to keep this part in view when it changes (review navigation) */
   focusPart?: string | null;
+  /** Editor: gestures (return true from onDown to take over the drag instead of panning) */
+  onDown?: (t: LayoutTarget, pt: Pt, mods: PointerMods) => boolean;
+  onMove?: (pt: Pt) => void;
+  onUp?: () => void;
+  /** Editor: drawn on top of everything (handles, previews), in drawing units */
+  overlay?: ReactNode;
+  /** Editor: make every terminal clickable, not just the connected ones */
+  allTerms?: boolean;
+  cursor?: string;
 }
 
 const P = (v: number) => v * PPI;
@@ -50,7 +61,7 @@ export const WIRE_COLORS: Record<WireColor, { fill: string; stripe?: string; lab
 
 function toTarget(hit: Hit): LayoutTarget {
   if (!hit) return { type: "bg" };
-  if (hit.kind === "part" || hit.kind === "fixture" || hit.kind === "term" || hit.kind === "wire") return { type: hit.kind, id: hit.id } as LayoutTarget;
+  if (["part", "fixture", "term", "wire", "via"].includes(hit.kind)) return { type: hit.kind, id: hit.id } as LayoutTarget;
   return { type: "bg" };
 }
 
@@ -110,7 +121,25 @@ const ECAP: Record<PartLooks["lookEcap"], { fill: string; stripe: string; text: 
   silver: { fill: "#c7cbd1", stripe: "#1c1917", text: "#1c1917" },
 };
 
-export default function LayoutCanvas({ schematic, layout, model, selectedPart, highlightWires, highlightTerms, highlightParts, onTap, className, partColors, focusPart }: Props) {
+export default function LayoutCanvas({
+  schematic,
+  layout,
+  model,
+  selectedPart,
+  highlightWires,
+  highlightTerms,
+  highlightParts,
+  onTap,
+  className,
+  partColors,
+  focusPart,
+  onDown,
+  onMove,
+  onUp,
+  overlay,
+  allTerms,
+  cursor,
+}: Props) {
   const prefs = usePrefs();
   const looks: PartLooks = prefs;
   const box = useMemo(() => layoutBounds(layout), [layout]);
@@ -130,7 +159,17 @@ export default function LayoutCanvas({ schematic, layout, model, selectedPart, h
   }, [focusPart, layout, model]);
 
   return (
-    <PanZoomSvg bounds={box} className={className} background="var(--lay-bg)" focus={focusAt} onTap={onTap && ((h) => onTap(toTarget(h)))}>
+    <PanZoomSvg
+      bounds={box}
+      className={className}
+      background="var(--lay-bg)"
+      focus={focusAt}
+      cursor={cursor}
+      onTap={onTap && ((h) => onTap(toTarget(h)))}
+      onDown={onDown && ((h, pt, m) => onDown(toTarget(h), { x: pt.x / PPI, y: pt.y / PPI }, m))}
+      onMove={onMove && ((pt) => onMove({ x: pt.x / PPI, y: pt.y / PPI }))}
+      onUp={onUp && (() => onUp())}
+    >
       {/* chassis */}
       <rect x={P(cx0)} y={P(cy0)} width={P(layout.chassis.w)} height={P(layout.chassis.h)} rx={10} style={{ fill: "var(--lay-chassis)", stroke: "var(--lay-edge)" }} strokeWidth={4} />
       {layout.chassis.folds?.map((f, i) =>
@@ -220,7 +259,7 @@ export default function LayoutCanvas({ schematic, layout, model, selectedPart, h
       })}
 
       {/* clickable terminals */}
-      {[...model.netOfTerminal.keys()].map((t) => {
+      {(allTerms ? allTerminals(layout) : [...model.netOfTerminal.keys()]).map((t) => {
         const at = pos(t);
         if (!at) return null;
         const hot = highlightTerms?.has(t);
@@ -239,6 +278,7 @@ export default function LayoutCanvas({ schematic, layout, model, selectedPart, h
           />
         );
       })}
+      {overlay}
     </PanZoomSvg>
   );
 }

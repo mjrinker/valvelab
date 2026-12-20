@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { AmpEntry } from "@/data/types";
+import type { Layout } from "@/lib/layout/types";
 import { getSupabase } from "@/lib/supabase/client";
 import { refreshCatalogEntry } from "@/app/actions/catalog";
 
@@ -74,7 +75,23 @@ export function useCatalogEdit(ref: CatalogRef | undefined) {
     [ref, finish],
   );
 
-  /** Mark the entry verified or back to needs review (sends only the flag, not the entry). */
+  /** Replace the wiring layout (sends only the layout). */
+  const saveLayout = useCallback(
+    async (layout: Layout, summary: string) => {
+      if (!ref) return false;
+      setBusy(true);
+      const { error } = await getSupabase()!.rpc("admin_save_layout", {
+        p_slug: ref.amp.slug,
+        p_layout: layout,
+        p_base_revision: ref.revision,
+        p_summary: summary,
+      });
+      return finish(error);
+    },
+    [ref, finish],
+  );
+
+    /** Mark the entry verified or back to needs review (sends only the flag, not the entry). */
   const setVerified = useCallback(
     async (verified: boolean) => {
       if (!ref) return false;
@@ -100,5 +117,5 @@ export function useCatalogEdit(ref: CatalogRef | undefined) {
     [ref, finish],
   );
 
-  return { editable, busy, error, save, updatePart, setVerified, applySuggestion };
+  return { editable, busy, error, save, saveLayout, updatePart, setVerified, applySuggestion };
 }
