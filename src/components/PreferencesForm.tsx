@@ -3,6 +3,7 @@
 import { setPrefs, usePrefs, type Prefs } from "@/lib/prefs";
 import { displayRating, displayValue } from "@/lib/schematic/format";
 import { useAuth } from "./AuthProvider";
+import PartLooksPicker from "./PartLooksPicker";
 import { useTheme, type ThemePref } from "./ThemeProvider";
 
 const EXAMPLE_CAPS = [".0001", ".022", ".1", "500"];
@@ -111,6 +112,10 @@ export default function PreferencesForm() {
           <input type="checkbox" checked={prefs.showPinNumbers} onChange={(e) => set({ showPinNumbers: e.target.checked })} className="accent-amber-600" />
           Show tube pin numbers
         </label>
+      </Section>
+
+      <Section title="Wiring diagram parts" hint="How components are drawn in wiring diagrams. The parts list will use the same choices when pricing parts.">
+        <PartLooksPicker inline={false} />
       </Section>
 
       <Section title="Review order" hint="The order parts come up in when you review a schematic.">

@@ -86,12 +86,15 @@ export default function ReviewPanel({
   catalog,
   selectedPart,
   onSelectPart,
+  wiring,
 }: {
   schematic: Schematic;
   api: ReviewsApi;
   catalog?: CatalogRef;
   selectedPart?: string;
   onSelectPart: (id: string | null) => void;
+  /** Reviewing against the wiring diagram: new reports default to a wiring issue */
+  wiring?: boolean;
 }) {
   const prefs = usePrefs();
   const { user, configured, signIn } = useAuth();
@@ -152,6 +155,7 @@ export default function ReviewPanel({
           signIn={signIn}
           admin={admin}
           catalog={catalog}
+          wiring={wiring}
           onPrev={() => {
             const i = order.findIndex((p) => p.id === part.id);
             onSelectPart(order[(i - 1 + order.length) % order.length].id);
@@ -263,6 +267,7 @@ function PartReviewCard({
   signIn,
   admin,
   catalog,
+  wiring,
   onPrev,
   onNext,
   onDone,
@@ -276,6 +281,7 @@ function PartReviewCard({
   signIn: () => void;
   admin: boolean;
   catalog?: CatalogRef;
+  wiring?: boolean;
   onPrev: () => void;
   onNext: () => void;
   onDone: () => void;
@@ -286,7 +292,7 @@ function PartReviewCard({
   const mine = reviews.find((r) => r.user_id === userId);
   const others = reviews.filter((r) => r.user_id !== userId);
   const [mode, setMode] = useState<"view" | "issue">("view");
-  const [field, setField] = useState<IssueField>(mine?.field ?? "value");
+  const [field, setField] = useState<IssueField>(mine?.field ?? (wiring ? "layout" : "value"));
   const [suggestion, setSuggestion] = useState(mine?.suggestion ?? "");
   const [comment, setComment] = useState(mine?.comment ?? "");
   const [busy, setBusy] = useState(false);

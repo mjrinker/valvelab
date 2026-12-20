@@ -1,5 +1,7 @@
 "use client";
 
+import { usePrefs, type PartLooks } from "@/lib/prefs";
+import { displayValue } from "@/lib/schematic/format";
 import { useMemo, type ReactNode } from "react";
 import type { Part, Schematic } from "@/lib/schematic/types";
 import type { Board, Fixture, Layout, LayoutWire, WireColor } from "@/lib/layout/types";
@@ -23,6 +25,10 @@ interface Props {
   highlightParts?: Set<string>;
   onTap?: (t: LayoutTarget) => void;
   className?: string;
+  /** Per-part mark colour (review mode) */
+  partColors?: Map<string, string>;
+  /** Pan to keep this part in view when it changes (review navigation) */
+  focusPart?: string | null;
 }
 
 const P = (v: number) => v * PPI;
@@ -72,16 +78,59 @@ function resistorBands(value?: string): string[] | null {
   return [BAND[d1], BAND[d2], exp >= 0 ? BAND[exp] : "#d4a017", "#d4a017"];
 }
 
-export default function LayoutCanvas({ schematic, layout, model, selectedPart, highlightWires, highlightTerms, highlightParts, onTap, className }: Props) {
+/** Five-band (1%) code: three digits, multiplier, brown tolerance band. */
+function resistorBands5(value?: string): string[] | null {
+  const four = resistorBands(value);
+  if (!four || !value) return null;
+  const m = value.replace(/\s/g, "").match(/^([\d.]+)([kKmM]?)/)!;
+  const ohms = parseFloat(m[1]) * (m[2].toLowerCase() === "k" ? 1e3 : m[2] === "M" || m[2] === "m" ? 1e6 : 1);
+  const exp = Math.floor(Math.log10(ohms)) - 2;
+  const sig = Math.round(ohms / 10 ** exp);
+  const digits = [Math.floor(sig / 100) % 10, Math.floor(sig / 10) % 10, sig % 10];
+  return [...digits.map((d) => BAND[d]), exp >= 0 ? BAND[exp] : exp === -1 ? "#d4a017" : "#c0c0c0", BAND[1]];
+}
+
+/** Capacitance in farads, or null. */
+function farads(part: Part): number | null {
+  const v = displayValue(part, { caps: "engineering", ohms: "K", watts: "fraction" }) ?? "";
+  const m = v.match(/^([\d.]+)(pF|nF|µF)/);
+  if (!m) return null;
+  return parseFloat(m[1]) * (m[2] === "pF" ? 1e-12 : m[2] === "nF" ? 1e-9 : 1e-6);
+}
+
+const FILM: Record<PartLooks["lookFilm"], { fill: string; edge: string; rx: number }> = {
+  "orange-drop": { fill: "#ea7a2b", edge: "#9a3412", rx: 9 },
+  mallory: { fill: "#e9c63b", edge: "#92740e", rx: 3 },
+  mustard: { fill: "#c99a2e", edge: "#7c5a10", rx: 10 },
+  "blue-molded": { fill: "#2f5fa8", edge: "#172554", rx: 5 },
+};
+const ECAP: Record<PartLooks["lookEcap"], { fill: string; stripe: string; text: string }> = {
+  blue: { fill: "#1e3a8a", stripe: "#cbd5e1", text: "#f8fafc" },
+  black: { fill: "#1c1917", stripe: "#a8a29e", text: "#f5f5f4" },
+  silver: { fill: "#c7cbd1", stripe: "#1c1917", text: "#1c1917" },
+};
+
+export default function LayoutCanvas({ schematic, layout, model, selectedPart, highlightWires, highlightTerms, highlightParts, onTap, className, partColors, focusPart }: Props) {
+  const prefs = usePrefs();
+  const looks: PartLooks = prefs;
   const box = useMemo(() => layoutBounds(layout), [layout]);
   const cx0 = layout.chassis.x ?? 0;
   const cy0 = layout.chassis.y ?? 0;
   const parts = useMemo(() => new Map(schematic.parts.map((p) => [p.id, p])), [schematic]);
   const pos = (ref: string) => terminalPos(model.idx, ref);
   const isHi = (partId?: string): boolean => !!partId && (partId === selectedPart || !!highlightParts?.has(partId));
+  // Where the focused part sits in the drawing (fixture centre, or the middle of its leads)
+  const focusAt = useMemo(() => {
+    if (!focusPart) return null;
+    const f = layout.fixtures.find((x) => x.part === focusPart);
+    if (f) return { x: P(f.x), y: P(f.y) };
+    const pl = layout.placements.find((x) => x.part === focusPart);
+    const ends = pl ? Object.values(pl.leads).map((t) => terminalPos(model.idx, t)).filter((p): p is Pt => !!p) : [];
+    return ends.length ? { x: P(ends.reduce((s, p) => s + p.x, 0) / ends.length), y: P(ends.reduce((s, p) => s + p.y, 0) / ends.length) } : null;
+  }, [focusPart, layout, model]);
 
   return (
-    <PanZoomSvg bounds={box} className={className} background="var(--lay-bg)" onTap={onTap && ((h) => onTap(toTarget(h)))}>
+    <PanZoomSvg bounds={box} className={className} background="var(--lay-bg)" focus={focusAt} onTap={onTap && ((h) => onTap(toTarget(h)))}>
       {/* chassis */}
       <rect x={P(cx0)} y={P(cy0)} width={P(layout.chassis.w)} height={P(layout.chassis.h)} rx={10} style={{ fill: "var(--lay-chassis)", stroke: "var(--lay-edge)" }} strokeWidth={4} />
       {layout.chassis.folds?.map((f, i) =>
@@ -129,7 +178,7 @@ export default function LayoutCanvas({ schematic, layout, model, selectedPart, h
       ))}
 
       {layout.fixtures.map((f) => (
-        <FixtureView key={f.id} f={f} hi={isHi(f.part)} selected={!!f.part && f.part === selectedPart} highlightTerms={highlightTerms} />
+        <FixtureView key={f.id} f={f} hi={isHi(f.part)} selected={!!f.part && f.part === selectedPart} highlightTerms={highlightTerms} looks={looks} mark={f.part ? partColors?.get(f.part) : undefined} />
       ))}
 
       {/* board-mounted components */}
@@ -147,6 +196,8 @@ export default function LayoutCanvas({ schematic, layout, model, selectedPart, h
             b={ordered[1].at!}
             hi={isHi(pl.part)}
             selected={pl.part === selectedPart}
+            looks={looks}
+            mark={partColors?.get(pl.part)}
           />
         );
       })}
@@ -247,19 +298,24 @@ function FixtureView({
   selected,
   highlightTerms,
   labelOnly,
+  looks,
+  mark,
 }: {
   f: Fixture;
   hi: boolean;
   selected: boolean;
   highlightTerms?: Set<string>;
+  looks?: PartLooks;
+  /** Review-state colour, drawn as a ring around the fixture */
+  mark?: string;
   /** Render only the name label (the top text layer), or everything but it */
   labelOnly?: boolean;
 }) {
   const cx = P(f.x);
   const cy = P(f.y);
   const r0 = f.rot ?? 0;
-  const stroke = selected ? "#2563eb" : hi ? "#d97706" : "#292524";
-  const sw = selected || hi ? 5 : 2;
+  const stroke = selected ? "#2563eb" : hi ? "#d97706" : (mark ?? "#292524");
+  const sw = selected || hi ? 5 : mark ? 4 : 2;
   /** terminal offsets with the fixture's rotation applied (inches) */
   const terms = Object.entries(fixtureTerminals(f)).map(([name, [dx, dy]]) => [name, rot(dx, dy, r0)] as [string, [number, number]]);
   const at = (name: string) => terms.find((t) => t[0] === name)?.[1] ?? [0, 0];
@@ -368,7 +424,14 @@ function FixtureView({
     case "jacksw":
       body = (
         <>
-          {rotated(<rect x={cx - 25} y={cy - 30} width={50} height={60} rx={6} fill="#a8a29e" stroke={stroke} strokeWidth={sw} />)}
+          {looks?.lookJack === "cliff"
+            ? rotated(
+                <>
+                  <rect x={cx - 24} y={cy - 24} width={48} height={48} rx={4} fill="#292524" stroke={stroke} strokeWidth={sw} />
+                  <circle cx={cx} cy={cy} r={11} fill="#57534e" stroke="#a8a29e" strokeWidth={1.5} />
+                </>,
+              )
+            : rotated(<rect x={cx - 25} y={cy - 30} width={50} height={60} rx={6} fill="#a8a29e" stroke={stroke} strokeWidth={sw} />)}
           {terms.map(([name]) => termDot(name, aboveLabel(name, name === "tip" ? "T" : name === "sleeve" ? "S" : "SW")))}
         </>
       );
@@ -438,7 +501,26 @@ function FixtureView({
   );
 }
 
-function ComponentBody({ part, a, b, hi, selected, labelOnly }: { part: Part; a: Pt; b: Pt; hi: boolean; selected: boolean; labelOnly?: boolean }) {
+function ComponentBody({
+  part,
+  a,
+  b,
+  hi,
+  selected,
+  labelOnly,
+  looks,
+  mark,
+}: {
+  part: Part;
+  a: Pt;
+  b: Pt;
+  hi: boolean;
+  selected: boolean;
+  labelOnly?: boolean;
+  looks?: PartLooks;
+  mark?: string;
+}) {
+  const lk = looks ?? { lookResistor: "carbon-comp", lookFilm: "orange-drop", lookEcap: "blue", lookJack: "switchcraft" };
   const ax = P(a.x), ay = P(a.y), bx = P(b.x), by = P(b.y);
   const dist = Math.hypot(bx - ax, by - ay);
   const ang = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
@@ -447,8 +529,13 @@ function ComponentBody({ part, a, b, hi, selected, labelOnly }: { part: Part; a:
   const kind = part.kind;
   const len = Math.min(dist * 0.62, kind === "ecap" ? 60 : fiveW ? 58 : 42);
   const thick = kind === "ecap" ? 26 : kind === "capacitor" ? 20 : fiveW ? 18 : 12;
-  const ring = selected ? "#2563eb" : hi ? "#f59e0b" : "transparent";
-  const bands = kind === "resistor" && !fiveW ? resistorBands(part.value) : null;
+  const ring = selected ? "#2563eb" : hi ? "#f59e0b" : (mark ?? "transparent");
+  const bands = kind === "resistor" && !fiveW ? (lk.lookResistor === "metal-film" ? resistorBands5(part.value) : resistorBands(part.value)) : null;
+  const mica = kind === "capacitor" && (farads(part) ?? 1) < 1e-9;
+  const film = FILM[lk.lookFilm];
+  const ecap = ECAP[lk.lookEcap];
+  const resFill = fiveW ? "#f5f5f4" : lk.lookResistor === "metal-film" ? "#6b9bd8" : lk.lookResistor === "carbon-film" ? "#e3c79a" : "#a87b52";
+  const dogbone = !fiveW && lk.lookResistor !== "carbon-comp";
   const vertical = Math.abs(Math.abs(ang) - 90) < 30;
 
   if (labelOnly)
@@ -475,19 +562,32 @@ function ComponentBody({ part, a, b, hi, selected, labelOnly }: { part: Part; a:
         <rect x={-len / 2 - 6} y={-thick / 2 - 6} width={len + 12} height={thick + 12} rx={8} fill="transparent" stroke={ring} strokeWidth={4} />
         {kind === "resistor" && (
           <>
-            <rect x={-len / 2} y={-thick / 2} width={len} height={thick} rx={thick / 2.5} fill={fiveW ? "#f5f5f4" : "#d9c39a"} stroke="#78716c" strokeWidth={1.2} />
-            {bands?.map((c, i) => (
-              <rect key={i} x={-len / 2 + 7 + i * ((len - 18) / 4) + (i === 3 ? 5 : 0)} y={-thick / 2} width={3.5} height={thick} fill={c} />
-            ))}
+            {dogbone && (
+              <>
+                <rect x={-len / 2} y={-thick / 2 - 1.5} width={9} height={thick + 3} rx={4} fill={resFill} stroke="#78716c" strokeWidth={1.2} />
+                <rect x={len / 2 - 9} y={-thick / 2 - 1.5} width={9} height={thick + 3} rx={4} fill={resFill} stroke="#78716c" strokeWidth={1.2} />
+              </>
+            )}
+            <rect x={-len / 2 + (dogbone ? 3 : 0)} y={-thick / 2} width={len - (dogbone ? 6 : 0)} height={thick} rx={dogbone ? 3 : thick / 2.2} fill={resFill} stroke="#78716c" strokeWidth={1.2} />
+            {bands?.map((c, i) => {
+              const n = bands.length;
+              const step = (len - 18) / n;
+              return <rect key={i} x={-len / 2 + 7 + i * step + (i === n - 1 ? 4 : 0)} y={-thick / 2} width={n === 5 ? 3 : 3.5} height={thick} fill={c} />;
+            })}
           </>
         )}
-        {kind === "capacitor" && <rect x={-len / 2} y={-thick / 2} width={len} height={thick} rx={7} fill="#ea7a2b" stroke="#9a3412" strokeWidth={1.2} />}
+        {kind === "capacitor" &&
+          (mica ? (
+            <rect x={-len / 2.6} y={-thick / 2} width={len / 1.3} height={thick} rx={5} fill="#b8bcc2" stroke="#57534e" strokeWidth={1.2} />
+          ) : (
+            <rect x={-len / 2} y={-thick / 2} width={len} height={thick} rx={film.rx} fill={film.fill} stroke={film.edge} strokeWidth={1.2} />
+          ))}
         {kind === "ecap" && (
           <>
-            <rect x={-len / 2} y={-thick / 2} width={len} height={thick} rx={5} fill="#1e3a8a" stroke="#0f172a" strokeWidth={1.2} />
+            <rect x={-len / 2} y={-thick / 2} width={len} height={thick} rx={5} fill={ecap.fill} stroke="#0f172a" strokeWidth={1.2} />
             {/* stripe marks the NEGATIVE end */}
-            <rect x={len / 2 - 14} y={-thick / 2} width={9} height={thick} fill="#cbd5e1" />
-            <text x={-len / 2 + 9} y={5} fontSize={14} fontWeight={800} fill="#f8fafc" transform={vertical ? `rotate(${-ang}, ${-len / 2 + 9}, 0)` : undefined} textAnchor="middle">
+            <rect x={len / 2 - 14} y={-thick / 2} width={9} height={thick} fill={ecap.stripe} />
+            <text x={-len / 2 + 9} y={5} fontSize={14} fontWeight={800} fill={ecap.text} transform={vertical ? `rotate(${-ang}, ${-len / 2 + 9}, 0)` : undefined} textAnchor="middle">
               +
             </text>
           </>

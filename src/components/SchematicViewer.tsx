@@ -4,6 +4,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import type { Schematic } from "@/lib/schematic/types";
 import { usePrefs } from "@/lib/prefs";
+import PartLooksPicker from "./PartLooksPicker";
 import type { Layout } from "@/lib/layout/types";
 import { computeNets, describePin, splitRef } from "@/lib/schematic/geometry";
 import { buildLayoutModel, describeTerminal } from "@/lib/layout/geometry";
@@ -189,6 +190,8 @@ export default function SchematicViewer({
       highlightTerms={hi.lTerms}
       highlightParts={hi.lParts}
       onTap={onLayoutTap}
+      partColors={reviewColors}
+      focusPart={part?.id}
     />
   );
 
@@ -278,12 +281,17 @@ export default function SchematicViewer({
         <p className="mt-2 text-xs text-stone-500">
           Tap a part for details. Tap a wire to trace everything connected to it{layout ? " (it highlights in both views)" : ""}. Scroll or pinch to zoom, drag to pan.
         </p>
-        {review && view !== "layout" && (
+        {review && (
           <div className="mt-1">
             <ReviewLegend />
           </div>
         )}
-        {view !== "schematic" && layout && <WireLegend layout={layout} />}
+        {view !== "schematic" && layout && (
+          <>
+            <WireLegend layout={layout} />
+            <PartLooksPicker className="mt-2" />
+          </>
+        )}
       </div>
 
       <aside className="lg:w-96 shrink-0 rounded-lg border border-stone-200 bg-white p-4 lg:max-h-[78vh] lg:overflow-y-auto">
@@ -294,6 +302,7 @@ export default function SchematicViewer({
             catalog={catalog}
             selectedPart={part?.id}
             onSelectPart={(id) => setSel(id ? { type: "part", id } : null)}
+            wiring={view === "layout"}
           />
         ) : sel?.type === "issues" && model ? (
           <div className="space-y-3 text-sm">

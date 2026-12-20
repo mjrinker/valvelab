@@ -14,11 +14,48 @@ export interface Prefs extends DisplayPrefs {
   renumberOrder: "columns" | "rows";
   /** Order parts come up in review mode */
   reviewOrder: ReviewOrder;
+  /** How parts look in wiring diagrams (and, later, which kind the parts list prices) */
+  lookResistor: "carbon-comp" | "carbon-film" | "metal-film";
+  lookFilm: "orange-drop" | "mallory" | "mustard" | "blue-molded";
+  lookEcap: "blue" | "black" | "silver";
+  lookJack: "switchcraft" | "cliff";
 }
+
+export type PartLooks = Pick<Prefs, "lookResistor" | "lookFilm" | "lookEcap" | "lookJack">;
+
+/** The choices for each, with labels, for pickers. */
+export const LOOK_OPTIONS = {
+  lookResistor: [
+    { value: "carbon-comp", label: "Carbon composition (vintage, e.g. Allen-Bradley)" },
+    { value: "carbon-film", label: "Carbon film" },
+    { value: "metal-film", label: "Metal film (1%, five bands)" },
+  ],
+  lookFilm: [
+    { value: "orange-drop", label: "Orange Drop (Sprague 715P/716P)" },
+    { value: "mallory", label: "Yellow Mallory 150" },
+    { value: "mustard", label: "Mustard (Philips)" },
+    { value: "blue-molded", label: "Blue molded (vintage Fender)" },
+  ],
+  lookEcap: [
+    { value: "blue", label: "Blue sleeve (F&T style)" },
+    { value: "black", label: "Black sleeve" },
+    { value: "silver", label: "Silver can (Sprague Atom style)" },
+  ],
+  lookJack: [
+    { value: "switchcraft", label: "Switchcraft (open frame, vintage Fender)" },
+    { value: "cliff", label: "Cliff (enclosed, UK style)" },
+  ],
+} as const;
 
 export type ReviewOrder = "signal-then-power-back" | "signal-then-power" | "power-then-signal" | "columns" | "rows" | "alpha";
 
-export const DEFAULT_PREFS: Prefs = { ...DEFAULT_DISPLAY, showVoltages: true, showPinNumbers: true, renumberOrder: "columns", reviewOrder: "signal-then-power-back" };
+export const DEFAULT_PREFS: Prefs = { ...DEFAULT_DISPLAY, showVoltages: true, showPinNumbers: true, renumberOrder: "columns",
+  reviewOrder: "signal-then-power-back",
+  lookResistor: "carbon-comp",
+  lookFilm: "orange-drop",
+  lookEcap: "blue",
+  lookJack: "switchcraft",
+};
 
 const KEY = "valvelab.prefs.v1";
 const listeners = new Set<() => void>();
@@ -36,6 +73,10 @@ function clean(x: unknown): Partial<Prefs> {
     ...pick("showPinNumbers", [true, false]),
     ...pick("renumberOrder", ["columns", "rows"]),
     ...pick("reviewOrder", ["signal-then-power-back", "signal-then-power", "power-then-signal", "columns", "rows", "alpha"]),
+    ...pick("lookResistor", LOOK_OPTIONS.lookResistor.map((o) => o.value)),
+    ...pick("lookFilm", LOOK_OPTIONS.lookFilm.map((o) => o.value)),
+    ...pick("lookEcap", LOOK_OPTIONS.lookEcap.map((o) => o.value)),
+    ...pick("lookJack", LOOK_OPTIONS.lookJack.map((o) => o.value)),
   } as Partial<Prefs>;
 }
 

@@ -5,13 +5,14 @@ import type { Part, Schematic } from "@/lib/schematic/types";
 import { getSupabase } from "@/lib/supabase/client";
 
 /** What a reviewer says is wrong with a part. */
-export type IssueField = "value" | "rating" | "connection" | "missing" | "other";
+export type IssueField = "value" | "rating" | "connection" | "missing" | "layout" | "other";
 
 export const ISSUE_FIELDS: { id: IssueField; label: string }[] = [
   { id: "value", label: "Wrong value" },
   { id: "rating", label: "Wrong rating (watts / volts)" },
   { id: "connection", label: "Connected wrong" },
   { id: "missing", label: "Shouldn't be here / something missing nearby" },
+  { id: "layout", label: "Wrong in the wiring diagram (placement or wires)" },
   { id: "other", label: "Something else" },
 ];
 
