@@ -11,6 +11,9 @@ import { withMods } from "@/lib/schematic/mods";
 const TABS = ["Schematic", "Wiring", "Listen", "Build guide", "Parts", "Biasing", "Mods"] as const;
 type Tab = (typeof TABS)[number];
 
+/** Amps that can be played live: checked to run comfortably within real time. */
+const LIVE_AMPS = new Set(["fender-champ-5f1"]);
+
 export default function AmpTabs({ amp, revision }: { amp: AmpEntry; revision: number }) {
   const [tab, setTab] = useState<Tab>("Schematic");
   // Mods (by index) switched on in the schematic view; shared with the Mods tab.
@@ -59,7 +62,7 @@ export default function AmpTabs({ amp, revision }: { amp: AmpEntry; revision: nu
           catalog={modded ? undefined : { amp, revision }}
         />
       )}
-      {tab === "Listen" && <AmpListen key={on.join(",")} schematic={modded ? withMods(amp.schematic, amp.mods, on) : amp.schematic} name={amp.name} />}
+      {tab === "Listen" && <AmpListen key={on.join(",")} schematic={modded ? withMods(amp.schematic, amp.mods, on) : amp.schematic} name={amp.name} live={LIVE_AMPS.has(amp.slug)} />}
       {tab === "Build guide" && <BuildGuide amp={amp} />}
       {tab === "Parts" && <Parts amp={amp} />}
       {tab === "Biasing" && (

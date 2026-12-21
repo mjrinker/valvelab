@@ -264,6 +264,8 @@ struct Solver {
     dv: Vec<f64>,
     y: Vec<f64>,
     have_lu: bool,
+    /// Newton iterations allowed per step (fewer when playing live, to bound the time)
+    max_iter: u32,
     iterations: f64,
     factorizations: f64,
     unconverged: f64,
@@ -384,10 +386,10 @@ impl Solver {
             self.vport[q] = self.p[q] + dot(&self.k[q * d..(q + 1) * d], &self.cur);
         }
 
-        let mut it = 0;
+        let mut it: u32 = 0;
         let mut use_old = self.have_lu;
         let mut last_err = f64::INFINITY;
-        while it < 60 {
+        while it < self.max_iter {
             self.eval_devices(!use_old);
             let mut err: f64 = 0.0;
             for r in 0..d {
@@ -435,7 +437,7 @@ impl Solver {
             it += 1;
         }
         self.iterations += it as f64;
-        if it >= 60 {
+        if it >= self.max_iter {
             self.unconverged += 1.0;
         }
 
@@ -572,6 +574,7 @@ pub unsafe extern "C" fn init(cfg: *const f64, len: u32) -> u32 {
         dv: vec![0.0; m],
         y: vec![0.0; ny],
         have_lu: false,
+        max_iter: 60,
         iterations: 0.0,
         factorizations: 0.0,
         unconverged: 0.0,
@@ -640,6 +643,46 @@ pub extern "C" fn rest(h: u32) {
     let s = solver(h);
     s.cap_i.iter_mut().for_each(|x| *x = 0.0);
     s.coil_v.iter_mut().for_each(|x| *x = 0.0);
+}
+
+/// Limits the Newton iterations per step (60 unless set).
+#[no_mangle]
+pub extern "C" fn set_max_iter(h: u32, n: u32) {
+    solver(h).max_iter = n;
+}
+
+/// How many f64s `save_state` writes.
+#[no_mangle]
+pub extern "C" fn state_len(h: u32) -> u32 {
+    let s = solver(h);
+    (2 * s.cap_v.len() + 2 * s.coil_i.len() + s.d) as u32
+}
+
+/// Writes the circuit's state (capacitor voltage and current, inductor current and
+/// voltage, tube currents), so another instance can carry on from the same moment.
+#[no_mangle]
+pub unsafe extern "C" fn save_state(h: u32, buf: *mut f64) {
+    let s = solver(h);
+    let b = slice::from_raw_parts_mut(buf, state_len(h) as usize);
+    let mut at = 0;
+    for a in [&s.cap_v, &s.cap_i, &s.coil_i, &s.coil_v, &s.cur] {
+        b[at..at + a.len()].copy_from_slice(a);
+        at += a.len();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn load_state(h: u32, buf: *const f64) {
+    let n = state_len(h) as usize;
+    let s = solver(h);
+    let b = slice::from_raw_parts(buf, n);
+    let mut at = 0;
+    for a in [&mut s.cap_v, &mut s.cap_i, &mut s.coil_i, &mut s.coil_v, &mut s.cur] {
+        let n = a.len();
+        a.copy_from_slice(&b[at..at + n]);
+        at += n;
+    }
+    s.have_lu = false;
 }
 
 /// 0: Newton iterations, 1: factorisations, 2: steps that hit the iteration limit

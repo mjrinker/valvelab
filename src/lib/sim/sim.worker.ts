@@ -2,7 +2,7 @@
 /** Runs the amp simulation off the main thread. */
 import type { Schematic } from "../schematic/types";
 import type { SimSettings } from "./netlist";
-import { buildPhased, renderCircuit } from "./render";
+import { buildPhased, prepareLive, renderCircuit, type LiveAmp } from "./render";
 import { finish, peakOf } from "./dsp";
 
 export type SimRequest = {
@@ -17,17 +17,24 @@ export type SimRequest = {
   quick: boolean;
 };
 
+/** Gets a circuit ready to play live. */
+export type LiveRequest = { type: "live"; schematic: Schematic; settings: SimSettings; fs: number; cabinet: boolean };
+
 export type SimMessage =
+  | { type: "live"; amp: LiveAmp }
   | { type: "progress"; done: number; total: number }
   | { type: "done"; audio: Float32Array; peakVolts: number; seconds: number; supplies: { name: string; volts: number; target?: number }[]; warnings: string[] }
   | { type: "error"; message: string };
 
 const post = (m: SimMessage, transfer: Transferable[] = []) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m, transfer);
 
-self.onmessage = async (e: MessageEvent<SimRequest>) => {
+self.onmessage = async (e: MessageEvent<SimRequest | LiveRequest>) => {
   const r = e.data;
-  if (r.type !== "render") return;
   try {
+    if (r.type === "live") {
+      post({ type: "live", amp: await prepareLive(r.schematic, r.settings, r.fs, r.cabinet) });
+      return;
+    }
     const circuit = await buildPhased(r.schematic, r.settings);
     let last = 0;
     const res = await renderCircuit(circuit, r.samples, r.fs, {

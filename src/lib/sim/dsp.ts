@@ -59,7 +59,7 @@ export function encodeWav(samples: Float32Array, fs: number): ArrayBuffer {
   return buf;
 }
 
-type Biquad = [number, number, number, number, number];
+export type Biquad = [number, number, number, number, number];
 
 /** RBJ cookbook biquads, normalised: [b0, b1, b2, a1, a2]. */
 function biquad(type: "hp" | "lp" | "peak", f: number, q: number, fs: number, gainDb = 0): Biquad {
@@ -107,20 +107,26 @@ function filter(x: Float32Array, stages: Biquad[]): Float32Array {
  * treble roll-off of a guitar speaker. Without it the raw output sounds fizzy.
  */
 export function cabinet(x: Float32Array, fs: number): Float32Array {
-  return filter(x, [
+  return filter(x, cabinetStages(fs));
+}
+
+export function cabinetStages(fs: number): Biquad[] {
+  return [
     biquad("hp", 75, 0.7, fs),
     biquad("peak", 110, 1.2, fs, 3),
     biquad("peak", 450, 1, fs, -2.5),
     biquad("peak", 2500, 1.2, fs, 3),
     biquad("lp", 5000, 0.7, fs),
     biquad("lp", 6500, 0.6, fs),
-  ]);
+  ];
 }
 
 /** Removes DC (the output can carry a small offset) with a 10 Hz high-pass. */
 export function dcBlock(x: Float32Array, fs: number): Float32Array {
-  return filter(x, [biquad("hp", 10, 0.7, fs)]);
+  return filter(x, dcStages(fs));
 }
+
+export const dcStages = (fs: number): Biquad[] => [biquad("hp", 10, 0.7, fs)];
 
 export function peakOf(x: Float32Array): number {
   let p = 0;

@@ -6,7 +6,8 @@
  */
 import { buildCircuit, type SimCircuit, type SimSettings } from "./netlist";
 import { AmpSolver } from "./solver";
-import { loadSolverWasm, type SolverWasm } from "./wasm";
+import { loadSolverWasm, solverWasmBytes, type SolverWasm } from "./wasm";
+import { cabinetStages, dcStages, type Biquad } from "./dsp";
 import type { Schematic } from "../schematic/types";
 
 export interface RenderOptions {
@@ -51,6 +52,9 @@ function lowpass(taps: number, cutoff: number): Float64Array {
   for (let i = 0; i < taps; i++) h[i] /= sum;
   return h;
 }
+
+/** The filter that brings the oversampled output back down. */
+const decimator = (os: number) => (os > 1 ? lowpass(15 * os + 1, 0.45 / os) : new Float64Array([1]));
 
 /** Builds the solver and brings it to its idle operating point. */
 export function prepare(c: SimCircuit, wasm?: SolverWasm | null): { solver: AmpSolver; supplies: RenderResult["supplies"] } {
@@ -114,7 +118,7 @@ export async function renderCircuit(c: SimCircuit, samples: Float32Array, fs: nu
   const [it0, fz0, un0] = solver.counters();
 
   const N = samples.length;
-  const fir = os > 1 ? lowpass(15 * os + 1, 0.45 / os) : new Float64Array([1]);
+  const fir = decimator(os);
   const T = fir.length;
   const ring = new Float64Array(T);
   let rp = 0;
@@ -166,6 +170,34 @@ export async function renderCircuit(c: SimCircuit, samples: Float32Array, fs: nu
     unconverged: un1 - un0,
     engine: wasm ? "wasm" : "ts",
   };
+}
+
+/** A settled circuit plus its filters, ready for public/amp-live-worklet.js to play. */
+export interface LiveAmp {
+  wasm: Uint8Array;
+  cfg: Float64Array;
+  step: Float64Array;
+  state: Float64Array;
+  /** Sample rate it was prepared for, and oversampling factor */
+  fs: number;
+  os: number;
+  fir: Float64Array;
+  /** Filters after the amp: DC removal and, if wanted, the speaker cabinet */
+  filters: Biquad[];
+}
+
+/** Settles the circuit at its idle point and packs it for the audio thread. */
+export async function prepareLive(schematic: Schematic, settings: SimSettings, fs: number, cabinet: boolean): Promise<LiveAmp> {
+  const wasm = await loadSolverWasm();
+  if (!wasm) throw new Error("This browser can’t run the live amp (it needs WebAssembly with SIMD).");
+  const os = 2;
+  const { solver } = prepare(await buildPhased(schematic, settings), wasm);
+  solver.setStep(1 / (fs * os), "trap");
+  const quiet = Math.round(0.02 * fs * os);
+  solver.process(new Float64Array(quiet), new Float64Array(quiet));
+  const snap = solver.snapshot();
+  solver.dispose();
+  return { ...snap, wasm: solverWasmBytes(), fs, os, fir: decimator(os), filters: [...dcStages(fs), ...(cabinet ? cabinetStages(fs) : [])] };
 }
 
 export async function render(schematic: Schematic, settings: SimSettings, samples: Float32Array, fs: number, opts?: RenderOptions) {

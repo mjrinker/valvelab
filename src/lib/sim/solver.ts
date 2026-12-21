@@ -414,6 +414,18 @@ export class AmpSolver {
    * the first setStep or settle; the circuit's state then lives there.
    */
   useWasm(w: SolverWasm) {
+    const cfg = this.wasmConfig();
+    const p = w.alloc(cfg.length);
+    w.f64(p, cfg.length).set(cfg);
+    const handle = w.init(p, cfg.length);
+    w.dealloc(p, cfg.length);
+    const bufLen = Math.max(4096, 2 + this.m * this.d + this.m * this.nu + this.ny * this.nu + this.ny * this.d, w.state_len(handle));
+    this.wasm = { w, handle, buf: w.alloc(bufLen), bufLen };
+    if (this.h) this.loadWasmStep();
+  }
+
+  /** The circuit packed for the WebAssembly `init`. */
+  private wasmConfig(): Float64Array {
     const cfg: number[] = [this.d, this.m, this.nu, this.ny, this.caps.length, this.coils.length, this.devs.length, this.supplies.length];
     for (const c of this.caps) cfg.push(c.c);
     for (const cg of this.coils) cfg.push(cg.a.length, ...cg.gamma);
@@ -426,26 +438,36 @@ export class AmpSolver {
       o0 += dv.outs.length;
     }
     cfg.push(...this.rowQ0, ...this.rowQ1, ...this.supplies.map((s) => s.volts / s.r));
-    const p = w.alloc(cfg.length);
-    w.f64(p, cfg.length).set(cfg);
-    const handle = w.init(p, cfg.length);
-    w.dealloc(p, cfg.length);
-    const bufLen = Math.max(4096, 2 + this.m * this.d + this.m * this.nu + this.ny * this.nu + this.ny * this.d);
-    this.wasm = { w, handle, buf: w.alloc(bufLen), bufLen };
-    if (this.h) this.loadWasmStep();
+    return Float64Array.from(cfg);
+  }
+
+  /** The time step's matrices packed for the WebAssembly `load_step`. */
+  private wasmStep(): Float64Array {
+    const parts = [this.K, this.Pu, this.Yu, this.Yi];
+    const v = new Float64Array(2 + parts.reduce((s, a) => s + a.length, 0));
+    v[0] = this.h;
+    v[1] = this.method === "trap" ? 1 : 0;
+    let at = 2;
+    for (const a of parts) {
+      v.set(a, at);
+      at += a.length;
+    }
+    return v;
   }
 
   private loadWasmStep() {
     const { w, handle, buf } = this.wasm!;
-    const v = w.f64(buf, this.wasm!.bufLen);
-    v[0] = this.h;
-    v[1] = this.method === "trap" ? 1 : 0;
-    let at = 2;
-    for (const a of [this.K, this.Pu, this.Yu, this.Yi]) {
-      v.set(a, at);
-      at += a.length;
-    }
+    const v = this.wasmStep();
+    w.f64(buf, v.length).set(v);
     w.load_step(handle, buf);
+  }
+
+  /** Everything another WebAssembly instance needs to carry on from this moment. */
+  snapshot(): { cfg: Float64Array; step: Float64Array; state: Float64Array } {
+    if (!this.wasm) throw new Error("Snapshots need the WebAssembly solver.");
+    const { w, handle, buf } = this.wasm;
+    w.save_state(handle, buf);
+    return { cfg: this.wasmConfig(), step: this.wasmStep(), state: w.f64(buf, w.state_len(handle)).slice() };
   }
 
   /** Frees the WebAssembly side, if any. */

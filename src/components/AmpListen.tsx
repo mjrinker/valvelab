@@ -5,6 +5,7 @@ import type { Schematic } from "@/lib/schematic/types";
 import { buildCircuit, toSpice, type SimControl } from "@/lib/sim/netlist";
 import { encodeWav, peakOf } from "@/lib/sim/dsp";
 import { testRiff } from "@/lib/sim/test-signal";
+import AmpLive from "./AmpLive";
 import type { SimMessage, SimRequest } from "@/lib/sim/sim.worker";
 
 const FS = 48000;
@@ -45,7 +46,16 @@ const wavUrl = (x: Float32Array) => URL.createObjectURL(new Blob([encodeWav(x, F
  * part in the browser. Upload a clean (direct-in) recording, record one, or use
  * the built-in riff.
  */
-export default function AmpListen({ schematic, name }: { schematic: Schematic; name: string }) {
+export default function AmpListen({
+  schematic,
+  name,
+  live = false,
+}: {
+  schematic: Schematic;
+  name: string;
+  /** Offer playing live (only for amps light enough to run in real time) */
+  live?: boolean;
+}) {
   const probe = useMemo(() => {
     try {
       return { circuit: buildCircuit(schematic) };
@@ -66,6 +76,7 @@ export default function AmpListen({ schematic, name }: { schematic: Schematic; n
   const [loadError, setLoadError] = useState<string | null>(null);
   const worker = useRef<Worker | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  const [playing, setPlaying] = useState(false);
 
   useEffect(() => () => worker.current?.terminate(), []);
   const renderStart = status.s === "rendering" ? status.started : 0;
@@ -141,7 +152,7 @@ export default function AmpListen({ schematic, name }: { schematic: Schematic; n
       const m = e.data;
       if (m.type === "progress") setStatus({ s: "rendering", pct: m.done / m.total, started });
       else if (m.type === "error") setStatus({ s: "error", message: m.message });
-      else {
+      else if (m.type === "done") {
         setStatus({ s: "done", url: wavUrl(m.audio), seconds: m.seconds, peakVolts: m.peakVolts, warnings: m.warnings, supplies: m.supplies });
         w.terminate();
       }
@@ -212,8 +223,8 @@ export default function AmpListen({ schematic, name }: { schematic: Schematic; n
           )}
         </section>
 
-        <section className="space-y-3">
-          <h3 className="font-bold">2. Settings</h3>
+        <fieldset disabled={playing} className="space-y-3 disabled:opacity-60">
+          <h3 className="font-bold">2. Settings{playing ? " (fixed while playing live)" : ""}</h3>
           {c.inputs.length > 1 && (
             <label className="flex items-center gap-2 text-sm">
               <span className="w-28 text-stone-600">Input</span>
@@ -262,7 +273,7 @@ export default function AmpListen({ schematic, name }: { schematic: Schematic; n
             <input type="checkbox" checked={quick} onChange={(e) => setQuick(e.target.checked)} />
             Quick preview (about 1.5× as fast; a little harsher when the amp distorts)
           </label>
-        </section>
+        </fieldset>
 
         <section className="space-y-2">
           <h3 className="font-bold">3. Listen</h3>
@@ -272,7 +283,7 @@ export default function AmpListen({ schematic, name }: { schematic: Schematic; n
                 Stop
               </button>
             ) : (
-              <button onClick={render} disabled={!clip} className="rounded-md bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-40">
+              <button onClick={render} disabled={!clip || playing} className="rounded-md bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-40">
                 Play it through the {name}
               </button>
             )}
@@ -310,6 +321,10 @@ export default function AmpListen({ schematic, name }: { schematic: Schematic; n
             </div>
           )}
         </section>
+
+        {live && (
+          <AmpLive schematic={schematic} settings={{ knobs, switches, input: input || undefined }} cabinet={cabinet} name={name} disabled={busy || !!recording} onActive={setPlaying} />
+        )}
       </div>
       <aside className="space-y-2 rounded-lg border border-stone-200 bg-white p-4 text-sm text-stone-600">
         <h3 className="font-bold text-stone-900">How this works</h3>
