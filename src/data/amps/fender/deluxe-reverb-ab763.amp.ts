@@ -55,10 +55,10 @@ function pinAt(ref: string): { x: number; y: number; dx: number; dy: number } {
   return { x: part.x + ox, y: part.y + oy, dx: horiz ? Math.sign(ox) : 0, dy: horiz ? 0 : Math.sign(oy) };
 }
 /** net label just outside a pin */
-function L(ref: string, label: string, voltage?: string, dist = 20) {
+function L(ref: string, label: string, voltage?: string, dist = 20, nid?: string) {
   const a = pinAt(ref);
   const rot: Rotation = a.dx > 0 ? 0 : a.dx < 0 ? 180 : a.dy > 0 ? 90 : 270;
-  const id = `N${++ln}`;
+  const id = nid ?? `N${++ln}`;
   p("netlabel", id, a.x + a.dx * dist, a.y + a.dy * dist, rot, { label, voltages: voltage ? { net: voltage } : undefined });
   w(ref, `${id}.n`);
 }
@@ -268,15 +268,15 @@ L("R37.1", "V7 g"); L("R37.2", "BIAS", "-35V");
 p("resistor", "R38", 2980, 540, 90, { ref: "R38", value: "220K", rating: "5%", role: "V8 grid resistor, returned to the -35V bias line." });
 L("R38.1", "V8 g"); L("R38.2", "BIAS", "-35V");
 p("resistor", "R39", 3100, 200, 0, { ref: "R39", value: "1500", role: "V7 grid stopper." });
-L("R39.1", "V7 g"); L("R39.2", "V7 G1");
+L("R39.1", "V7 g", undefined, 20, "NR39a"); L("R39.2", "V7 G1", undefined, 20, "NR39b");
 p("resistor", "R40", 3100, 440, 0, { ref: "R40", value: "1500", role: "V8 grid stopper." });
-L("R40.1", "V8 g"); L("R40.2", "V8 G1");
+L("R40.1", "V8 g", undefined, 20, "NR40a"); L("R40.2", "V8 G1", undefined, 20, "NR40b");
 
 /* ================= Output stage ================= */
 p("pentode", "V7", 3300, 200, 0, { ref: "V7", value: "6V6GT", role: "Push-pull output tube, fixed bias.", pinNums: { P: "3", G1: "5", G2: "4", K: "8" }, voltages: { P: "+415V", G2: "+415V" } });
 p("pentode", "V8", 3300, 440, 0, { ref: "V8", value: "6V6GT", role: "Push-pull output tube, fixed bias.", pinNums: { P: "3", G1: "5", G2: "4", K: "8" }, voltages: { P: "+415V", G2: "+415V" } });
-L("V7.G1", "V7 G1"); L("V7.P", "OT P1"); G("V7.K"); L("V7.G2", "V7 G2");
-L("V8.G1", "V8 G1"); L("V8.P", "OT P2"); G("V8.K"); L("V8.G2", "V8 G2");
+L("V7.G1", "V7 G1", undefined, 20, "NV7G"); L("V7.P", "OT P1"); G("V7.K"); L("V7.G2", "V7 G2");
+L("V8.G1", "V8 G1", undefined, 20, "NV8G"); L("V8.P", "OT P2"); G("V8.K"); L("V8.G2", "V8 G2");
 p("resistor", "R41", 3460, 120, 90, { ref: "R41", value: "470", rating: "1W", role: "V7 screen resistor from node B." });
 L("R41.1", "B+2", "+415V"); L("R41.2", "V7 G2");
 p("resistor", "R42", 3460, 380, 90, { ref: "R42", value: "470", rating: "1W", role: "V8 screen resistor from node B." });
@@ -332,7 +332,7 @@ L("J8.T", "OSC d"); G("J8.S");
 p("switch", "FS2", 520, 1660, 0, { ref: "FS2", value: "Vibrato pedal", role: "Footswitch in the vibrato pedal (dashed on the drawing), across the pedal jack." });
 L("FS2.1", "OSC d"); G("FS2.2");
 p("triode", "V6b", 980, 1320, 0, { ref: "V6b", value: "12AX7", role: "Neon-lamp driver; grid fed from the oscillator's phase-shift node b.", pinNums: { P: "6", G: "7", K: "8" }, voltages: { P: "+345V", K: "+17.0V" } });
-L("V6b.G", "OSC b"); L("V6b.P", "LAMP"); L("V6b.K", "V6b K");
+L("V6b.G", "OSC b", undefined, 20, "NV6bG"); L("V6b.P", "LAMP"); L("V6b.K", "V6b K");
 p("resistor", "R49", 980, 1460, 90, { ref: "R49", value: "100K", role: "Lamp driver cathode resistor." });
 L("R49.1", "V6b K"); G("R49.2");
 p("ecap", "C27", 1050, 1460, 90, { ref: "C27", value: "25µF", rating: "25V", role: "Lamp driver cathode bypass." });
@@ -492,10 +492,12 @@ const entry: AmpEntry = {
     "The blackface Deluxe Reverb: Normal and Vibrato channels with treble, bass and volume each, spring reverb (12AT7 driver, 7025 recovery and mixer) on the Vibrato channel, optocoupler vibrato from a 12AX7 oscillator, a 12AT7 long-tail phase inverter and two fixed-bias 6V6GTs on a GZ34. About 22 watts.",
   verification: "needs-review",
   verificationNote:
-    "Transcribed from Fender's AB763 Deluxe Reverb schematic (page 1). The layout page (page 2) is not transcribed yet: the entry has no layout. The drawing has no tube pin numbers: the ones shown are typical assignments, not read from the source. Read as drawn and worth checking: the dry vibrato signal reaches the mixer grid (V4b) through 3.3M‖10pF, with the reverb pot's wiper through 470K and a 220K to ground on the same grid; the mixer output goes through .1µF to the vibrato node, then 220K to the PI input where the Normal channel's 220K also lands; the intensity pot's top is on the vibrato node. The 2.2M from the oscillator's pedal node returns to the negative bias supply (ahead of the 10K-L pot); the lamp driver's grid comes from the oscillator's phase-shift node b. Two 16µF caps sit at the rectifier ahead of the standby switch. The PT heater winding is drawn with three leads (\"to all 6.3V heaters and pilot light\"); only two are shown here. Node D carries no printed voltage. Check every value against the source before ordering parts.",
+    "Transcribed from Fender's AB763 Deluxe Reverb schematic (page 1). The layout page (page 2) is not transcribed yet: the entry has no layout. The drawing has no tube pin numbers: the ones shown are typical assignments, not read from the source. Read as drawn and worth checking: the dry vibrato signal reaches the mixer grid (V4b) through 3.3M‖10pF, with the reverb pot's wiper through 470K and a 220K to ground on the same grid; the mixer output goes through .1µF to the vibrato node, then 220K to the PI input where the Normal channel's 220K also lands; the intensity pot's top is on the vibrato node. The 2.2M from the oscillator's pedal node returns to the negative bias supply (ahead of the 10K-L pot); the lamp driver's grid comes from the oscillator's phase-shift node b. Two 16µF caps sit at the rectifier ahead of the standby switch. The PT heater winding is drawn with three leads (\"to all 6.3V heaters and pilot light\"); only two are shown here. Node D carries no printed voltage. The earlier AA763 Deluxe Reverb (AA763 BFRev1.pdf) is the same circuit with a few values changed; it is the \"AA763 version\" mod here rather than a separate entry (its layout page is not transcribed either). Check every value against the source before ordering parts.",
   sources: [
     { file: "Amps1/Fender/Deluxe/AB763 BFRev2.pdf", pages: "1", contains: ["schematic", "voltages", "notes"] },
     { file: "Amps1/Fender/Deluxe/AB763 BFRev2.pdf", pages: "2", contains: ["layout", "voltages"] },
+    { file: "Amps1/Fender/Deluxe/AA763 BFRev1.pdf", pages: "1", contains: ["schematic", "voltages", "notes"] },
+    { file: "Amps1/Fender/Deluxe/AA763 BFRev1.pdf", pages: "2", contains: ["layout", "voltages"] },
   ],
   specs: {
     power: "≈ 22W",
@@ -542,6 +544,25 @@ const entry: AmpEntry = {
     typicalGridBias: "-35V",
   }),
   mods: [
+    {
+      title: "AA763 version (earlier circuit)",
+      body: "Fender's earlier AA763 Deluxe Reverb drawing differs from the AB763 only in these values: .033µF (not .047) at the bottom of both bass pots, 4.7M (not 3.3M) in the dry path to the mixer, 27K (not 22K) PI tail resistor, 100K 5% on both PI plates (not 82K on the driven side), no 1500Ω grid stoppers on the 6V6s, and the neon-lamp driver's grid taken straight from the oscillator plate with a 56K cathode resistor (+5.0V) instead of 100K (+17.0V). Switch this on to see the AA763 circuit.",
+      patch: {
+        removeParts: ["R39", "R40", "NR39a", "NR39b", "NR40a", "NR40b"],
+        changeParts: [
+          { id: "C4", set: { value: ".033µF" } },
+          { id: "C9", set: { value: ".033µF" } },
+          { id: "R19", set: { value: "4.7M" } },
+          { id: "R31", set: { value: "27K" } },
+          { id: "R35", set: { value: "100K" } },
+          { id: "NV7G", set: { label: "V7 g" } },
+          { id: "NV8G", set: { label: "V8 g" } },
+          { id: "NV6bG", set: { label: "OSC P" } },
+          { id: "R49", set: { value: "56K" } },
+          { id: "V6b", set: { voltages: { P: "+345V", K: "+5.0V" } } },
+        ],
+      },
+    },
     { title: "Grounded cord, no death cap", body: "Fit a 3-prong cord or IEC inlet, bond earth to the chassis, and omit the ground switch and its .047µF cap (C29). This is a safety upgrade: do it on every build." },
   ],
   extraBom: standardHardware({
