@@ -31,8 +31,15 @@ Parked by the maintainer for the week of 2026-12-21.
   and renders in a Web Worker. The Champ renders about 4× faster than real time; big
   push-pull amps take 1.5–2.5 s per second of audio (Node; browsers are similar).
 - Speed-ups done: analytic tube derivatives, softplus lookup table, Newton reusing its
-  factored Jacobian across samples, state-space step. Next if needed: WebAssembly core,
-  solving preamp and power amp as separate stages. A 1× "Quick preview" option exists.
+  factored Jacobian across samples, state-space step, and the per-sample loop in Rust
+  compiled to WebAssembly with SIMD (wasm/ampsolver; `npm run build:wasm` regenerates
+  src/lib/sim/ampsolver-wasm.ts, which is committed so deploys don't need Rust). Big
+  push-pull amps now render at about real time. A 1× "Quick preview" option exists.
+  Tried and dropped: solving stage by stage (block Gauss–Seidel) was slower, because
+  feedback loops make the stages keep correcting each other.
+- Next for real time: hand-written exp/log approximations (exp and log are about 20% of
+  the time), an AudioWorklet that streams through the same WebAssembly module, then a
+  native plugin from the same Rust code.
 - Not yet modelled: power transformer and rectifier (ideal supply trimmed to the printed
   B+, with sag resistance), reverb tanks, vibrato/tremolo opto and neon blocks, tube
   interelectrode capacitance, output transformer saturation.

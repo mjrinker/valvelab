@@ -52,3 +52,4 @@ next-env.d.ts
 # Source prep (tools/prep): local virtualenv and output derived from source scans
 /tools/prep/.venv/
 /prep-out/
+wasm/ampsolver/target/

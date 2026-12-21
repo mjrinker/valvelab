@@ -11,7 +11,8 @@
     "validate": "tsx scripts/validate-catalog.mts",
     "catalog:migration": "npm run -s gen && tsx scripts/catalog-migration.mts",
     "catalog:pull": "tsx scripts/catalog-pull.mts",
-    "sim": "tsx scripts/sim-render.mts"
+    "sim": "tsx scripts/sim-render.mts",
+    "build:wasm": "tsx scripts/build-wasm.mts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

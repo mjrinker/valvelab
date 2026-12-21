@@ -166,6 +166,13 @@ function softplusTable(x: number) {
 export type TubeEval = (v: Float64Array, out: Float64Array, jac: Float64Array | null) => void;
 
 /** Triode. Ports: [Vgk, Vpk]. Currents: [plate, grid]. */
+/** The fitted constants the WebAssembly solver needs: [kg1, kg2, 1/mu, ex, kp, kvb]. */
+export function tubeConstants(m: Model): number[] {
+  if (m.type === "triode") return [fitTriode(m), 0, 1 / m.mu, m.ex, m.kp, m.kvb];
+  const [kg1, kg2] = fitPentode(m);
+  return [kg1, kg2, 1 / m.mu, m.ex, m.kp, m.kvb];
+}
+
 export function triode(m: TriodeModel): TubeEval {
   const kg1 = fitTriode(m);
   const inv = 1 / m.mu;

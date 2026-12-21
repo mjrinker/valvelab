@@ -6,6 +6,7 @@
  */
 import { buildCircuit, type SimCircuit, type SimSettings } from "./netlist";
 import { AmpSolver } from "./solver";
+import { loadSolverWasm, type SolverWasm } from "./wasm";
 import type { Schematic } from "../schematic/types";
 
 export interface RenderOptions {
@@ -13,6 +14,8 @@ export interface RenderOptions {
   inputPeak?: number;
   /** Oversampling factor (default 2) */
   oversample?: number;
+  /** Force the TypeScript solver instead of WebAssembly (for testing) */
+  engine?: "wasm" | "ts";
   onProgress?: (done: number, total: number) => void;
   signal?: AbortSignal;
 }
@@ -30,6 +33,7 @@ export interface RenderResult {
   factorizations: number;
   /** Steps where Newton's method hit its iteration limit */
   unconverged: number;
+  engine: "wasm" | "ts";
 }
 
 /** Windowed-sinc low-pass FIR, cutoff as a fraction of the sample rate. */
@@ -49,8 +53,9 @@ function lowpass(taps: number, cutoff: number): Float64Array {
 }
 
 /** Builds the solver and brings it to its idle operating point. */
-export function prepare(c: SimCircuit): { solver: AmpSolver; supplies: RenderResult["supplies"] } {
+export function prepare(c: SimCircuit, wasm?: SolverWasm | null): { solver: AmpSolver; supplies: RenderResult["supplies"] } {
   const solver = new AmpSolver(c);
+  if (wasm) solver.useWasm(wasm);
   solver.settle();
   for (let pass = 0; pass < 4; pass++) {
     let off = 0;
@@ -68,13 +73,18 @@ export function prepare(c: SimCircuit): { solver: AmpSolver; supplies: RenderRes
 }
 
 /** Output level for a small 400 Hz tone, or Infinity if the circuit runs away. */
-function smallSignalGain(c: SimCircuit): number {
-  const { solver } = prepare(c);
+function smallSignalGain(c: SimCircuit, wasm: SolverWasm | null): number {
+  const { solver } = prepare(c, wasm);
   const fs = 48000;
   solver.setStep(1 / fs, "trap");
+  const n = fs * 0.05;
+  const input = new Float64Array(n).map((_, i) => 0.005 * Math.sin((2 * Math.PI * 400 * i) / fs));
+  const out = new Float64Array(n);
+  solver.process(input, out);
+  solver.dispose();
   let sum = 0;
-  for (let i = 0; i < fs * 0.05; i++) {
-    const v = solver.step(0.005 * Math.sin((2 * Math.PI * 400 * i) / fs));
+  for (let i = 0; i < n; i++) {
+    const v = out[i];
     if (!isFinite(v) || Math.abs(v) > 1e4) return Infinity;
     if (i > fs * 0.03) sum += v * v;
   }
@@ -82,21 +92,26 @@ function smallSignalGain(c: SimCircuit): number {
 }
 
 /** Builds the circuit, with the output transformer phased for negative feedback. */
-export function buildPhased(schematic: Schematic, settings: SimSettings): SimCircuit {
+export async function buildPhased(schematic: Schematic, settings: SimSettings): Promise<SimCircuit> {
   const c = buildCircuit(schematic, settings);
   if (!c.feedback) return c;
+  const wasm = await loadSolverWasm();
   const flipped = buildCircuit(schematic, settings, true);
-  return smallSignalGain(flipped) < smallSignalGain(c) ? flipped : c;
+  return smallSignalGain(flipped, wasm) < smallSignalGain(c, wasm) ? flipped : c;
 }
 
 export async function renderCircuit(c: SimCircuit, samples: Float32Array, fs: number, opts: RenderOptions = {}): Promise<RenderResult> {
   const started = Date.now();
-  const { solver, supplies } = prepare(c);
+  // The WebAssembly solver when it loads (it should everywhere); otherwise the same method in TypeScript.
+  const wasm = opts.engine === "ts" ? null : await loadSolverWasm();
+  const { solver, supplies } = prepare(c, wasm);
   const os = Math.max(1, Math.round(opts.oversample ?? 2));
   solver.setStep(1 / (fs * os), "trap");
   const peak = opts.inputPeak ?? 1;
   // A moment of silence first, so the switch of integration method has settled.
-  for (let i = 0; i < Math.round(0.02 * fs * os); i++) solver.step(0);
+  const quiet = Math.round(0.02 * fs * os);
+  solver.process(new Float64Array(quiet), new Float64Array(quiet));
+  const [it0, fz0, un0] = solver.counters();
 
   const N = samples.length;
   const fir = os > 1 ? lowpass(15 * os + 1, 0.45 / os) : new Float64Array([1]);
@@ -106,36 +121,53 @@ export async function renderCircuit(c: SimCircuit, samples: Float32Array, fs: nu
   const delay = (T - 1) / 2;
   const total = N * os + delay;
   const out = new Float32Array(N);
-  let steps = 0;
   const block = 4096;
-  for (let k = 0; k < total; k++) {
+  const inBlock = new Float64Array(block);
+  const outBlock = new Float64Array(block);
+  for (let k0 = 0; k0 < total; k0 += block) {
+    const n = Math.min(block, total - k0);
     // Linear interpolation between input samples at the oversampled rate.
-    const t = k / os;
-    const i0 = Math.floor(t);
-    const f = t - i0;
-    const a = i0 < N ? samples[i0] : 0;
-    const b = i0 + 1 < N ? samples[i0 + 1] : 0;
-    const v = solver.step((a + (b - a) * f) * peak);
-    if (!isFinite(v)) throw new Error("The simulation blew up (a value became infinite).");
-    ring[rp] = v;
-    rp = (rp + 1) % T;
-    steps++;
-    const j = k - delay;
-    if (j >= 0 && j % os === 0 && j / os < N) {
-      let s = 0;
-      for (let q = 0; q < T; q++) s += fir[q] * ring[(rp + q) % T];
-      out[j / os] = s;
+    for (let i = 0; i < n; i++) {
+      const t = (k0 + i) / os;
+      const i0 = Math.floor(t);
+      const f = t - i0;
+      const a = i0 < N ? samples[i0] : 0;
+      const b = i0 + 1 < N ? samples[i0 + 1] : 0;
+      inBlock[i] = (a + (b - a) * f) * peak;
     }
-    if (k % block === block - 1) {
-      opts.onProgress?.(Math.min(N, Math.floor(k / os)), N);
-      if (opts.signal?.aborted) throw new DOMException("Stopped", "AbortError");
-      await Promise.resolve();
+    solver.process(inBlock.subarray(0, n), outBlock.subarray(0, n));
+    for (let i = 0; i < n; i++) {
+      const k = k0 + i;
+      const v = outBlock[i];
+      if (!isFinite(v)) throw new Error("The simulation blew up (a value became infinite).");
+      ring[rp] = v;
+      rp = (rp + 1) % T;
+      const j = k - delay;
+      if (j >= 0 && j % os === 0 && j / os < N) {
+        let s = 0;
+        for (let q = 0; q < T; q++) s += fir[q] * ring[(rp + q) % T];
+        out[j / os] = s;
+      }
     }
+    opts.onProgress?.(Math.min(N, Math.floor((k0 + n) / os)), N);
+    if (opts.signal?.aborted) throw new DOMException("Stopped", "AbortError");
+    await Promise.resolve();
   }
   opts.onProgress?.(N, N);
-  return { out, circuit: c, supplies, seconds: (Date.now() - started) / 1000, iterations: solver.iterations / steps, factorizations: solver.factorizations / steps, unconverged: solver.unconverged };
+  const [it1, fz1, un1] = solver.counters();
+  solver.dispose();
+  return {
+    out,
+    circuit: c,
+    supplies,
+    seconds: (Date.now() - started) / 1000,
+    iterations: (it1 - it0) / total,
+    factorizations: (fz1 - fz0) / total,
+    unconverged: un1 - un0,
+    engine: wasm ? "wasm" : "ts",
+  };
 }
 
-export function render(schematic: Schematic, settings: SimSettings, samples: Float32Array, fs: number, opts?: RenderOptions) {
-  return renderCircuit(buildPhased(schematic, settings), samples, fs, opts);
+export async function render(schematic: Schematic, settings: SimSettings, samples: Float32Array, fs: number, opts?: RenderOptions) {
+  return renderCircuit(await buildPhased(schematic, settings), samples, fs, opts);
 }

@@ -25,7 +25,8 @@
  * in a step, refreshing it only when convergence slows.
  */
 import type { Element, SimCircuit } from "./netlist";
-import { pentode, triode, type TubeEval } from "./tubes";
+import { pentode, triode, tubeConstants, type TubeEval } from "./tubes";
+import type { SolverWasm } from "./wasm";
 
 type Method = "trap" | "be";
 
@@ -35,6 +36,8 @@ interface Device {
   /** Output currents, each flowing from node a to node b through the device */
   outs: [number, number][];
   eval: TubeEval;
+  /** For the WebAssembly solver: [kind (0 diode, 1 triode, 2 pentode), kg1, kg2, 1/mu, ex, kp, kvb] */
+  consts: number[];
 }
 
 const VT = 0.02585 * 1.75;
@@ -305,16 +308,16 @@ export class AmpSolver {
         couplings.push({ l1: e.l1, l2: e.l2, k: e.k });
         break;
       case "D":
-        this.devs.push({ ports: [[node(e.a), node(e.b)]], outs: [[node(e.a), node(e.b)]], eval: diode });
+        this.devs.push({ ports: [[node(e.a), node(e.b)]], outs: [[node(e.a), node(e.b)]], eval: diode, consts: [0, 0, 0, 0, 0, 0, 0] });
         break;
       case "triode": {
         const [P, G, K] = [node(e.p), node(e.g), node(e.k)];
-        this.devs.push({ ports: [[G, K], [P, K]], outs: [[P, K], [G, K]], eval: triode(e.model as never) });
+        this.devs.push({ ports: [[G, K], [P, K]], outs: [[P, K], [G, K]], eval: triode(e.model as never), consts: [1, ...tubeConstants(e.model)] });
         break;
       }
       case "pentode": {
         const [P, G, S, K] = [node(e.p), node(e.g), node(e.s), node(e.k)];
-        this.devs.push({ ports: [[G, K], [S, K], [P, K]], outs: [[P, K], [S, K], [G, K]], eval: pentode(e.model as never) });
+        this.devs.push({ ports: [[G, K], [S, K], [P, K]], outs: [[P, K], [S, K], [G, K]], eval: pentode(e.model as never), consts: [2, ...tubeConstants(e.model)] });
         break;
       }
     }
@@ -398,14 +401,98 @@ export class AmpSolver {
     this.Pu = diffRows(ports, X0u, nu);
     this.Yu = diffRows(outs, X0u, nu);
     this.Yi = diffRows(outs, Z, d);
+    if (this.wasm) this.loadWasmStep();
+  }
+
+  /* ---------- WebAssembly ---------- */
+
+  private wasm: { w: SolverWasm; handle: number; buf: number; bufLen: number } | null = null;
+
+  /**
+   * Hands the per-sample loop to the WebAssembly build of this solver (Rust,
+   * wasm/ampsolver), which runs the same method several times faster. Call before
+   * the first setStep or settle; the circuit's state then lives there.
+   */
+  useWasm(w: SolverWasm) {
+    const cfg: number[] = [this.d, this.m, this.nu, this.ny, this.caps.length, this.coils.length, this.devs.length, this.supplies.length];
+    for (const c of this.caps) cfg.push(c.c);
+    for (const cg of this.coils) cfg.push(cg.a.length, ...cg.gamma);
+    let q0 = 0;
+    let o0 = 0;
+    for (const dv of this.devs) {
+      const [kind, ...k] = dv.consts;
+      cfg.push(kind, q0, o0, ...k);
+      q0 += dv.ports.length;
+      o0 += dv.outs.length;
+    }
+    cfg.push(...this.rowQ0, ...this.rowQ1, ...this.supplies.map((s) => s.volts / s.r));
+    const p = w.alloc(cfg.length);
+    w.f64(p, cfg.length).set(cfg);
+    const handle = w.init(p, cfg.length);
+    w.dealloc(p, cfg.length);
+    const bufLen = Math.max(4096, 2 + this.m * this.d + this.m * this.nu + this.ny * this.nu + this.ny * this.d);
+    this.wasm = { w, handle, buf: w.alloc(bufLen), bufLen };
+    if (this.h) this.loadWasmStep();
+  }
+
+  private loadWasmStep() {
+    const { w, handle, buf } = this.wasm!;
+    const v = w.f64(buf, this.wasm!.bufLen);
+    v[0] = this.h;
+    v[1] = this.method === "trap" ? 1 : 0;
+    let at = 2;
+    for (const a of [this.K, this.Pu, this.Yu, this.Yi]) {
+      v.set(a, at);
+      at += a.length;
+    }
+    w.load_step(handle, buf);
+  }
+
+  /** Frees the WebAssembly side, if any. */
+  dispose() {
+    if (!this.wasm) return;
+    const { w, handle, buf, bufLen } = this.wasm;
+    w.dealloc(buf, bufLen);
+    w.free_solver(handle);
+    this.wasm = null;
+  }
+
+  /** Steps through a block of input samples, writing the speaker voltage for each. */
+  process(input: Float64Array, output: Float64Array) {
+    if (!this.wasm) {
+      for (let i = 0; i < input.length; i++) output[i] = this.step(input[i]);
+      return;
+    }
+    const { w, handle, buf, bufLen } = this.wasm;
+    const half = bufLen >> 1;
+    for (let o = 0; o < input.length; o += half) {
+      const n = Math.min(half, input.length - o);
+      w.f64(buf, n).set(input.subarray(o, o + n));
+      w.process(handle, buf, buf + half * 8, n);
+      output.set(w.f64(buf + half * 8, n), o);
+    }
+  }
+
+  /** Iterations, factorisations and unconverged steps so far. */
+  counters(): [number, number, number] {
+    if (!this.wasm) return [this.iterations, this.factorizations, this.unconverged];
+    const { w, handle } = this.wasm;
+    return [w.counter(handle, 0), w.counter(handle, 1), w.counter(handle, 2)];
+  }
+
+  /** Capacitor and inductor voltages, output and supply nodes after the last step. */
+  private outputs(): Float64Array {
+    if (!this.wasm) return this.y;
+    return this.wasm.w.f64(this.wasm.w.y_ptr(this.wasm.handle), this.ny);
   }
 
   setSupply(i: number, volts: number) {
     this.supplies[i].volts = volts;
+    if (this.wasm) this.wasm.w.set_supply(this.wasm.handle, i, volts / this.supplies[i].r);
   }
 
   supplyNodeVolts(i: number) {
-    return this.y[this.caps.length + this.nl + 1 + i];
+    return this.outputs()[this.caps.length + this.nl + 1 + i];
   }
 
   /** Every node's voltage now, by node name (for diagnostics). */
@@ -458,6 +545,7 @@ export class AmpSolver {
 
   /** Advances one time step with `vin` volts at the input jack; returns the speaker voltage. */
   step(vin: number): number {
+    if (this.wasm) return this.wasm.w.step(this.wasm.handle, vin);
     const { d, m, nu, ny, u, p, Pu, Yu, Yi, K, cur, vPort, fOut, J, A, F, piv, rowQ0, rowQ1 } = this;
     const trap = this.method === "trap";
     const h = this.h;
@@ -581,10 +669,11 @@ export class AmpSolver {
     const prev = new Float64Array(this.ny);
     let settled = false;
     for (let t = 0; t < seconds * 1000; t++) {
-      prev.set(this.y);
+      prev.set(this.outputs());
       this.step(0);
       let mx = 0;
-      for (let i = 0; i < this.ny; i++) mx = Math.max(mx, Math.abs(this.y[i] - prev[i]));
+      const y = this.outputs();
+      for (let i = 0; i < this.ny; i++) mx = Math.max(mx, Math.abs(y[i] - prev[i]));
       if (t > 200 && mx < 1e-5) {
         settled = true;
         break;
@@ -593,6 +682,7 @@ export class AmpSolver {
     // At rest capacitors carry no current and inductors see no voltage.
     for (const c of this.caps) c.i = 0;
     for (const cg of this.coils) cg.v.fill(0);
+    if (this.wasm) this.wasm.w.rest(this.wasm.handle);
     if (keep[0]) this.setStep(keep[0], keep[1]);
     return settled;
   }

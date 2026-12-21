@@ -324,7 +324,7 @@ export default function AmpListen({ schematic, name }: { schematic: Schematic; n
           <li>The output transformer is generic, and the speaker cabinet is a simple filter.</li>
           <li>Reverb tanks and vibrato aren’t simulated yet.</li>
         </ul>
-        <p>Rendering takes from a fraction of a second to about 2.5 seconds per second of audio, depending on the amp.</p>
+        <p>Rendering takes from a fraction of a second to about a second per second of audio, depending on the amp.</p>
       </aside>
     </div>
   );

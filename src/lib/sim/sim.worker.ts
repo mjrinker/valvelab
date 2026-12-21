@@ -28,7 +28,7 @@ self.onmessage = async (e: MessageEvent<SimRequest>) => {
   const r = e.data;
   if (r.type !== "render") return;
   try {
-    const circuit = buildPhased(r.schematic, r.settings);
+    const circuit = await buildPhased(r.schematic, r.settings);
     let last = 0;
     const res = await renderCircuit(circuit, r.samples, r.fs, {
       oversample: r.quick ? 1 : 2,
