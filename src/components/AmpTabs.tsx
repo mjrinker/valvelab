@@ -5,9 +5,10 @@ import type { AmpEntry } from "@/data/types";
 import BomTable from "./BomTable";
 import SchematicViewer from "./SchematicViewer";
 import BiasCalculator from "./BiasCalculator";
+import AmpListen from "./AmpListen";
 import { withMods } from "@/lib/schematic/mods";
 
-const TABS = ["Schematic", "Wiring", "Build guide", "Parts", "Biasing", "Mods"] as const;
+const TABS = ["Schematic", "Wiring", "Listen", "Build guide", "Parts", "Biasing", "Mods"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function AmpTabs({ amp, revision }: { amp: AmpEntry; revision: number }) {
@@ -16,7 +17,7 @@ export default function AmpTabs({ amp, revision }: { amp: AmpEntry; revision: nu
   const [on, setOn] = useState<number[]>([]);
   const toggle = (i: number) => setOn((xs) => (xs.includes(i) ? xs.filter((x) => x !== i) : [...xs, i]));
   const togglable = amp.mods.map((m, i) => (m.patch ? i : -1)).filter((i) => i >= 0);
-  const modded = tab === "Schematic" && on.length > 0;
+  const modded = (tab === "Schematic" || tab === "Listen") && on.length > 0;
   const modToggles = togglable.length > 0 && (
     <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
       <span className="font-semibold text-stone-600">Mods:</span>
@@ -44,7 +45,7 @@ export default function AmpTabs({ amp, revision }: { amp: AmpEntry; revision: nu
           </button>
         ))}
       </div>
-      {tab === "Schematic" && modToggles}
+      {(tab === "Schematic" || tab === "Listen") && modToggles}
       {tab === "Wiring" && on.length > 0 && <p className="mb-3 text-sm text-stone-500">The wiring diagram shows the stock circuit; mods are drawn on the Schematic tab.</p>}
       {(tab === "Schematic" || tab === "Wiring") && (
         <SchematicViewer
@@ -58,6 +59,7 @@ export default function AmpTabs({ amp, revision }: { amp: AmpEntry; revision: nu
           catalog={modded ? undefined : { amp, revision }}
         />
       )}
+      {tab === "Listen" && <AmpListen key={on.join(",")} schematic={modded ? withMods(amp.schematic, amp.mods, on) : amp.schematic} name={amp.name} />}
       {tab === "Build guide" && <BuildGuide amp={amp} />}
       {tab === "Parts" && <Parts amp={amp} />}
       {tab === "Biasing" && (

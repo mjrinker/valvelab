@@ -1,0 +1,524 @@
+/**
+ * Turns a ValveLab schematic into a SPICE circuit the simulator can run.
+ *
+ * What it changes on the way:
+ * - The mains side (cord, fuse, power switch, power transformer, rectifier) is
+ *   replaced by DC supplies at the rectifier outputs, each with a series resistance
+ *   so B+ still sags under load. Their voltages are set so that, at idle, the
+ *   rectifier output sits at the voltage printed on the schematic.
+ * - Heaters, pilot lamps and blocks such as reverb tanks and vibrato optos are left
+ *   out: the reverb is dry and the vibrato doesn't modulate.
+ * - The chosen input jack is driven by the guitar signal; the others are unplugged.
+ * - Pots sit at their knob settings; switches use their settings (closed by default).
+ */
+import { computeNets, pinNames, splitRef } from "../schematic/geometry";
+import { parseFarads, parseOhms } from "../schematic/format";
+import { panelLabel } from "../schematic/panel";
+import type { Part, Schematic } from "../schematic/types";
+import { defaultPrimaryImpedance, tubeModel, tubeSubckt, type Model } from "./tubes";
+
+export interface SimSettings {
+  /** Pot id → knob position 0–10 */
+  knobs?: Record<string, number>;
+  /** Switch id → closed (switch) or which throw is made (spdt: true = A) */
+  switches?: Record<string, boolean>;
+  /** Input jack id */
+  input?: string;
+}
+
+export interface SimControl {
+  id: string;
+  kind: "pot" | "switch" | "spdt";
+  label: string;
+  /** Default: knob 0–10, or switch state */
+  value: number | boolean;
+}
+
+/** A circuit element between named nodes ("0" is ground). */
+export type Element =
+  | { t: "R"; name: string; a: string; b: string; v: number }
+  | { t: "C"; name: string; a: string; b: string; v: number }
+  | { t: "L"; name: string; a: string; b: string; v: number }
+  /** Coupling between two inductors (by name) */
+  | { t: "K"; name: string; l1: string; l2: string; k: number }
+  | { t: "D"; name: string; a: string; b: string }
+  | { t: "triode"; name: string; p: string; g: string; k: string; tube: string; model: Model }
+  | { t: "pentode"; name: string; p: string; g: string; s: string; k: string; tube: string; model: Model };
+
+export interface SupplyDef {
+  name: string;
+  node: string;
+  /** Series (sag) resistance */
+  rs: number;
+  /** Voltage wanted at `node` at idle, if known */
+  target?: number;
+  /** Open-circuit source voltage */
+  volts: number;
+}
+
+export interface SimCircuit {
+  elements: Element[];
+  supplies: SupplyDef[];
+  /** Nodes driven by the input signal */
+  input: { node: string; ref: string; label: string };
+  inputs: { id: string; label: string }[];
+  output: { plus: string; minus: string; ref: string };
+  controls: SimControl[];
+  /** Feedback is taken from the output transformer's secondary */
+  feedback: boolean;
+  warnings: string[];
+}
+
+const MAINS_BLOCK = /plug|\bAC\b|outlet|receptacle|cord|mains|line/i;
+const NOT_INPUT = /pedal|foot|speaker|spkr|ext|send|return|accessory|outlet|tremolo|vibrato jack|output/i;
+const HEATER = /^\s*(?:2\.5|5|6|6\.\d|12\.6|12)\s*V\b|heat|fil/i;
+
+function volts(v: string | undefined): number | null {
+  if (!v) return null;
+  const m = /([+-]?\s*\d+\.?\d*|[+-]?\.\d+)/.exec(v.replace(/\s/g, ""));
+  return m ? parseFloat(m[1]) : null;
+}
+
+/** Knob 0–10 → fraction of the track between ccw and the wiper. */
+function taper(pos: number, kind: "A" | "L"): number {
+  const x = Math.min(1, Math.max(0, pos / 10));
+  return kind === "L" ? x : (Math.pow(81, x) - 1) / 80;
+}
+
+/**
+ * `flipOutput` reverses the output transformer's secondary. A schematic doesn't say
+ * which way the windings are phased, so with negative feedback from the speaker the
+ * renderer tries both and keeps the one where the feedback is negative.
+ */
+export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutput = false): SimCircuit {
+  const warnings: string[] = [];
+  const { netOfPin } = computeNets(s);
+  const parts = s.parts;
+  const byId = new Map(parts.map((p) => [p.id, p]));
+  const netOf = (p: Part, pin: string) => netOfPin.get(`${p.id}.${pin}`) ?? `${p.id}.${pin}`;
+  const pinsOfNet = new Map<string, { part: Part; pin: string }[]>();
+  for (const [ref, net] of netOfPin) {
+    const [id, pin] = splitRef(ref);
+    const part = byId.get(id);
+    if (!part) continue;
+    if (!pinsOfNet.has(net)) pinsOfNet.set(net, []);
+    pinsOfNet.get(net)!.push({ part, pin });
+  }
+  const groundNet = parts.find((p) => p.kind === "ground") ? netOf(parts.find((p) => p.kind === "ground")!, "g") : null;
+  const isGround = (net: string) => net === groundNet;
+
+  /* ---------- Node names ---------- */
+  const nodeOfNet = new Map<string, string>();
+  let nn = 0;
+  const node = (net: string) => {
+    if (isGround(net)) return "0";
+    if (!nodeOfNet.has(net)) nodeOfNet.set(net, `n${++nn}`);
+    return nodeOfNet.get(net)!;
+  };
+  let xn = 0;
+  const internal = () => `x${++xn}`;
+
+  /* ---------- Printed voltages ---------- */
+  const netVolts = new Map<string, number>();
+  const allVolts: number[] = [];
+  for (const p of parts) {
+    for (const [pin, v] of Object.entries(p.voltages ?? {})) {
+      const n = volts(v);
+      if (n === null) continue;
+      allVolts.push(n);
+      const net = pin === "net" ? netOf(p, pinNames(p)[0]) : netOf(p, pin);
+      if (!netVolts.has(net)) netVolts.set(net, n);
+    }
+  }
+
+  /* ---------- Transformers ---------- */
+  const plateNets = new Set<string>();
+  for (const p of parts) if (p.kind === "triode" || p.kind === "pentode") plateNets.add(netOf(p, "P"));
+  const speakerNets = new Set<string>();
+  for (const p of parts) if (p.kind === "speaker") for (const pin of pinNames(p)) speakerNets.add(netOf(p, pin));
+  const jackTipNets = new Set<string>();
+  for (const p of parts) if (p.kind === "jack" || p.kind === "jacksw") jackTipNets.add(netOf(p, "T"));
+
+  type Wdg = { pins: string[]; label?: string };
+  const windingsOf = (p: Part): Wdg[] => {
+    if (p.kind === "ot") return [{ pins: ["P", "BP"], label: "Primary" }, { pins: ["S1", "S2"], label: "Secondary" }];
+    if (p.kind === "pt")
+      return [
+        { pins: ["L", "N"], label: "Primary" },
+        { pins: ["HV1", "HVCT", "HV2"], label: p.value },
+        { pins: ["R1", "R2"], label: "5V" },
+        { pins: ["H1", "H2"], label: "6.3V" },
+      ];
+    if (p.kind === "xfmr") return (p.windings?.length ? p.windings : [{ side: "L" as const, pins: ["1", "2"] }, { side: "R" as const, pins: ["3", "4"] }]).map((w) => ({ pins: w.pins, label: w.label }));
+    return [];
+  };
+  const touches = (w: Wdg, p: Part, set: Set<string>) => w.pins.some((pin) => set.has(netOf(p, pin)));
+
+  const ots: { part: Part; primary: Wdg; secondaries: Wdg[] }[] = [];
+  const pts: { part: Part; primary: Wdg; rest: Wdg[] }[] = [];
+  const auxXf: { part: Part; primary: Wdg }[] = [];
+  for (const p of parts) {
+    if (p.kind !== "ot" && p.kind !== "pt" && p.kind !== "xfmr") continue;
+    const ws = windingsOf(p);
+    if (p.kind === "pt") {
+      pts.push({ part: p, primary: ws[0], rest: ws.slice(1) });
+      continue;
+    }
+    const pri = ws.find((w) => touches(w, p, plateNets));
+    if (p.kind === "ot" || pri) {
+      const primary = pri ?? ws[0];
+      const others = ws.filter((w) => w !== primary);
+      if (p.kind === "ot" || others.some((w) => touches(w, p, speakerNets) || touches(w, p, jackTipNets))) ots.push({ part: p, primary, secondaries: others });
+      else auxXf.push({ part: p, primary });
+    } else {
+      const primary = ws.find((w) => /primary|\b1[0-2]\dV|\b2[0-4]\dV/i.test(w.label ?? "")) ?? ws[0];
+      pts.push({ part: p, primary, rest: ws.filter((w) => w !== primary) });
+    }
+  }
+
+  /* ---------- Mains side ---------- */
+  const mains = new Set<string>();
+  for (const t of pts) for (const pin of t.primary.pins) mains.add(netOf(t.part, pin));
+  for (const p of parts) {
+    if (p.kind === "acin" || (p.kind === "block" && MAINS_BLOCK.test(`${p.value ?? ""} ${p.ref ?? ""}`)))
+      for (const pin of pinNames(p)) mains.add(netOf(p, pin));
+  }
+  if (groundNet) mains.delete(groundNet);
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const p of parts) {
+      if (!["fuse", "switch", "spdt", "lamp"].includes(p.kind)) continue;
+      const nets = pinNames(p).map((pin) => netOf(p, pin));
+      if (!nets.some((n) => mains.has(n))) continue;
+      for (const n of nets)
+        if (!mains.has(n) && !isGround(n)) {
+          mains.add(n);
+          changed = true;
+        }
+    }
+  }
+  const removed = new Set<string>();
+  for (const p of parts) if (pinNames(p).some((pin) => mains.has(netOf(p, pin)))) removed.add(p.id);
+
+  /* ---------- Supplies ---------- */
+  const heaterNets = new Set<string>();
+  const secNets = new Set<string>();
+  let hvRms: number | null = null;
+  for (const t of pts) {
+    removed.add(t.part.id);
+    for (const w of t.rest) {
+      const nets = w.pins.map((pin) => netOf(t.part, pin)).filter((n) => !isGround(n));
+      if (HEATER.test(w.label ?? "")) nets.forEach((n) => heaterNets.add(n));
+      else {
+        nets.forEach((n) => secNets.add(n));
+        const v = volts(w.label ?? "") ?? volts(t.part.value ?? "");
+        if (v && v > 100) hvRms = Math.max(hvRms ?? 0, v);
+      }
+    }
+  }
+  // Bias supplies often feed their rectifier through a resistor or capacitor from the
+  // winding: count those nets as part of the winding's AC side too.
+  const passive = (p: Part) => p.kind === "resistor" || p.kind === "capacitor" || p.kind === "ecap";
+  const onlyPassive = (net: string) => (pinsOfNet.get(net) ?? []).every((x) => passive(x.part) || x.part.kind === "diode" || x.part.kind === "junction" || x.part.kind === "netlabel");
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const p of parts) {
+      if (!passive(p)) continue;
+      const nets = pinNames(p).map((pin) => netOf(p, pin));
+      const [a, b] = nets;
+      for (const [x, y] of [[a, b], [b, a]] as const)
+        if (secNets.has(x) && !secNets.has(y) && !isGround(y) && onlyPassive(y)) {
+          secNets.add(y);
+          removed.add(p.id);
+          changed = true;
+        }
+    }
+  }
+  const supplies: SupplyDef[] = [];
+  const maxV = allVolts.length ? Math.max(...allVolts) : null;
+  const minV = allVolts.length ? Math.min(...allVolts) : null;
+  const addSupply = (net: string, sign: 1 | -1, rs: number, drop: number) => {
+    if (isGround(net) || supplies.some((x) => x.node === node(net))) return;
+    const printed = netVolts.get(net);
+    let target: number | undefined;
+    let v: number;
+    if (sign > 0) {
+      target = printed && printed > 0 ? printed : maxV && maxV > 50 ? maxV * 1.03 : undefined;
+      v = target ?? (hvRms ? hvRms * 1.41 - drop : 350);
+      if (!target) warnings.push(`No B+ voltage printed at the rectifier output; using ${Math.round(v)}V.`);
+    } else {
+      target = printed && printed < 0 ? printed : undefined;
+      v = target ?? (minV && minV < -5 ? minV * 1.2 : -50);
+      if (!printed) warnings.push(`No bias voltage printed at the bias supply; using ${Math.round(v)}V.`);
+    }
+    supplies.push({ name: `VS${supplies.length + 1}`, node: node(net), rs, target: sign > 0 ? target : undefined, volts: v });
+  };
+  for (const p of parts) {
+    if (p.kind === "rectifier") {
+      removed.add(p.id);
+      const v = p.value ?? "";
+      const [rs, drop] = /5Y3|80\b/i.test(v) ? [300, 50] : /5U4|5R4/i.test(v) ? [220, 45] : /GZ34|5AR4|83\b|5V4/i.test(v) ? [160, 20] : [250, 40];
+      // B+ comes off one filament pin; both also go to the 5V winding.
+      const others = (net: string) => (pinsOfNet.get(net) ?? []).filter((x) => x.part.id !== p.id && !pts.some((t) => t.part.id === x.part.id)).length;
+      const out = ["F1", "F2"].map((pin) => netOf(p, pin)).sort((a, b) => others(b) - others(a))[0];
+      addSupply(out, 1, rs, drop);
+    } else if (p.kind === "diode") {
+      const a = netOf(p, "a");
+      const k = netOf(p, "k");
+      if (heaterNets.has(a) || heaterNets.has(k)) removed.add(p.id);
+      else if (secNets.has(a) && !secNets.has(k)) {
+        removed.add(p.id);
+        addSupply(k, 1, 120, 2);
+      } else if (secNets.has(k) && !secNets.has(a)) {
+        removed.add(p.id);
+        addSupply(a, -1, 1000, 0);
+      }
+      else if (secNets.has(a) && secNets.has(k)) removed.add(p.id);
+    }
+  }
+  if (!supplies.some((x) => x.volts > 0)) warnings.push("Couldn't find the rectifier: the circuit has no B+ supply.");
+
+  /* ---------- Output ---------- */
+  const otSecNets = new Set<string>();
+  for (const o of ots) for (const w of o.secondaries) for (const pin of w.pins) otSecNets.add(netOf(o.part, pin));
+  const isOutputJack = (p: Part) => (p.kind === "jack" || p.kind === "jacksw") && (otSecNets.has(netOf(p, "T")) || speakerNets.has(netOf(p, "T")) || /speaker|spkr/i.test(`${p.value} ${p.role}`));
+
+  /* ---------- Input ---------- */
+  const inputJacks = parts.filter((p) => (p.kind === "jack" || p.kind === "jacksw") && !removed.has(p.id) && !isOutputJack(p) && !NOT_INPUT.test(`${p.value ?? ""} ${panelLabel(p) ?? ""}`));
+  const jackLabel = (p: Part) => panelLabel(p) || p.value || p.ref || p.id;
+  const inputs = inputJacks.map((p) => ({ id: p.id, label: jackLabel(p) }));
+  const preferred = inputJacks.find((p) => p.id === settings.input) ?? inputJacks.find((p) => /\b(1|i|hi|high)\b/i.test(jackLabel(p))) ?? inputJacks[0];
+  if (!preferred) throw new Error("This schematic has no input jack to plug into.");
+
+  /* ---------- Elements ---------- */
+  const elements: Element[] = [];
+  const controls: SimControl[] = [];
+  const used = new Map<string, string>();
+  let en = 0;
+  const name = (prefix: string, p: Part) => {
+    const base = `${prefix}${(p.ref || p.id).replace(/[^A-Za-z0-9_]/g, "_")}`;
+    const n = used.has(base) ? `${base}_${++en}` : base;
+    used.set(n, p.id);
+    return n;
+  };
+  const R = (n: string, a: string, b: string, v: number) => elements.push({ t: "R", name: n, a, b, v });
+  const C = (n: string, a: string, b: string, v: number) => elements.push({ t: "C", name: n, a, b, v });
+  const L = (n: string, a: string, b: string, v: number) => elements.push({ t: "L", name: n, a, b, v });
+  const pn = (p: Part, pin: string) => node(netOf(p, pin));
+  let output: SimCircuit["output"] | null = null;
+  let powerTube = "6V6";
+  const tubesOnPlates = (nets: string[]) => parts.filter((t) => t.kind === "pentode" && nets.includes(netOf(t, "P")));
+
+  for (const p of parts) {
+    if (removed.has(p.id)) continue;
+    const label = panelLabel(p) || p.ref || p.id;
+    switch (p.kind) {
+      case "resistor": {
+        const r = parseOhms(p.value ?? "");
+        if (!r) warnings.push(`${p.ref ?? p.id}: couldn't read "${p.value ?? ""}", using 100K.`);
+        R(name("R", p), pn(p, "1"), pn(p, "2"), r?.ohms ?? 100e3);
+        break;
+      }
+      case "capacitor":
+      case "ecap": {
+        const [a, b] = p.kind === "ecap" ? ["+", "-"] : ["1", "2"];
+        const f = parseFarads(p.value ?? "", p.kind === "ecap");
+        if (!f) warnings.push(`${p.ref ?? p.id}: couldn't read "${p.value ?? ""}", using ${p.kind === "ecap" ? "10µF" : ".01µF"}.`);
+        C(name("C", p), pn(p, a), pn(p, b), f ?? (p.kind === "ecap" ? 10e-6 : 1e-8));
+        break;
+      }
+      case "pot": {
+        const r = parseOhms(p.value ?? "");
+        const total = r?.ohms ?? 1e6;
+        const tp = r?.taper ?? (/\blin(ear)?\b|-L\b/i.test(`${p.value} ${p.role}`) ? "L" : "A");
+        const pos = settings.knobs?.[p.id] ?? 5;
+        controls.push({ id: p.id, kind: "pot", label, value: 5 });
+        const t = taper(pos, tp);
+        const n = name("RP", p);
+        R(`${n}a`, pn(p, "ccw"), pn(p, "w"), Math.max(1, total * t));
+        R(`${n}b`, pn(p, "w"), pn(p, "cw"), Math.max(1, total * (1 - t)));
+        break;
+      }
+      case "diode":
+        elements.push({ t: "D", name: name("D", p), a: pn(p, "a"), b: pn(p, "k") });
+        break;
+      case "triode": {
+        const { model, name: tn, known } = tubeModel("triode", p.value);
+        if (!known) warnings.push(`${p.ref ?? p.id}: no model for "${p.value ?? ""}", simulated as a ${tn}.`);
+        elements.push({ t: "triode", name: name("X", p), p: pn(p, "P"), g: pn(p, "G"), k: pn(p, "K"), tube: tn, model });
+        break;
+      }
+      case "pentode": {
+        const { model, name: tn, known } = tubeModel("pentode", p.value);
+        if (!known) warnings.push(`${p.ref ?? p.id}: no model for "${p.value ?? ""}", simulated as a ${tn}.`);
+        elements.push({ t: "pentode", name: name("X", p), p: pn(p, "P"), g: pn(p, "G1"), s: pn(p, "G2"), k: pn(p, "K"), tube: tn, model });
+        break;
+      }
+      case "choke": {
+        const h = parseFloat(/(\d+\.?\d*)\s*h/i.exec(p.value ?? "")?.[1] ?? "") || 5;
+        const mid = internal();
+        L(name("L", p), pn(p, "1"), mid, h);
+        R(name("RL", p), mid, pn(p, "2"), 100);
+        break;
+      }
+      case "speaker": {
+        const z = parseOhms(p.value ?? "")?.ohms ?? (volts(p.role ?? "") && /ohm|Ω/i.test(p.role ?? "") ? volts(p.role ?? "")! : 8);
+        const mid = internal();
+        R(name("RSPK", p), pn(p, "+"), mid, z);
+        L(name("LSPK", p), mid, pn(p, "-"), 0.4e-3 * (z / 8));
+        if (!output) output = { plus: pn(p, "+"), minus: pn(p, "-"), ref: p.ref ?? p.id };
+        break;
+      }
+      case "jack":
+      case "jacksw": {
+        if (p.kind === "jacksw" && p.id !== preferred.id && !isOutputJack(p)) R(name("RJ", p), pn(p, "T"), pn(p, "SW"), 0.01);
+        break;
+      }
+      case "fuse":
+        R(name("RF", p), pn(p, "1"), pn(p, "2"), 0.01);
+        break;
+      case "switch": {
+        const on = settings.switches?.[p.id] ?? true;
+        if (!/power|standby|ground|polarity/i.test(`${p.value} ${p.role} ${p.panel ?? ""}`)) controls.push({ id: p.id, kind: "switch", label, value: true });
+        if (on) R(name("RS", p), pn(p, "1"), pn(p, "2"), 0.01);
+        break;
+      }
+      case "spdt": {
+        const a = settings.switches?.[p.id] ?? true;
+        if (!/power|standby|ground|polarity/i.test(`${p.value} ${p.role} ${p.panel ?? ""}`)) controls.push({ id: p.id, kind: "spdt", label, value: true });
+        R(name("RS", p), pn(p, "C"), pn(p, a ? "A" : "B"), 0.01);
+        break;
+      }
+      case "lamp":
+        if (!heaterNets.has(netOf(p, "1")) && !heaterNets.has(netOf(p, "2"))) R(name("RLAMP", p), pn(p, "1"), pn(p, "2"), 30);
+        break;
+      case "ot":
+      case "xfmr": {
+        const o = ots.find((x) => x.part.id === p.id);
+        if (o) {
+          const priNets = o.primary.pins.map((pin) => netOf(p, pin));
+          const tubes = tubesOnPlates(priNets);
+          const pushPull = o.primary.pins.length >= 3 && new Set(tubes.map((t) => netOf(t, "P"))).size >= 2;
+          const tm = tubes[0] ? tubeModel("pentode", tubes[0].value).name : "6V6";
+          powerTube = tm;
+          const perSide = pushPull ? Math.max(1, Math.round(tubes.length / 2)) : Math.max(1, tubes.length);
+          const zp = defaultPrimaryImpedance(tm, pushPull, perSide);
+          const secLabel = o.secondaries.map((w) => w.label ?? "").join(" ");
+          const zs = volts(/(\d+\.?\d*)\s*(Ω|ohm)/i.exec(secLabel)?.[0]) ?? 8;
+          const lp = pushPull ? 30 : 6;
+          const n = name("OT", p);
+          const coils: { name: string; turns: number }[] = [];
+          const segs = (w: Wdg, turns: number, dcr: number, tag: string) => {
+            const k = w.pins.length - 1;
+            for (let i = 0; i < k; i++) {
+              const cn = `L${n}${tag}${i}`;
+              const mid = internal();
+              const [a, b] = [pn(p, w.pins[i]), pn(p, w.pins[i + 1])];
+              L(cn, a, mid, lp * Math.pow(turns / k, 2));
+              R(`R${n}${tag}${i}`, mid, b, dcr / k);
+              // Core loss, scaled with the winding's impedance.
+              const zk = Math.pow(turns / k, 2);
+              R(`R${n}${tag}${i}c`, a, b, 100e3 * zk);
+              // A snubber across each primary section damps the ringing of the leakage inductance.
+              if (tag === "p") {
+                const z = internal();
+                R(`R${n}${tag}${i}z`, a, z, 4000 * zk);
+                C(`C${n}${tag}${i}z`, z, b, 1.2e-9 / zk);
+              }
+              coils.push({ name: cn, turns: turns / k });
+            }
+          };
+          segs(o.primary, 1, pushPull ? 200 : 250, "p");
+          const ratio = Math.sqrt(zs / zp);
+          o.secondaries.forEach((w, i) => segs(flipOutput ? { ...w, pins: [...w.pins].reverse() } : w, ratio, 0.3, `s${i}`));
+          for (let i = 0; i < coils.length; i++)
+            for (let j = i + 1; j < coils.length; j++) elements.push({ t: "K", name: `K${n}_${i}_${j}`, l1: coils[i].name, l2: coils[j].name, k: 0.9995 });
+          continue;
+        }
+        const aux = auxXf.find((x) => x.part.id === p.id);
+        if (aux) {
+          const w = aux.primary.pins;
+          const mid = internal();
+          L(name("LX", p), pn(p, w[0]), mid, 20);
+          R(name("RX", p), mid, pn(p, w[w.length - 1]), 500);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  if (!output) {
+    const o = ots[0];
+    if (o && o.secondaries[0]) {
+      const w = o.secondaries[0].pins;
+      const [a, b] = [pn(o.part, w[0]), pn(o.part, w[w.length - 1])];
+      R("RLOAD", a, b, 8);
+      output = { plus: a, minus: b, ref: "8Ω load" };
+      warnings.push("No speaker in the schematic: an 8Ω load is connected to the output transformer.");
+    } else throw new Error("Couldn't find the output transformer or speaker.");
+  }
+
+  /* ---------- Input source ---------- */
+  const input = { node: pn(preferred, "T"), ref: pn(preferred, "S"), label: jackLabel(preferred) };
+
+  const blocks = parts.filter((p) => p.kind === "block" && !removed.has(p.id));
+  if (blocks.length) warnings.push(`Not simulated: ${blocks.map((b) => b.value || b.ref || b.id).join(", ")}.`);
+  void powerTube;
+
+  // Feedback: a resistor or capacitor from the secondary to anything but the speaker side.
+  const secNodes = new Set([...otSecNets].map(node));
+  const loadNodes = new Set([...secNodes, ...[...speakerNets].map(node), "0"]);
+  const feedback = elements.some((e) => (e.t === "R" || e.t === "C") && ((secNodes.has(e.a) && !loadNodes.has(e.b)) || (secNodes.has(e.b) && !loadNodes.has(e.a))));
+
+  return { elements, supplies, input, inputs, output, controls, feedback, warnings };
+}
+
+function g(n: number): string {
+  return Number(n.toPrecision(6)).toString();
+}
+
+/**
+ * The circuit as a SPICE netlist, for running in ngspice or LTspice: the input is a
+ * 1V 440Hz sine (or `source`), and the analysis a 50ms transient (or `analysis`).
+ */
+export function toSpice(c: SimCircuit, opts: { title?: string; source?: string; analysis?: string } = {}): string {
+  const lines: string[] = [`* ${opts.title ?? "ValveLab amp"}`, "* Exported from ValveLab. Tube models: Koren equations (approximate)."];
+  const subckts = new Map<string, string>();
+  for (const e of c.elements) {
+    switch (e.t) {
+      case "R":
+      case "C":
+      case "L":
+        lines.push(`${e.name} ${e.a} ${e.b} ${g(e.v)}`);
+        break;
+      case "K":
+        lines.push(`${e.name} ${e.l1} ${e.l2} ${e.k}`);
+        break;
+      case "D":
+        lines.push(`${e.name} ${e.a} ${e.b} DSIL`);
+        subckts.set("DSIL", ".model DSIL D(IS=2.5e-9 RS=0.05 N=1.75 BV=1000)");
+        break;
+      case "triode":
+        lines.push(`${e.name} ${e.p} ${e.g} ${e.k} T_${e.tube}`);
+        subckts.set(`T_${e.tube}`, tubeSubckt(e.tube, e.model));
+        break;
+      case "pentode":
+        lines.push(`${e.name} ${e.p} ${e.g} ${e.s} ${e.k} P_${e.tube}`);
+        subckts.set(`P_${e.tube}`, tubeSubckt(e.tube, e.model));
+        break;
+    }
+  }
+  for (const sp of c.supplies) lines.push(`${sp.name} ${sp.name}_o 0 DC ${g(sp.volts)}`, `R${sp.name} ${sp.name}_o ${sp.node} ${sp.rs}`);
+  lines.push(opts.source ?? `VIN vin_s ${c.input.ref} SIN(0 1 440)`, `RIN vin_s ${c.input.node} 1k`);
+  return [
+    ...lines.slice(0, 2),
+    ...subckts.values(),
+    ...lines.slice(2),
+    `* Output: V(${c.output.plus}${c.output.minus === "0" ? "" : `,${c.output.minus}`}) across ${c.output.ref}`,
+    ".option rshunt=1e9",
+    opts.analysis ?? ".tran 10u 50m",
+    ".end",
+  ].join("\n");
+}

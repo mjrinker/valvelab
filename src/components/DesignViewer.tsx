@@ -5,6 +5,7 @@ import Link from "next/link";
 import { getAmpSummary } from "@/data/catalog-client";
 import SchematicViewer from "./SchematicViewer";
 import BomTable from "./BomTable";
+import AmpListen from "./AmpListen";
 import DesignStatus from "./DesignStatus";
 import { useDesign } from "./useDesign";
 import PromoteToCatalog from "./PromoteToCatalog";
@@ -13,7 +14,7 @@ import { useIsAdmin } from "@/lib/reviews";
 
 export default function DesignViewer({ id }: { id: string }) {
   const state = useDesign(id);
-  const [tab, setTab] = useState<"Schematic" | "Parts">("Schematic");
+  const [tab, setTab] = useState<"Schematic" | "Listen" | "Parts">("Schematic");
   const { user } = useAuth();
   const isAdmin = useIsAdmin(user?.id);
   if (state.status !== "ok") return <DesignStatus state={state} />;
@@ -41,7 +42,7 @@ export default function DesignViewer({ id }: { id: string }) {
         )}
       </div>
       <div className="flex gap-1 border-b border-stone-300">
-        {(["Schematic", "Parts"] as const).map((t) => (
+        {(["Schematic", "Listen", "Parts"] as const).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -53,6 +54,8 @@ export default function DesignViewer({ id }: { id: string }) {
       </div>
       {tab === "Schematic" ? (
         <SchematicViewer schematic={d.schematic} editHref={`/editor?id=${d.id}`} editLabel="Edit" />
+      ) : tab === "Listen" ? (
+        <AmpListen schematic={d.schematic} name={d.name} />
       ) : (
         <div className="max-w-5xl">
           <BomTable schematic={d.schematic} />

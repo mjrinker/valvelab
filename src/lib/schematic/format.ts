@@ -50,21 +50,38 @@ const FRACTIONS: Record<string, string> = { "¼": ".25", "½": ".5", "¾": ".75"
 /** Keep "-LT"-style suffixes attached; separate words with a space. */
 const suffix = (rest: string | undefined) => (!rest ? "" : /^[-/(,]/.test(rest) ? rest : ` ${rest}`);
 
-export function formatCapacitance(value: string, electrolytic: boolean, style: DisplayPrefs["caps"] = "engineering"): string {
-  if (style === "printed") return value;
+/** Farads from a printed capacitor value, or null if it can't be read. */
+export function parseFarads(value: string, electrolytic: boolean): number | null {
   const m = CAP_RE.exec(value);
-  if (!m) return value;
+  if (!m) return null;
   const n = parseFloat(m[1]);
-  if (!isFinite(n) || n <= 0) return value;
+  if (!isFinite(n) || n <= 0) return null;
   const unit = (m[2] ?? "").toLowerCase();
-  let f: number;
-  if (["pf", "mmfd", "mmf", "uuf", "µµf"].includes(unit)) f = n * 1e-12;
-  else if (unit === "nf") f = n * 1e-9;
-  else if (unit) f = n * 1e-6; // µF, uF, MFD, MF (Fender's MFD means microfarads)
+  if (["pf", "mmfd", "mmf", "uuf", "µµf"].includes(unit)) return n * 1e-12;
+  if (unit === "nf") return n * 1e-9;
+  if (unit) return n * 1e-6; // µF, uF, MFD, MF (Fender's MFD means microfarads)
   // No unit: old drawings print µF values below 1 (".02") and pF values as whole numbers ("250"),
   // except electrolytics, whose whole numbers are µF ("25").
-  else f = n < 1 || electrolytic ? n * 1e-6 : n * 1e-12;
-  return formatFarads(f, style) + suffix(m[3]);
+  return n < 1 || electrolytic ? n * 1e-6 : n * 1e-12;
+}
+
+/** Ohms (and a pot's A/L taper letter) from a printed resistance, or null. */
+export function parseOhms(value: string): { ohms: number; taper?: "A" | "L" } | null {
+  const m = RES_RE.exec(value.replace(/^\s*([¼½¾])/, (_, f: string) => FRACTIONS[f]));
+  if (!m) return null;
+  const n = parseFloat(m[1]);
+  if (!isFinite(n) || n <= 0) return null;
+  const unit = (m[2] ?? "").toLowerCase();
+  const mult = unit === "meg" || unit === "m" ? 1e6 : unit === "k" ? 1e3 : 1;
+  const t = m[3]?.toUpperCase();
+  return { ohms: n * mult, taper: t === "A" || t === "L" ? t : /\b(lin|linear)\b|-L\b/i.test(m[4] ?? "") ? "L" : undefined };
+}
+
+export function formatCapacitance(value: string, electrolytic: boolean, style: DisplayPrefs["caps"] = "engineering"): string {
+  if (style === "printed") return value;
+  const f = parseFarads(value, electrolytic);
+  if (f === null) return value;
+  return formatFarads(f, style) + suffix(CAP_RE.exec(value)![3]);
 }
 
 export function formatResistance(value: string, style: DisplayPrefs["ohms"] = "K"): string {

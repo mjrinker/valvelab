@@ -24,9 +24,13 @@ Parked by the maintainer for the week of 2026-12-21.
   Candidates to check: Mojotone, Amplified Parts, CE Distribution, Parts Express.
 
 ## Amp sound simulation
-- Step 1: SPICE netlist export from a schematic + offline render of a dry guitar WAV
-  (tube, transformer, rectifier models; cabinet impulse response).
-- Step 2: on the website, upload a recording or record one in the browser (UX2-style
-  interface; disable echo cancellation, noise suppression and auto gain), play it back
-  through the amp.
+- Done (Dec 2026): steps 1–2. `src/lib/sim/`: schematic → circuit (netlist.ts, with a SPICE
+  export), Koren tube models (tubes.ts), a fixed-step K-method solver (solver.ts, 2×
+  oversampled), and a cabinet filter. `npm run sim -- <slug> <in.wav|--test> <out.wav>`
+  renders offline; the Listen tab (amps and designs) uploads, records or uses a sample riff
+  and renders in a Web Worker. The Champ renders at about real time, big push-pull amps
+  at 3–10× slower.
+- Not yet modelled: power transformer and rectifier (ideal supply trimmed to the printed
+  B+, with sag resistance), reverb tanks, vibrato/tremolo opto and neon blocks, tube
+  interelectrode capacitance, output transformer saturation.
 - Later: real-time engine (Rust/C++), browser AudioWorklet, then a VST3/AU plugin.
