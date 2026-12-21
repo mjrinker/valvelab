@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { Layout, LayoutWire, WireColor } from "@/lib/layout/types";
-import { PPI, buildLayoutModel, describeTerminal, terminalPos, type Pt } from "@/lib/layout/geometry";
+import type { Board, BoardKind, Fixture, FixtureKind, Layout, LayoutWire, WireColor } from "@/lib/layout/types";
+import { PPI, buildLayoutModel, describeTerminal, fixtureTerminals, terminalPos, type Pt } from "@/lib/layout/geometry";
+import { pinNames } from "@/lib/schematic/geometry";
+import type { Schematic } from "@/lib/schematic/types";
 import { useCatalogEdit, type CatalogRef } from "@/lib/catalog-edit";
 import { useAuth } from "./AuthProvider";
 import { useIsAdmin } from "@/lib/reviews";
@@ -17,9 +19,60 @@ const uid = () => `w${Math.random().toString(36).slice(2, 8)}`;
 /** Parts that sit on board terminals rather than being a fixture */
 const BOARD_KINDS = new Set(["resistor", "capacitor", "ecap", "diode"]);
 
-type Sel = { type: "fixture" | "wire" | "part"; id: string } | { type: "via"; wire: string; i: number } | null;
+type Sel = { type: "fixture" | "wire" | "part" | "board"; id: string } | { type: "via"; wire: string; i: number } | null;
 type Tool = { t: "select" } | { t: "wire"; from?: string } | { t: "lead"; part: string; pin: string };
-type Drag = { kind: "fixture"; id: string; dx: number; dy: number; started: boolean } | { kind: "via"; wire: string; i: number; started: boolean };
+type Drag =
+  | { kind: "fixture"; id: string; dx: number; dy: number; started: boolean }
+  | { kind: "via"; wire: string; i: number; started: boolean }
+  | { kind: "board"; id: string; start: Pt; orig: Board; started: boolean };
+
+/** A board moved by (dx, dy) inches, whichever way its terminals are defined. */
+function shiftBoard(b: Board, dx: number, dy: number): Board {
+  if (b.terminals)
+    return {
+      ...b,
+      terminals: Object.fromEntries(Object.entries(b.terminals).map(([k, [x, y]]) => [k, [round(x + dx), round(y + dy)]])),
+      ...(b.rect && { rect: [round(b.rect[0] + dx), round(b.rect[1] + dy), b.rect[2], b.rect[3]] as Board["rect"] }),
+    };
+  return { ...b, x: round((b.x ?? 0) + dx), y: round((b.y ?? 0) + dy) };
+}
+
+/** Wires and leads that would be left dangling if these terminal owners went away. */
+function dropRefs(l: Layout, ids: Set<string>): Layout {
+  const gone = (ref: string) => ids.has(ref.slice(0, ref.indexOf(".")));
+  return {
+    ...l,
+    wires: l.wires.filter((w) => !gone(w.a) && !gone(w.b)),
+    placements: l.placements
+      .map((p) => ({ ...p, leads: Object.fromEntries(Object.entries(p.leads).filter(([, t]) => !gone(t))) }))
+      .filter((p) => Object.keys(p.leads).length),
+  };
+}
+
+const FIXTURE_KINDS: { kind: FixtureKind; label: string }[] = [
+  { kind: "octal", label: "Octal socket" },
+  { kind: "noval", label: "Noval (9-pin) socket" },
+  { kind: "mini7", label: "7-pin miniature socket" },
+  { kind: "pot", label: "Pot" },
+  { kind: "jack", label: "Jack" },
+  { kind: "jacksw", label: "Switched jack" },
+  { kind: "switch", label: "Switch" },
+  { kind: "fuse", label: "Fuse holder" },
+  { kind: "lamp", label: "Pilot lamp" },
+  { kind: "iec", label: "IEC inlet" },
+  { kind: "groundlug", label: "Ground lug" },
+  { kind: "joint", label: "Free solder joint" },
+  { kind: "transformer", label: "Transformer" },
+  { kind: "generic", label: "Other (two terminals)" },
+];
+
+/** A new id like "V4" or "J3" that isn't taken yet. */
+function freshId(l: Layout, prefix: string): string {
+  const taken = new Set([...l.fixtures.map((f) => f.id), ...l.boards.map((b) => b.id)]);
+  let n = 1;
+  while (taken.has(`${prefix}${n}`)) n++;
+  return `${prefix}${n}`;
+}
 
 /**
  * Maintainers: edit a catalog entry's wiring layout. Move fixtures, rotate them, add and
@@ -81,6 +134,13 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
       if (!near) setSel({ type: "fixture", id: f.id });
       return true;
     }
+    if (t.type === "board") {
+      const b = l.boards.find((x) => x.id === t.id);
+      if (!b) return false;
+      drag.current = { kind: "board", id: b.id, start: pt, orig: b, started: false };
+      setSel({ type: "board", id: b.id });
+      return true;
+    }
     if (t.type === "via") {
       const [wire, i] = t.id.split(":");
       drag.current = { kind: "via", wire, i: Number(i), started: false };
@@ -100,6 +160,11 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
       if (!f || (f.x === x && f.y === y)) return;
       commit((q) => ({ ...q, fixtures: q.fixtures.map((g) => (g.id === d.id ? { ...g, x, y } : g)) }), !d.started);
       if (!d.started) setSel({ type: "fixture", id: d.id });
+    } else if (d.kind === "board") {
+      const dx = round(snap(pt.x - d.start.x));
+      const dy = round(snap(pt.y - d.start.y));
+      const moved = shiftBoard(d.orig, dx, dy);
+      commit((q) => ({ ...q, boards: q.boards.map((b) => (b.id === d.id ? moved : b)) }), !d.started);
     } else {
       const v: [number, number] = [round(snap(pt.x)), round(snap(pt.y))];
       commit((q) => ({ ...q, wires: q.wires.map((w) => (w.id === d.wire ? { ...w, via: (w.via ?? []).map((p, j) => (j === d.i ? v : p)) } : w)) }), !d.started);
@@ -132,7 +197,7 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
       setTool({ t: "select" });
       return;
     }
-    if (t.type === "fixture" || t.type === "wire" || t.type === "part") setSel({ type: t.type, id: t.id });
+    if (t.type === "fixture" || t.type === "wire" || t.type === "part" || t.type === "board") setSel({ type: t.type, id: t.id });
     else if (t.type === "via") {
       const [wire, i] = t.id.split(":");
       setSel({ type: "via", wire, i: Number(i) });
@@ -207,6 +272,8 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
   const part = partId ? schematic.parts.find((p) => p.id === partId) : undefined;
   const placement = part ? l.placements.find((p) => p.part === part.id) : undefined;
   const fixtureParts = useMemo(() => new Set(l.fixtures.flatMap((f) => [f.part, ...Object.values(f.pinMap ?? {}).map((r) => r.split(".")[0])])), [l]);
+  const board = sel?.type === "board" ? l.boards.find((b) => b.id === sel.id) : undefined;
+  const allPins = useMemo(() => schematic.parts.filter((p) => !["netlabel", "junction"].includes(p.kind)).flatMap((p) => pinNames(p).map((n) => `${p.id}.${n}`)), [schematic]);
   const unplaced = schematic.parts.filter((p) => BOARD_KINDS.has(p.kind) && !l.placements.some((q) => q.part === p.id) && !fixtureParts.has(p.id));
 
   const addBend = () => {
@@ -296,6 +363,8 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
           model={model}
           className="h-[60vh] min-w-0 flex-1 rounded-lg border border-stone-300 lg:h-[76vh]"
           selectedPart={partId}
+          boardsSelectable={tool.t === "select"}
+          selectedBoard={sel?.type === "board" ? sel.id : null}
           highlightWires={selWire ? new Set([selWire]) : undefined}
           highlightTerms={tool.t === "wire" && tool.from ? new Set([tool.from]) : undefined}
           onDown={onDown}
@@ -417,8 +486,48 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
             </section>
           )}
 
-          {!fixture && !wire && !part && (
-            <p className="text-stone-500">Select a fixture, wire or board part to edit it. Use “Add wire” to run a new wire between two terminals.</p>
+          {fixture && (
+            <FixtureTerminals
+              fixture={fixture}
+              pins={allPins}
+              onChange={(pinMap) => commit((x) => ({ ...x, fixtures: x.fixtures.map((f) => (f.id === fixture.id ? { ...f, pinMap } : f)) }))}
+              onRemove={() => {
+                if (!window.confirm(`Remove ${fixture.label}? Wires on it are removed too, and board parts' leads on it are unplaced.`)) return;
+                commit((x) => dropRefs({ ...x, fixtures: x.fixtures.filter((f) => f.id !== fixture.id) }, new Set([fixture.id])));
+                setSel(null);
+              }}
+            />
+          )}
+
+          {board && (
+            <BoardPanel
+              board={board}
+              onChange={(b) => commit((x) => ({ ...x, boards: x.boards.map((q) => (q.id === board.id ? b : q)) }))}
+              onRemove={() => {
+                if (!window.confirm(`Remove ${board.label ?? board.id}? Wires and leads on it are removed too.`)) return;
+                commit((x) => dropRefs({ ...x, boards: x.boards.filter((q) => q.id !== board.id) }, new Set([board.id])));
+                setSel(null);
+              }}
+            />
+          )}
+
+          {!fixture && !wire && !part && !board && (
+            <>
+              <p className="text-stone-500">Select a fixture, wire, board or board part to edit it. Use “Add wire” to run a new wire between two terminals.</p>
+              <AddThings
+                layout={l}
+                parts={schematic.parts}
+                onAddFixture={(f) => {
+                  commit((x) => ({ ...x, fixtures: [...x.fixtures, f] }));
+                  setSel({ type: "fixture", id: f.id });
+                }}
+                onAddBoard={(b) => {
+                  commit((x) => ({ ...x, boards: [...x.boards, b] }));
+                  setSel({ type: "board", id: b.id });
+                }}
+              />
+              <ChassisPanel layout={l} onChange={(chassis) => commit((x) => ({ ...x, chassis }))} />
+            </>
           )}
 
           {unplaced.length > 0 && (
@@ -456,5 +565,270 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
         </aside>
       </div>
     </div>
+  );
+}
+
+/* ---------- panels ---------- */
+
+const box = "mt-0.5 w-full rounded-md border border-stone-300 bg-white px-2 py-1";
+const cap = "text-xs font-bold uppercase text-stone-500";
+
+/** A number field that commits when you leave it (or press Enter). */
+function Num({ label, value, onChange, step = 0.05 }: { label: string; value: number; onChange: (v: number) => void; step?: number }) {
+  return (
+    <label className="block">
+      <span className={cap}>{label}</span>
+      <input
+        key={value}
+        type="number"
+        step={step}
+        defaultValue={value}
+        onBlur={(e) => {
+          const v = Number(e.target.value);
+          if (Number.isFinite(v) && v !== value) onChange(round(v));
+        }}
+        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+        className={box}
+      />
+    </label>
+  );
+}
+
+function Text({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
+  return (
+    <label className="block">
+      <span className={cap}>{label}</span>
+      <input key={value} defaultValue={value} placeholder={placeholder} onBlur={(e) => e.target.value !== value && onChange(e.target.value)} className={box} />
+    </label>
+  );
+}
+
+/** Which schematic pin each of a fixture's terminals is; and removing the fixture. */
+function FixtureTerminals({ fixture, pins, onChange, onRemove }: { fixture: Fixture; pins: string[]; onChange: (pinMap: Fixture["pinMap"]) => void; onRemove: () => void }) {
+  const names = Object.keys(fixtureTerminals(fixture));
+  const listId = `pins-${fixture.id}`;
+  return (
+    <section className="space-y-2 border-t border-stone-200 pt-3">
+      <h4 className={cap}>Terminals → schematic pins</h4>
+      <datalist id={listId}>
+        {pins.map((p) => (
+          <option key={p} value={p} />
+        ))}
+      </datalist>
+      {names.length === 0 && <p className="text-xs text-stone-500">This fixture has no terminals defined.</p>}
+      <div className="grid grid-cols-2 gap-2">
+        {names.map((n) => (
+          <label key={n} className="block">
+            <span className="text-[11px] text-stone-500">{n}</span>
+            <input
+              key={`${n}:${fixture.pinMap[n] ?? ""}`}
+              list={listId}
+              defaultValue={fixture.pinMap[n] ?? ""}
+              placeholder="e.g. V1a.P"
+              onBlur={(e) => {
+                const v = e.target.value.trim();
+                if (v === (fixture.pinMap[n] ?? "")) return;
+                const next = { ...fixture.pinMap };
+                if (v) next[n] = v;
+                else delete next[n];
+                onChange(next);
+              }}
+              className="w-full rounded border border-stone-300 px-1.5 py-0.5 text-xs"
+            />
+          </label>
+        ))}
+      </div>
+      <button onClick={onRemove} className="rounded-md border border-red-200 px-3 py-1 text-red-700">
+        Remove fixture
+      </button>
+    </section>
+  );
+}
+
+function BoardPanel({ board: b, onChange, onRemove }: { board: Board; onChange: (b: Board) => void; onRemove: () => void }) {
+  const grid = !b.terminals;
+  return (
+    <section className="space-y-2">
+      <h3 className="font-bold">{b.label ?? b.id}</h3>
+      <p className="text-xs text-stone-500">
+        {b.kind} · {grid ? `${(b.rows ?? []).length} row(s) × ${b.cols ?? 0}` : `${Object.keys(b.terminals!).length} terminals measured off a drawing`}. Drag it to move it.
+      </p>
+      <Text label="Label" value={b.label ?? ""} onChange={(label) => onChange({ ...b, label: label || undefined })} />
+      <label className="block">
+        <span className={cap}>Kind</span>
+        <select value={b.kind} onChange={(e) => onChange({ ...b, kind: e.target.value as BoardKind })} className={box}>
+          <option value="eyelet">Eyelet board</option>
+          <option value="turret">Turret board</option>
+          <option value="tagstrip">Tag strip</option>
+        </select>
+      </label>
+      {grid && (
+        <div className="grid grid-cols-2 gap-2">
+          <Num label="Left (x)" value={b.x ?? 0} onChange={(x) => onChange({ ...b, x })} />
+          <Num label="Top (y)" value={b.y ?? 0} onChange={(y) => onChange({ ...b, y })} />
+          <Num label="Columns" value={b.cols ?? 1} step={1} onChange={(cols) => onChange({ ...b, cols: Math.max(1, Math.round(cols)) })} />
+          <Text label="Rows (letters)" value={(b.rows ?? []).join(",")} onChange={(v) => onChange({ ...b, rows: v.split(/[\s,]+/).filter(Boolean) })} />
+          <Num label="Column pitch" value={b.pitch ?? 0.5} onChange={(pitch) => onChange({ ...b, pitch })} />
+          <Num label="Row pitch" value={b.rowPitch ?? 1} onChange={(rowPitch) => onChange({ ...b, rowPitch })} />
+          <Text
+            label="Grounded columns"
+            value={(b.groundCols ?? []).join(",")}
+            placeholder="tag strips, e.g. 3"
+            onChange={(v) => {
+              const groundCols = v.split(/[\s,]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+              onChange({ ...b, groundCols: groundCols.length ? groundCols : undefined });
+            }}
+          />
+        </div>
+      )}
+      <button onClick={onRemove} className="rounded-md border border-red-200 px-3 py-1 text-red-700">
+        Remove board
+      </button>
+    </section>
+  );
+}
+
+/** Add a fixture or a board, dropped in the middle of the chassis. */
+function AddThings({ layout: l, parts, onAddFixture, onAddBoard }: { layout: Layout; parts: Schematic["parts"]; onAddFixture: (f: Fixture) => void; onAddBoard: (b: Board) => void }) {
+  const [kind, setKind] = useState<FixtureKind>("octal");
+  const [part, setPart] = useState("");
+  const [bKind, setBKind] = useState<BoardKind>("eyelet");
+  const cx = round(snap((l.chassis.x ?? 0) + l.chassis.w / 2));
+  const cy = round(snap((l.chassis.y ?? 0) + l.chassis.h / 2));
+  const linked = parts.find((p) => p.id === part);
+  const addFixture = () => {
+    const prefix = { octal: "V", noval: "V", mini7: "V", pot: "VR", jack: "J", jacksw: "J", switch: "SW", fuse: "F", lamp: "PL", iec: "AC", groundlug: "G", joint: "j", transformer: "T", generic: "X" }[kind];
+    const f: Fixture = {
+      id: freshId(l, prefix),
+      kind,
+      label: linked ? `${linked.ref ?? linked.id}${linked.value ? ` ${linked.value}` : ""}` : (FIXTURE_KINDS.find((k) => k.kind === kind)?.label ?? kind),
+      x: cx,
+      y: cy,
+      pinMap: {},
+      ...(part && { part }),
+      ...(kind === "generic" && { terminals: { "1": [-0.2, 0], "2": [0.2, 0] } as Record<string, [number, number]>, w: 0.8, h: 0.5 }),
+      ...(kind === "transformer" && { w: 2, h: 1.5, leads: [{ name: "1", color: "black" as WireColor }, { name: "2", color: "black" as WireColor }] }),
+    };
+    // Same terminal names as the part's pins (pots: 1/2/3, jacks: tip/sleeve…): map them straight away
+    if (linked) for (const n of Object.keys(fixtureTerminals(f))) if (pinNames(linked).includes(n)) f.pinMap[n] = `${linked.id}.${n}`;
+    onAddFixture(f);
+  };
+  const addBoard = () =>
+    onAddBoard({
+      id: freshId(l, bKind === "tagstrip" ? "TS" : "B"),
+      kind: bKind,
+      label: bKind === "tagstrip" ? "Tag strip" : bKind === "turret" ? "Turret board" : "Eyelet board",
+      x: round(cx - 2),
+      y: cy,
+      rows: bKind === "tagstrip" ? ["a"] : ["t", "b"],
+      cols: bKind === "tagstrip" ? 5 : 10,
+      pitch: bKind === "tagstrip" ? 0.4 : 0.5,
+      rowPitch: 1,
+    });
+  return (
+    <section className="space-y-2 border-t border-stone-200 pt-3">
+      <h4 className={cap}>Add a fixture</h4>
+      <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
+        <select value={kind} onChange={(e) => setKind(e.target.value as FixtureKind)} className="min-w-0 rounded-md border border-stone-300 bg-white px-2 py-1">
+          {FIXTURE_KINDS.map((k) => (
+            <option key={k.kind} value={k.kind}>
+              {k.label}
+            </option>
+          ))}
+        </select>
+        <select value={part} onChange={(e) => setPart(e.target.value)} className="min-w-0 rounded-md border border-stone-300 bg-white px-2 py-1" title="The schematic part this fixture is">
+          <option value="">No part</option>
+          {parts
+            .filter((p) => !["netlabel", "junction", "ground", "resistor", "capacitor", "ecap"].includes(p.kind))
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.ref ?? p.id} {p.value ?? ""}
+              </option>
+            ))}
+        </select>
+        <button onClick={addFixture} className="rounded-md border border-stone-300 px-3 py-1">
+          Add
+        </button>
+      </div>
+      <h4 className={cap}>Add a board</h4>
+      <div className="flex gap-2">
+        <select value={bKind} onChange={(e) => setBKind(e.target.value as BoardKind)} className="flex-1 rounded-md border border-stone-300 bg-white px-2 py-1">
+          <option value="eyelet">Eyelet board</option>
+          <option value="turret">Turret board</option>
+          <option value="tagstrip">Tag strip</option>
+        </select>
+        <button onClick={addBoard} className="rounded-md border border-stone-300 px-3 py-1">
+          Add
+        </button>
+      </div>
+      <p className="text-xs text-stone-500">New things appear in the middle of the chassis: drag them into place.</p>
+    </section>
+  );
+}
+
+/** The chassis outline, its fold lines and the names of its faces. */
+function ChassisPanel({ layout: l, onChange }: { layout: Layout; onChange: (c: Layout["chassis"]) => void }) {
+  const c = l.chassis;
+  const folds = c.folds ?? [];
+  const panels = c.panels ?? [];
+  const set = (patch: Partial<Layout["chassis"]>) => onChange({ ...c, ...patch });
+  return (
+    <section className="space-y-2 border-t border-stone-200 pt-3">
+      <h4 className={cap}>Chassis (inches)</h4>
+      <div className="grid grid-cols-2 gap-2">
+        <Num label="Left (x)" value={c.x ?? 0} onChange={(x) => set({ x })} />
+        <Num label="Top (y)" value={c.y ?? 0} onChange={(y) => set({ y })} />
+        <Num label="Width" value={c.w} onChange={(w) => set({ w: Math.max(1, w) })} />
+        <Num label="Height" value={c.h} onChange={(h) => set({ h: Math.max(1, h) })} />
+        <Text label="Front label" value={c.frontLabel ?? ""} onChange={(v) => set({ frontLabel: v || undefined })} />
+        <Text label="Rear label" value={c.rearLabel ?? ""} onChange={(v) => set({ rearLabel: v || undefined })} />
+      </div>
+
+      <h4 className={cap}>Fold lines</h4>
+      {folds.map((f, i) => {
+        const horizontal = "y" in f;
+        return (
+          <div key={i} className="flex items-end gap-2">
+            <span className="w-24 pb-1.5 text-xs">{horizontal ? "Horizontal at y" : "Vertical at x"}</span>
+            <div className="flex-1">
+              <Num
+                label=""
+                value={horizontal ? f.y : f.x}
+                onChange={(v) => set({ folds: folds.map((g, j) => (j === i ? (horizontal ? { y: v } : { x: v }) : g)) })}
+              />
+            </div>
+            <button onClick={() => set({ folds: folds.filter((_, j) => j !== i) })} className="mb-0.5 rounded border border-red-200 px-2 py-1 text-xs text-red-700">
+              ✕
+            </button>
+          </div>
+        );
+      })}
+      <div className="flex gap-2">
+        <button onClick={() => set({ folds: [...folds, { y: round(snap((c.y ?? 0) + c.h / 2)) }] })} className="rounded-md border border-stone-300 px-2 py-1 text-xs">
+          + Horizontal fold
+        </button>
+        <button onClick={() => set({ folds: [...folds, { x: round(snap((c.x ?? 0) + c.w / 2)) }] })} className="rounded-md border border-stone-300 px-2 py-1 text-xs">
+          + Vertical fold
+        </button>
+      </div>
+
+      <h4 className={cap}>Panel names</h4>
+      {panels.map((p, i) => (
+        <div key={i} className="grid grid-cols-[1fr_4rem_4rem_auto] items-end gap-1">
+          <Text label="" value={p.label} onChange={(label) => set({ panels: panels.map((q, j) => (j === i ? { ...q, label } : q)) })} />
+          <Num label="x" value={p.x} onChange={(x) => set({ panels: panels.map((q, j) => (j === i ? { ...q, x } : q)) })} />
+          <Num label="y" value={p.y} onChange={(y) => set({ panels: panels.map((q, j) => (j === i ? { ...q, y } : q)) })} />
+          <button onClick={() => set({ panels: panels.filter((_, j) => j !== i) })} className="mb-0.5 rounded border border-red-200 px-2 py-1 text-xs text-red-700">
+            ✕
+          </button>
+        </div>
+      ))}
+      <button
+        onClick={() => set({ panels: [...panels, { x: round((c.x ?? 0) + 0.15), y: round((c.y ?? 0) + 0.3), label: "Panel" }] })}
+        className="rounded-md border border-stone-300 px-2 py-1 text-xs"
+      >
+        + Panel name
+      </button>
+    </section>
   );
 }

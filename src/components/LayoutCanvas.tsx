@@ -15,6 +15,8 @@ export type LayoutTarget =
   | { type: "wire"; id: string }
   /** Editor handles: a wire bend point, id "<wireId>:<index>" */
   | { type: "via"; id: string }
+  /** Editor: a board (only when boards are selectable) */
+  | { type: "board"; id: string }
   | { type: "bg" };
 
 interface Props {
@@ -40,6 +42,9 @@ interface Props {
   /** Editor: make every terminal clickable, not just the connected ones */
   allTerms?: boolean;
   cursor?: string;
+  /** Editor: boards can be clicked and dragged; this one is selected */
+  boardsSelectable?: boolean;
+  selectedBoard?: string | null;
 }
 
 const P = (v: number) => v * PPI;
@@ -61,7 +66,7 @@ export const WIRE_COLORS: Record<WireColor, { fill: string; stripe?: string; lab
 
 function toTarget(hit: Hit): LayoutTarget {
   if (!hit) return { type: "bg" };
-  if (["part", "fixture", "term", "wire", "via"].includes(hit.kind)) return { type: hit.kind, id: hit.id } as LayoutTarget;
+  if (["part", "fixture", "term", "wire", "via", "board"].includes(hit.kind)) return { type: hit.kind, id: hit.id } as LayoutTarget;
   return { type: "bg" };
 }
 
@@ -139,6 +144,8 @@ export default function LayoutCanvas({
   overlay,
   allTerms,
   cursor,
+  boardsSelectable,
+  selectedBoard,
 }: Props) {
   const prefs = usePrefs();
   const looks: PartLooks = prefs;
@@ -213,7 +220,7 @@ export default function LayoutCanvas({
       ))}
 
       {layout.boards.map((b) => (
-        <BoardView key={b.id} board={b} highlightTerms={highlightTerms} />
+        <BoardView key={b.id} board={b} highlightTerms={highlightTerms} selectable={boardsSelectable} selected={b.id === selectedBoard} />
       ))}
 
       {layout.fixtures.map((f) => (
@@ -283,13 +290,32 @@ export default function LayoutCanvas({
   );
 }
 
-function BoardView({ board: b, highlightTerms }: { board: Board; highlightTerms?: Set<string> }) {
+function BoardView({
+  board: b,
+  highlightTerms,
+  selectable,
+  selected,
+}: {
+  board: Board;
+  highlightTerms?: Set<string>;
+  selectable?: boolean;
+  selected?: boolean;
+}) {
   const [rx, ry, rw, rh] = boardRect(b);
   const fill = b.kind === "eyelet" ? "#c8a46b" : b.kind === "turret" ? "#7c5a35" : "#d6d3d1";
   const grid = !b.terminals;
   return (
-    <g pointerEvents="none">
-      <rect x={P(rx)} y={P(ry)} width={P(rw)} height={b.kind === "tagstrip" && grid ? P(0.25) : P(rh)} rx={6} fill={fill} stroke="#6b4f2f" strokeWidth={2} />
+    <g pointerEvents={selectable ? undefined : "none"} {...(selectable && { "data-kind": "board", "data-id": b.id, style: { cursor: "move" } })}>
+      <rect
+        x={P(rx)}
+        y={P(ry)}
+        width={P(rw)}
+        height={b.kind === "tagstrip" && grid ? P(0.25) : P(rh)}
+        rx={6}
+        fill={fill}
+        stroke={selected ? "#2563eb" : "#6b4f2f"}
+        strokeWidth={selected ? 5 : 2}
+      />
       {b.label && (
         <text x={P(rx) + 6} y={P(ry) - 6} fontSize={13} fontWeight={700} style={{ fill: "var(--lay-text)", stroke: "var(--lay-halo)" }} strokeWidth={4} paintOrder="stroke">
           {b.label}
