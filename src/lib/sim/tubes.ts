@@ -114,30 +114,147 @@ function fitPentode(m: PentodeModel): [number, number] {
  * `rg` ohms. Small tubes conduct through about 1.5K, power tubes about 500 ohms.
  */
 const GRID_K = 6;
-const gridCurrent = (vgk: number, rg: number) => softplus(GRID_K * (vgk + 0.3)) / GRID_K / rg;
 const spiceGrid = (rg: number) => `${spiceSoftplus(`${GRID_K}*(V(G,K)+0.3)`)}/${GRID_K * rg}`;
 
-/** Plate and grid current of a triode, from its grid-cathode and plate-cathode voltages. */
-export function triode(m: TriodeModel): (vgk: number, vpk: number, out: Float64Array) => void {
+/**
+ * softplus and its slope (the logistic sigmoid) from a lookup table: cubic Hermite
+ * interpolation between points 1/16 apart, so value and slope stay consistent for
+ * Newton's method. Much cheaper than exp and log on every evaluation.
+ */
+const SP_MIN = -40;
+const SP_MAX = 40;
+const SP_STEP = 1 / 16;
+const SP_N = Math.round((SP_MAX - SP_MIN) / SP_STEP) + 1;
+const SP_V = new Float64Array(SP_N);
+const SP_D = new Float64Array(SP_N);
+for (let i = 0; i < SP_N; i++) {
+  const x = SP_MIN + i * SP_STEP;
+  SP_V[i] = softplus(x);
+  SP_D[i] = 1 / (1 + Math.exp(-x));
+}
+/** Writes softplus(x) to SP[0] and its slope to SP[1]. */
+const SP = new Float64Array(2);
+function softplusTable(x: number) {
+  if (x <= SP_MIN) {
+    const e = Math.exp(x);
+    SP[0] = e;
+    SP[1] = e;
+    return;
+  }
+  if (x >= SP_MAX) {
+    SP[0] = x;
+    SP[1] = 1;
+    return;
+  }
+  const t = (x - SP_MIN) / SP_STEP;
+  const i = Math.min(SP_N - 2, Math.floor(t));
+  const f = t - i;
+  const v0 = SP_V[i];
+  const v1 = SP_V[i + 1];
+  const m0 = SP_D[i] * SP_STEP;
+  const m1 = SP_D[i + 1] * SP_STEP;
+  const f2 = f * f;
+  const f3 = f2 * f;
+  SP[0] = (2 * f3 - 3 * f2 + 1) * v0 + (f3 - 2 * f2 + f) * m0 + (-2 * f3 + 3 * f2) * v1 + (f3 - f2) * m1;
+  SP[1] = ((6 * f2 - 6 * f) * v0 + (3 * f2 - 4 * f + 1) * m0 + (-6 * f2 + 6 * f) * v1 + (3 * f2 - 2 * f) * m1) / SP_STEP;
+}
+
+/**
+ * A tube as the solver sees it: from its port voltages, the currents it draws and
+ * (when `jac` is given) their derivatives, row-major, one row per current.
+ */
+export type TubeEval = (v: Float64Array, out: Float64Array, jac: Float64Array | null) => void;
+
+/** Triode. Ports: [Vgk, Vpk]. Currents: [plate, grid]. */
+export function triode(m: TriodeModel): TubeEval {
   const kg1 = fitTriode(m);
   const inv = 1 / m.mu;
-  return (vgk, vpk, out) => {
-    const e1 = vpk <= 0 ? 0 : (vpk / m.kp) * softplus(m.kp * (inv + vgk / Math.sqrt(m.kvb + vpk * vpk)));
-    out[0] = e1 > 0 ? Math.pow(e1, m.ex) / kg1 : 0;
-    out[1] = gridCurrent(vgk, 1500);
+  const { kp, kvb, ex } = m;
+  const rg = 1500;
+  return (v, out, jac) => {
+    const vgk = v[0];
+    const vpk = v[1];
+    let ip = 0;
+    let dg = 0;
+    let dp = 0;
+    if (vpk > 0) {
+      const S = Math.sqrt(kvb + vpk * vpk);
+      softplusTable(kp * (inv + vgk / S));
+      const sp = SP[0];
+      const sg = SP[1];
+      const e1 = (vpk / kp) * sp;
+      if (e1 > 0) {
+        ip = Math.pow(e1, ex) / kg1;
+        if (jac) {
+          const dI = (ex * ip) / e1;
+          dg = (dI * vpk * sg) / S;
+          dp = dI * (sp / kp - (sg * vgk * vpk * vpk) / (S * S * S));
+        }
+      }
+    }
+    softplusTable(GRID_K * (vgk + 0.3));
+    out[0] = ip;
+    out[1] = SP[0] / GRID_K / rg;
+    if (jac) {
+      jac[0] = dg;
+      jac[1] = dp;
+      jac[2] = SP[1] / rg;
+      jac[3] = 0;
+    }
   };
 }
 
-/** Plate, screen and grid current of a pentode. */
-export function pentode(m: PentodeModel): (vgk: number, vsk: number, vpk: number, out: Float64Array) => void {
+/** Pentode. Ports: [Vg1k, Vg2k, Vpk]. Currents: [plate, screen, grid]. */
+export function pentode(m: PentodeModel): TubeEval {
   const [kg1, kg2] = fitPentode(m);
   const inv = 1 / m.mu;
-  return (vgk, vsk, vpk, out) => {
-    const e1 = vsk <= 0 ? 0 : (vsk / m.kp) * softplus(m.kp * (inv + vgk / Math.max(vsk, 1)));
-    out[0] = e1 > 0 && vpk > 0 ? (Math.pow(e1, m.ex) / kg1) * Math.atan(vpk / m.kvb) : 0;
+  const { kp, kvb, ex } = m;
+  const rg = 500;
+  return (v, out, jac) => {
+    const vgk = v[0];
+    const vsk = v[1];
+    const vpk = v[2];
+    let ip = 0;
+    let dIg = 0;
+    let dIs = 0;
+    let dIp = 0;
+    if (vsk > 0 && vpk > 0) {
+      const S = vsk > 1 ? vsk : 1;
+      softplusTable(kp * (inv + vgk / S));
+      const sp = SP[0];
+      const sg = SP[1];
+      const e1 = (vsk / kp) * sp;
+      if (e1 > 0) {
+        const at = Math.atan(vpk / kvb);
+        const pe = Math.pow(e1, ex) / kg1;
+        ip = pe * at;
+        if (jac) {
+          const dE = (ex * ip) / e1;
+          dIg = (dE * vsk * sg) / S;
+          dIs = dE * (sp / kp - (vsk > 1 ? (sg * vgk * vsk) / (S * S) : 0));
+          const r = vpk / kvb;
+          dIp = (pe / kvb) / (1 + r * r);
+        }
+      }
+    }
     const s = vsk * inv + vgk;
-    out[1] = s > 0 ? Math.pow(s, m.ex) / kg2 : 0;
-    out[2] = gridCurrent(vgk, 500);
+    const is = s > 0 ? Math.pow(s, ex) / kg2 : 0;
+    softplusTable(GRID_K * (vgk + 0.3));
+    out[0] = ip;
+    out[1] = is;
+    out[2] = SP[0] / GRID_K / rg;
+    if (jac) {
+      jac[0] = dIg;
+      jac[1] = dIs;
+      jac[2] = dIp;
+      const ds = s > 0 ? (ex * is) / s : 0;
+      jac[3] = ds;
+      jac[4] = ds * inv;
+      jac[5] = 0;
+      jac[6] = SP[1] / rg;
+      jac[7] = 0;
+      jac[8] = 0;
+    }
   };
 }
 

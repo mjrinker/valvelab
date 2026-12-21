@@ -12,9 +12,20 @@
  *
  * Capacitors and inductors use the trapezoidal rule while rendering, and backward
  * Euler with large steps to find the idle operating point first.
+ *
+ * Node voltages themselves are never needed while rendering, only the tube
+ * voltages, the voltage across each capacitor and inductor, and the output. So the
+ * step works directly from the circuit's state ("state-space" form):
+ *
+ *   u = [capacitor and inductor history, supply currents, input]
+ *   p = Pu·u                 tube voltages before the tubes draw current
+ *   y = Yu·u + Yi·i          capacitor and inductor voltages, output, supply nodes
+ *
+ * Newton's method reuses one factorisation of its Jacobian for all its iterations
+ * in a step, refreshing it only when convergence slows.
  */
 import type { Element, SimCircuit } from "./netlist";
-import { pentode, triode } from "./tubes";
+import { pentode, triode, type TubeEval } from "./tubes";
 
 type Method = "trap" | "be";
 
@@ -23,16 +34,24 @@ interface Device {
   ports: [number, number][];
   /** Output currents, each flowing from node a to node b through the device */
   outs: [number, number][];
-  eval: (v: Float64Array, out: Float64Array) => void;
+  eval: TubeEval;
 }
 
 const VT = 0.02585 * 1.75;
-function diode(v: Float64Array, out: Float64Array) {
+const diode: TubeEval = (v, out, jac) => {
   const x = v[0];
   // Exponential up to 0.9V, then straight on, so Newton can't overflow.
   const lim = 0.9;
-  out[0] = x < lim ? 2.5e-9 * (Math.exp(x / VT) - 1) : 2.5e-9 * Math.exp(lim / VT) * (1 + (x - lim) / VT);
-}
+  if (x < lim) {
+    const e = 2.5e-9 * Math.exp(x / VT);
+    out[0] = e - 2.5e-9;
+    if (jac) jac[0] = e / VT;
+  } else {
+    const e = 2.5e-9 * Math.exp(lim / VT);
+    out[0] = e * (1 + (x - lim) / VT);
+    if (jac) jac[0] = e / VT;
+  }
+};
 
 /** In-place inverse of an n×n row-major matrix (Gauss–Jordan with partial pivoting). */
 function invert(a: Float64Array, n: number): Float64Array {
@@ -77,35 +96,48 @@ function invert(a: Float64Array, n: number): Float64Array {
   return inv;
 }
 
-/** Solves the small dense system A·x = b in place (b becomes x). */
-function solveSmall(A: Float64Array, b: Float64Array, n: number) {
+/** LU factorisation with partial pivoting, in place. */
+function luFactor(A: Float64Array, piv: Int32Array, n: number) {
   for (let c = 0; c < n; c++) {
-    let piv = c;
+    let p = c;
     let best = Math.abs(A[c * n + c]);
     for (let r = c + 1; r < n; r++) {
       const v = Math.abs(A[r * n + c]);
       if (v > best) {
         best = v;
-        piv = r;
+        p = r;
       }
     }
-    if (piv !== c) {
-      for (let k = c; k < n; k++) {
+    piv[c] = p;
+    if (p !== c)
+      for (let k = 0; k < n; k++) {
         const t = A[c * n + k];
-        A[c * n + k] = A[piv * n + k];
-        A[piv * n + k] = t;
+        A[c * n + k] = A[p * n + k];
+        A[p * n + k] = t;
       }
-      const t = b[c];
-      b[c] = b[piv];
-      b[piv] = t;
-    }
     const d = A[c * n + c] || 1e-30;
     for (let r = c + 1; r < n; r++) {
-      const f = A[r * n + c] / d;
+      const f = (A[r * n + c] /= d);
       if (f === 0) continue;
-      for (let k = c; k < n; k++) A[r * n + k] -= f * A[c * n + k];
-      b[r] -= f * b[c];
+      for (let k = c + 1; k < n; k++) A[r * n + k] -= f * A[c * n + k];
     }
+  }
+}
+
+/** Solves with a factorisation from luFactor; b becomes the solution. */
+function luSolve(A: Float64Array, piv: Int32Array, b: Float64Array, n: number) {
+  // Rows were swapped whole while factoring, so apply every swap before substituting.
+  for (let c = 0; c < n; c++) {
+    const p = piv[c];
+    if (p !== c) {
+      const t = b[c];
+      b[c] = b[p];
+      b[p] = t;
+    }
+  }
+  for (let c = 0; c < n; c++) {
+    const bc = b[c];
+    if (bc !== 0) for (let r = c + 1; r < n; r++) b[r] -= A[r * n + c] * bc;
   }
   for (let r = n - 1; r >= 0; r--) {
     let s = b[r];
@@ -127,34 +159,45 @@ export class AmpSolver {
   private inRef: number;
   private outP: number;
   private outM: number;
+  /** Tube ports, tube currents, inductor branches, state inputs, state outputs */
   private m = 0;
   private d = 0;
+  private nl = 0;
+  private nu = 0;
+  private ny = 0;
   private portA!: Int32Array;
   private portB!: Int32Array;
   private Ginv!: Float64Array;
   private Z!: Float64Array;
   private K!: Float64Array;
+  private Pu!: Float64Array;
+  private Yu!: Float64Array;
+  private Yi!: Float64Array;
   private h = 0;
   private method: Method = "trap";
   /** Device currents (the Newton unknowns), kept between samples as the next guess */
   private cur: Float64Array;
-  x: Float64Array;
-  private b: Float64Array;
-  private x0: Float64Array;
+  private u: Float64Array;
+  /** Capacitor voltages, inductor voltages, output, supply node voltages */
+  y: Float64Array;
   private p: Float64Array;
+  private dv: Float64Array;
   private vPort: Float64Array;
   private fOut: Float64Array;
   private J: Float64Array;
   private A: Float64Array;
+  private piv: Int32Array;
   private F: Float64Array;
-  private tmp = new Float64Array(4);
-  private prevCur: Float64Array;
   private rowQ0: Int32Array;
   private rowQ1: Int32Array;
   private vViews: Float64Array[] = [];
   private fViews: Float64Array[] = [];
-  /** Newton iterations used, for diagnostics */
+  private jViews: Float64Array[] = [];
+  /** Newton iterations and Jacobian refreshes used, for diagnostics */
   iterations = 0;
+  factorizations = 0;
+  private haveLU = false;
+  unconverged = 0;
 
   constructor(c: SimCircuit) {
     const node = (name: string) => {
@@ -203,6 +246,9 @@ export class AmpSolver {
     this.n = this.idx.size;
     this.m = this.devs.reduce((s, d) => s + d.ports.length, 0);
     this.d = this.devs.reduce((s, d) => s + d.outs.length, 0);
+    this.nl = this.coils.reduce((s, c) => s + c.a.length, 0);
+    this.nu = this.caps.length + this.nl + this.supplies.length + 1;
+    this.ny = this.caps.length + this.nl + 1 + this.supplies.length;
     this.portA = new Int32Array(this.m);
     this.portB = new Int32Array(this.m);
     let q = 0;
@@ -212,7 +258,8 @@ export class AmpSolver {
         this.portB[q++] = b;
       }
     this.cur = new Float64Array(this.d);
-    this.prevCur = new Float64Array(this.d);
+    this.u = new Float64Array(this.nu);
+    this.y = new Float64Array(this.ny);
     this.rowQ0 = new Int32Array(this.d);
     this.rowQ1 = new Int32Array(this.d);
     let qq = 0;
@@ -224,20 +271,22 @@ export class AmpSolver {
       }
       qq += dv.ports.length;
     }
-    this.x = new Float64Array(this.n);
-    this.b = new Float64Array(this.n);
-    this.x0 = new Float64Array(this.n);
     this.p = new Float64Array(this.m);
+    this.dv = new Float64Array(this.m);
     this.vPort = new Float64Array(this.m);
     this.fOut = new Float64Array(this.d);
+    this.J = new Float64Array(this.d * this.m);
     let vq = 0;
     let fo = 0;
     for (const dv of this.devs) {
-      this.vViews.push(this.vPort.subarray(vq, (vq += dv.ports.length)));
-      this.fViews.push(this.fOut.subarray(fo, (fo += dv.outs.length)));
+      this.vViews.push(this.vPort.subarray(vq, vq + dv.ports.length));
+      this.fViews.push(this.fOut.subarray(fo, fo + dv.outs.length));
+      this.jViews.push(new Float64Array(dv.ports.length * dv.outs.length));
+      vq += dv.ports.length;
+      fo += dv.outs.length;
     }
-    this.J = new Float64Array(this.d * this.m);
     this.A = new Float64Array(this.d * this.d);
+    this.piv = new Int32Array(this.d);
     this.F = new Float64Array(this.d);
   }
 
@@ -260,14 +309,12 @@ export class AmpSolver {
         break;
       case "triode": {
         const [P, G, K] = [node(e.p), node(e.g), node(e.k)];
-        const f = triode(e.model as never);
-        this.devs.push({ ports: [[G, K], [P, K]], outs: [[P, K], [G, K]], eval: (v, out) => f(v[0], v[1], out) });
+        this.devs.push({ ports: [[G, K], [P, K]], outs: [[P, K], [G, K]], eval: triode(e.model as never) });
         break;
       }
       case "pentode": {
         const [P, G, S, K] = [node(e.p), node(e.g), node(e.s), node(e.k)];
-        const f = pentode(e.model as never);
-        this.devs.push({ ports: [[G, K], [S, K], [P, K]], outs: [[P, K], [S, K], [G, K]], eval: (v, out) => f(v[0], v[1], v[2], out) });
+        this.devs.push({ ports: [[G, K], [S, K], [P, K]], outs: [[P, K], [S, K], [G, K]], eval: pentode(e.model as never) });
         break;
       }
     }
@@ -275,6 +322,7 @@ export class AmpSolver {
 
   /** Builds and inverts the linear system for a time step and integration method. */
   setStep(h: number, method: Method) {
+    this.haveLU = false;
     this.h = h;
     this.method = method;
     const n = this.n;
@@ -305,23 +353,51 @@ export class AmpSolver {
           if (bi >= 0 && bj >= 0) G[bi * n + bj] += g;
         }
     }
-    this.Ginv = invert(G, n);
-    // Z = G⁻¹·N: node voltage per unit of each device current.
+    const Gi = (this.Ginv = invert(G, n));
+    const col = (r: number, a: number, b: number) => (a >= 0 ? Gi[r * n + a] : 0) - (b >= 0 ? Gi[r * n + b] : 0);
+
+    // Z = G⁻¹·N: node voltage per unit of each device current (leaving node a, entering b).
     const d = this.d;
     const Z = new Float64Array(n * d);
-    let col = 0;
+    let c = 0;
     for (const dv of this.devs)
       for (const [a, b] of dv.outs) {
-        // Current leaves node a and enters node b.
-        for (let r = 0; r < n; r++) Z[r * d + col] = (b >= 0 ? this.Ginv[r * n + b] : 0) - (a >= 0 ? this.Ginv[r * n + a] : 0);
-        col++;
+        for (let r = 0; r < n; r++) Z[r * d + c] = col(r, b, a);
+        c++;
       }
     this.Z = Z;
-    const m = this.m;
-    const K = new Float64Array(m * d);
-    for (let q = 0; q < m; q++)
-      for (let j = 0; j < d; j++) K[q * d + j] = (this.portA[q] >= 0 ? Z[this.portA[q] * d + j] : 0) - (this.portB[q] >= 0 ? Z[this.portB[q] * d + j] : 0);
-    this.K = K;
+
+    // X0u: node voltages per unit of each state input.
+    const nu = this.nu;
+    const X0u = new Float64Array(n * nu);
+    for (let r = 0; r < n; r++) {
+      let j = 0;
+      for (const cp of this.caps) X0u[r * nu + j++] = col(r, cp.a, cp.b);
+      for (const cg of this.coils) for (let i = 0; i < cg.a.length; i++) X0u[r * nu + j++] = col(r, cg.b[i], cg.a[i]);
+      for (const sp of this.supplies) X0u[r * nu + j++] = col(r, sp.node, -1);
+      X0u[r * nu + j] = col(r, this.inNode, this.inRef) / 1000;
+    }
+
+    // Rows that are differences of two nodes: tube ports, and the state outputs.
+    const diffRows = (pairs: [number, number][], src: Float64Array, w: number) => {
+      const out = new Float64Array(pairs.length * w);
+      pairs.forEach(([a, b], q) => {
+        for (let j = 0; j < w; j++) out[q * w + j] = (a >= 0 ? src[a * w + j] : 0) - (b >= 0 ? src[b * w + j] : 0);
+      });
+      return out;
+    };
+    const ports: [number, number][] = [];
+    for (let q = 0; q < this.m; q++) ports.push([this.portA[q], this.portB[q]]);
+    const outs: [number, number][] = [
+      ...this.caps.map((cp) => [cp.a, cp.b] as [number, number]),
+      ...this.coils.flatMap((cg) => cg.a.map((a, i) => [a, cg.b[i]] as [number, number])),
+      [this.outP, this.outM],
+      ...this.supplies.map((sp) => [sp.node, -1] as [number, number]),
+    ];
+    this.K = diffRows(ports, Z, d);
+    this.Pu = diffRows(ports, X0u, nu);
+    this.Yu = diffRows(outs, X0u, nu);
+    this.Yi = diffRows(outs, Z, d);
   }
 
   setSupply(i: number, volts: number) {
@@ -329,131 +405,170 @@ export class AmpSolver {
   }
 
   supplyNodeVolts(i: number) {
-    return this.x[this.supplies[i].node];
+    return this.y[this.caps.length + this.nl + 1 + i];
+  }
+
+  /** Every node's voltage now, by node name (for diagnostics). */
+  nodeVolts(): Map<string, number> {
+    const { n, d, Z, cur } = this;
+    // Rebuild b from the state inputs and solve: x = G⁻¹·b + Z·i.
+    const b = new Float64Array(n);
+    let j = 0;
+    const u = this.u;
+    for (const cp of this.caps) {
+      const h = u[j++];
+      if (cp.a >= 0) b[cp.a] += h;
+      if (cp.b >= 0) b[cp.b] -= h;
+    }
+    for (const cg of this.coils)
+      for (let i = 0; i < cg.a.length; i++) {
+        const h = u[j++];
+        if (cg.b[i] >= 0) b[cg.b[i]] += h;
+        if (cg.a[i] >= 0) b[cg.a[i]] -= h;
+      }
+    for (const sp of this.supplies) b[sp.node] += u[j++];
+    if (this.inNode >= 0) b[this.inNode] += u[j] / 1000;
+    if (this.inRef >= 0) b[this.inRef] -= u[j] / 1000;
+    const out = new Map<string, number>();
+    for (const [name, r] of this.idx) {
+      let s = 0;
+      for (let c = 0; c < n; c++) s += this.Ginv[r * n + c] * b[c];
+      for (let k = 0; k < d; k++) s += Z[r * d + k] * cur[k];
+      out.set(name, s);
+    }
+    return out;
+  }
+
+  /** Evaluates every tube at the current port voltages (and their Jacobian rows if `withJac`). */
+  private evalDevices(withJac: boolean) {
+    const { J, m } = this;
+    let qo = 0;
+    let jo = 0;
+    for (let di = 0; di < this.devs.length; di++) {
+      const dv = this.devs[di];
+      const np = dv.ports.length;
+      const no = dv.outs.length;
+      const jac = withJac ? this.jViews[di] : null;
+      dv.eval(this.vViews[di], this.fViews[di], jac);
+      if (jac) for (let r = 0; r < no; r++) for (let a = 0; a < np; a++) J[(jo + r) * m + qo + a] = jac[r * np + a];
+      qo += np;
+      jo += no;
+    }
   }
 
   /** Advances one time step with `vin` volts at the input jack; returns the speaker voltage. */
   step(vin: number): number {
-    const { n, d, m, b, x0, p, Ginv, Z, K, cur, vPort, fOut, J, A, F } = this;
-    b.fill(0);
-    for (const s of this.supplies) b[s.node] += s.volts / s.r;
-    if (this.inNode >= 0) b[this.inNode] += vin / 1000;
-    if (this.inRef >= 0) b[this.inRef] -= vin / 1000;
+    const { d, m, nu, ny, u, p, Pu, Yu, Yi, K, cur, vPort, fOut, J, A, F, piv, rowQ0, rowQ1 } = this;
     const trap = this.method === "trap";
+    const h = this.h;
+    let j = 0;
     for (const c of this.caps) {
-      const g = ((trap ? 2 : 1) * c.c) / this.h;
-      const hist = trap ? g * c.v + c.i : g * c.v;
-      if (c.a >= 0) b[c.a] += hist;
-      if (c.b >= 0) b[c.b] -= hist;
+      const g = ((trap ? 2 : 1) * c.c) / h;
+      u[j++] = trap ? g * c.v + c.i : g * c.v;
     }
     for (const cg of this.coils) {
       const k = cg.a.length;
       for (let i = 0; i < k; i++) {
         let hist = cg.i[i];
-        if (trap) for (let j = 0; j < k; j++) hist += (this.h / 2) * cg.gamma[i * k + j] * cg.v[j];
-        if (cg.a[i] >= 0) b[cg.a[i]] -= hist;
-        if (cg.b[i] >= 0) b[cg.b[i]] += hist;
+        if (trap) for (let l = 0; l < k; l++) hist += (h / 2) * cg.gamma[i * k + l] * cg.v[l];
+        u[j++] = hist;
       }
     }
-    // x0 = G⁻¹·b
-    for (let r = 0; r < n; r++) {
-      let s = 0;
-      const o = r * n;
-      for (let c = 0; c < n; c++) s += Ginv[o + c] * b[c];
-      x0[r] = s;
-    }
-    for (let q = 0; q < m; q++) p[q] = (this.portA[q] >= 0 ? x0[this.portA[q]] : 0) - (this.portB[q] >= 0 ? x0[this.portB[q]] : 0);
+    for (const s of this.supplies) u[j++] = s.volts / s.r;
+    u[j] = vin;
 
-    // Newton's method on the device currents, starting from a straight-line guess.
-    const prev = this.prevCur;
-    for (let j = 0; j < d; j++) {
-      const c = cur[j];
-      cur[j] = c;
-      prev[j] = c;
+    for (let q = 0; q < m; q++) {
+      let s = 0;
+      const o = q * nu;
+      for (let c = 0; c < nu; c++) s += Pu[o + c] * u[c];
+      p[q] = s;
     }
-    const rowQ0 = this.rowQ0;
-    const rowQ1 = this.rowQ1;
+
+    // Newton's method on the tube currents. The factored Jacobian carries over from
+    // sample to sample (they're close together) and is refreshed when convergence slows.
     let it = 0;
-    for (; it < 50; it++) {
-      for (let q = 0; q < m; q++) {
-        let s = p[q];
-        const o = q * d;
-        for (let j = 0; j < d; j++) s += K[o + j] * cur[j];
-        vPort[q] = s;
-      }
-      let qo = 0;
-      let jo = 0;
-      for (let di = 0; di < this.devs.length; di++) {
-        const dv = this.devs[di];
-        const np = dv.ports.length;
-        const no = dv.outs.length;
-        const v = this.vViews[di];
-        const f0 = this.fViews[di];
-        dv.eval(v, f0);
-        const tmp = this.tmp;
-        for (let a = 0; a < np; a++) {
-          const keep = v[a];
-          const dlt = 1e-6 * Math.max(1, Math.abs(keep));
-          v[a] = keep + dlt;
-          dv.eval(v, tmp);
-          v[a] = keep;
-          for (let r = 0; r < no; r++) J[(jo + r) * m + qo + a] = (tmp[r] - f0[r]) / dlt;
-        }
-        qo += np;
-        jo += no;
-      }
-      // A = I − J·K,  F = f(v) − i
+    let useOld = this.haveLU;
+    let lastErr = Infinity;
+    for (let q = 0; q < m; q++) {
+      let s = p[q];
+      const o = q * d;
+      for (let c = 0; c < d; c++) s += K[o + c] * cur[c];
+      vPort[q] = s;
+    }
+    const dv = this.dv;
+    for (; it < 60; it++) {
+      this.evalDevices(!useOld);
       let err = 0;
       for (let r = 0; r < d; r++) {
         F[r] = fOut[r] - cur[r];
-        err = Math.max(err, Math.abs(F[r]) / (1e-8 + 1e-4 * Math.abs(cur[r])));
-        for (let c = 0; c < d; c++) {
-          let s = r === c ? 1 : 0;
-          for (let q = rowQ0[r]; q < rowQ1[r]; q++) s -= J[r * m + q] * K[q * d + c];
-          A[r * d + c] = s;
-        }
+        err = Math.max(err, Math.abs(F[r]) / (1e-9 + 1e-5 * Math.abs(cur[r])));
       }
       if (err < 1) break;
-      solveSmall(A, F, d);
+      if (useOld && it > 0 && (err > 0.5 * lastErr || it >= 10)) {
+        // Converging too slowly on the old Jacobian: take a fresh one here.
+        this.evalDevices(true);
+        useOld = false;
+      }
+      if (!useOld) {
+        // A = I − J·K
+        for (let r = 0; r < d; r++)
+          for (let c = 0; c < d; c++) {
+            let s = r === c ? 1 : 0;
+            for (let q = rowQ0[r]; q < rowQ1[r]; q++) s -= J[r * m + q] * K[q * d + c];
+            A[r * d + c] = s;
+          }
+        luFactor(A, piv, d);
+        this.factorizations++;
+        this.haveLU = true;
+        useOld = true;
+      }
+      lastErr = err;
+      luSolve(A, piv, F, d);
       // Keep any tube voltage from moving more than 20V in one iteration.
       let scale = 1;
       for (let q = 0; q < m; q++) {
-        let dv = 0;
-        for (let j = 0; j < d; j++) dv += K[q * d + j] * F[j];
-        if (Math.abs(dv) > 20) scale = Math.min(scale, 20 / Math.abs(dv));
+        let s = 0;
+        const o = q * d;
+        for (let c = 0; c < d; c++) s += K[o + c] * F[c];
+        dv[q] = s;
+        if (Math.abs(s) > 20) scale = Math.min(scale, 20 / Math.abs(s));
       }
-      for (let j = 0; j < d; j++) cur[j] += scale * F[j];
+      for (let c = 0; c < d; c++) cur[c] += scale * F[c];
+      for (let q = 0; q < m; q++) vPort[q] += scale * dv[q];
     }
     this.iterations += it;
+    if (it >= 60) this.unconverged++;
 
-    // x = x0 + Z·i
-    const x = this.x;
-    for (let r = 0; r < n; r++) {
-      let s = x0[r];
-      const o = r * d;
-      for (let j = 0; j < d; j++) s += Z[o + j] * cur[j];
-      x[r] = s;
+    // State outputs: y = Yu·u + Yi·i
+    const y = this.y;
+    for (let r = 0; r < ny; r++) {
+      let s = 0;
+      const ou = r * nu;
+      for (let c = 0; c < nu; c++) s += Yu[ou + c] * u[c];
+      const oi = r * d;
+      for (let c = 0; c < d; c++) s += Yi[oi + c] * cur[c];
+      y[r] = s;
     }
-    const V = (i: number) => (i >= 0 ? x[i] : 0);
+    j = 0;
     for (const c of this.caps) {
-      const v = V(c.a) - V(c.b);
-      const g = ((trap ? 2 : 1) * c.c) / this.h;
+      const v = y[j++];
+      const g = ((trap ? 2 : 1) * c.c) / h;
       c.i = trap ? g * (v - c.v) - c.i : g * (v - c.v);
       c.v = v;
     }
     for (const cg of this.coils) {
       const k = cg.a.length;
       const vn = cg.vn;
-      for (let i = 0; i < k; i++) vn[i] = V(cg.a[i]) - V(cg.b[i]);
+      for (let i = 0; i < k; i++) vn[i] = y[j++];
       for (let i = 0; i < k; i++) {
         let s = 0;
-        for (let j = 0; j < k; j++) s += cg.gamma[i * k + j] * (trap ? (this.h / 2) * (vn[j] + cg.v[j]) : this.h * vn[j]);
+        for (let l = 0; l < k; l++) s += cg.gamma[i * k + l] * (trap ? (h / 2) * (vn[l] + cg.v[l]) : h * vn[l]);
         cg.i[i] += s;
       }
       cg.vn = cg.v;
       cg.v = vn;
     }
-    return V(this.outP) - V(this.outM);
+    return y[j];
   }
 
   /**
@@ -463,13 +578,13 @@ export class AmpSolver {
   settle(seconds = 4): boolean {
     const keep: [number, Method] = [this.h, this.method];
     this.setStep(1e-3, "be");
-    const prev = new Float64Array(this.n);
+    const prev = new Float64Array(this.ny);
     let settled = false;
     for (let t = 0; t < seconds * 1000; t++) {
-      prev.set(this.x);
+      prev.set(this.y);
       this.step(0);
       let mx = 0;
-      for (let i = 0; i < this.n; i++) mx = Math.max(mx, Math.abs(this.x[i] - prev[i]));
+      for (let i = 0; i < this.ny; i++) mx = Math.max(mx, Math.abs(this.y[i] - prev[i]));
       if (t > 200 && mx < 1e-5) {
         settled = true;
         break;

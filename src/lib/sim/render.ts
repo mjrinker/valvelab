@@ -26,6 +26,10 @@ export interface RenderResult {
   seconds: number;
   /** Average Newton iterations per step */
   iterations: number;
+  /** Jacobian factorisations per step */
+  factorizations: number;
+  /** Steps where Newton's method hit its iteration limit */
+  unconverged: number;
 }
 
 /** Windowed-sinc low-pass FIR, cutoff as a fraction of the sample rate. */
@@ -129,7 +133,7 @@ export async function renderCircuit(c: SimCircuit, samples: Float32Array, fs: nu
     }
   }
   opts.onProgress?.(N, N);
-  return { out, circuit: c, supplies, seconds: (Date.now() - started) / 1000, iterations: solver.iterations / steps };
+  return { out, circuit: c, supplies, seconds: (Date.now() - started) / 1000, iterations: solver.iterations / steps, factorizations: solver.factorizations / steps, unconverged: solver.unconverged };
 }
 
 export function render(schematic: Schematic, settings: SimSettings, samples: Float32Array, fs: number, opts?: RenderOptions) {

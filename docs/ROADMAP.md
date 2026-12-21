@@ -28,8 +28,11 @@ Parked by the maintainer for the week of 2026-12-21.
   export), Koren tube models (tubes.ts), a fixed-step K-method solver (solver.ts, 2×
   oversampled), and a cabinet filter. `npm run sim -- <slug> <in.wav|--test> <out.wav>`
   renders offline; the Listen tab (amps and designs) uploads, records or uses a sample riff
-  and renders in a Web Worker. The Champ renders at about real time, big push-pull amps
-  at 3–10× slower.
+  and renders in a Web Worker. The Champ renders about 4× faster than real time; big
+  push-pull amps take 1.5–2.5 s per second of audio (Node; browsers are similar).
+- Speed-ups done: analytic tube derivatives, softplus lookup table, Newton reusing its
+  factored Jacobian across samples, state-space step. Next if needed: WebAssembly core,
+  solving preamp and power amp as separate stages, a 1× (no oversampling) preview.
 - Not yet modelled: power transformer and rectifier (ideal supply trimmed to the printed
   B+, with sag resistance), reverb tanks, vibrato/tremolo opto and neon blocks, tube
   interelectrode capacitance, output transformer saturation.
