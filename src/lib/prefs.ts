@@ -14,6 +14,8 @@ export interface Prefs extends DisplayPrefs {
   renumberOrder: "columns" | "rows";
   /** Order parts come up in review mode */
   reviewOrder: ReviewOrder;
+  /** Wiring diagrams: resistors show their colour code, or their value in writing */
+  resistorMarks: "bands" | "value";
   /** How parts look in wiring diagrams (and, later, which kind the parts list prices) */
   lookResistor: "carbon-comp" | "carbon-film" | "metal-film";
   lookFilm: "orange-drop" | "mallory" | "mustard" | "blue-molded";
@@ -51,6 +53,7 @@ export type ReviewOrder = "signal-then-power-back" | "signal-then-power" | "powe
 
 export const DEFAULT_PREFS: Prefs = { ...DEFAULT_DISPLAY, showVoltages: true, showPinNumbers: true, renumberOrder: "columns",
   reviewOrder: "signal-then-power-back",
+  resistorMarks: "bands",
   lookResistor: "carbon-comp",
   lookFilm: "orange-drop",
   lookEcap: "blue",
@@ -73,6 +76,7 @@ function clean(x: unknown): Partial<Prefs> {
     ...pick("showPinNumbers", [true, false]),
     ...pick("renumberOrder", ["columns", "rows"]),
     ...pick("reviewOrder", ["signal-then-power-back", "signal-then-power", "power-then-signal", "columns", "rows", "alpha"]),
+    ...pick("resistorMarks", ["bands", "value"]),
     ...pick("lookResistor", LOOK_OPTIONS.lookResistor.map((o) => o.value)),
     ...pick("lookFilm", LOOK_OPTIONS.lookFilm.map((o) => o.value)),
     ...pick("lookEcap", LOOK_OPTIONS.lookEcap.map((o) => o.value)),

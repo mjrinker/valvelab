@@ -12,6 +12,7 @@ import type { Part, Schematic } from "@/lib/schematic/types";
 import { useCatalogEdit, type CatalogRef } from "@/lib/catalog-edit";
 import { useAuth } from "./AuthProvider";
 import { useIsAdmin } from "@/lib/reviews";
+import ResistorMarksToggle from "./ResistorMarksToggle";
 import LayoutCanvas, { WIRE_COLORS, type LayoutTarget } from "./LayoutCanvas";
 
 const SNAP = 0.05; // inches
@@ -457,6 +458,7 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
         <button className={btn(false)} onClick={redo} disabled={!hist.future.length}>
           Redo
         </button>
+        <ResistorMarksToggle />
         <button onClick={save} disabled={!dirty || edit.busy} className="rounded-md bg-amber-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50">
           Save to catalog
         </button>

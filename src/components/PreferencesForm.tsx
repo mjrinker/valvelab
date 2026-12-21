@@ -116,6 +116,15 @@ export default function PreferencesForm() {
 
       <Section title="Wiring diagram parts" hint="How components are drawn in wiring diagrams. The parts list will use the same choices when pricing parts.">
         <PartLooksPicker inline={false} />
+        <Choice
+          name="resistorMarks"
+          value={prefs.resistorMarks}
+          onChange={(resistorMarks) => set({ resistorMarks })}
+          options={[
+            { value: "bands", label: "Resistors show their color code" },
+            { value: "value", label: "Resistors show their value in writing" },
+          ]}
+        />
       </Section>
 
       <Section title="Review order" hint="The order parts come up in when you review a schematic.">

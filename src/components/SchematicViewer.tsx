@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { Schematic } from "@/lib/schematic/types";
 import { usePrefs } from "@/lib/prefs";
 import PartLooksPicker from "./PartLooksPicker";
+import ResistorMarksToggle from "./ResistorMarksToggle";
 import type { Layout } from "@/lib/layout/types";
 import { computeNets, describePin, splitRef } from "@/lib/schematic/geometry";
 import { buildLayoutModel, describeTerminal } from "@/lib/layout/geometry";
@@ -225,6 +226,7 @@ export default function SchematicViewer({
               <Toggle on={pinNums} set={setPinNums}>Pin numbers</Toggle>
             </>
           )}
+          {view !== "schematic" && layout && <ResistorMarksToggle />}
           {reviewSlug && (
             <button
               onClick={() => {

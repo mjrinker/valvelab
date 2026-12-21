@@ -5,6 +5,7 @@ import { useMemo, type ReactNode } from "react";
 import type { Part, Schematic } from "@/lib/schematic/types";
 import type { Board, Fixture, Layout, LayoutWire, PartLook, WireColor } from "@/lib/layout/types";
 import { effectiveLook, watts } from "@/lib/layout/looks";
+import { displayValue } from "@/lib/schematic/format";
 import { PPI, allTerminals, boardRect, boardTerminalAt, boardTerminalNames, fixtureTerminals, layoutBounds, rot, terminalPos, type LayoutModel, type Pt } from "@/lib/layout/geometry";
 import PanZoomSvg, { type Hit, type PointerMods } from "./PanZoomSvg";
 
@@ -143,6 +144,21 @@ export default function LayoutCanvas({
   const cy0 = layout.chassis.y ?? 0;
   const parts = useMemo(() => new Map(schematic.parts.map((p) => [p.id, p])), [schematic]);
   const pos = (ref: string) => terminalPos(model.idx, ref);
+  /** Parts across the same two terminals (a cathode resistor and its bypass cap) sit side by side, not on top of each other */
+  const shifts = useMemo(() => {
+    const groups = new Map<string, string[]>();
+    for (const pl of layout.placements) {
+      const key = Object.values(pl.leads).sort().join("|");
+      groups.set(key, [...(groups.get(key) ?? []), pl.part]);
+    }
+    return new Map([...groups.values()].filter((g) => g.length > 1).flatMap((g) => g.map((id, i) => [id, (i - (g.length - 1) / 2) * 27] as const)));
+  }, [layout]);
+  /** A placed part's style, and for resistors the value to write on it (always on wirewounds: they have no bands) */
+  const drawnAs = (part: Part, own?: PartLook) => {
+    const look = effectiveLook(part, own, looks);
+    const written = part.kind === "resistor" && (prefs.resistorMarks === "value" || look === "wirewound");
+    return { look, written: written ? displayValue(part, prefs) : undefined };
+  };
   const isHi = (partId?: string): boolean => !!partId && (partId === selectedPart || !!highlightParts?.has(partId));
   // Where the focused part sits in the drawing (fixture centre, or the middle of its leads)
   const focusAt = useMemo(() => {
@@ -231,7 +247,7 @@ export default function LayoutCanvas({
             b={ordered[1].at!}
             hi={isHi(pl.part)}
             selected={pl.part === selectedPart}
-            look={effectiveLook(part, pl.look, looks)}
+            {...drawnAs(part, pl.look)} shift={shifts.get(pl.part)}
             mark={partColors?.get(pl.part)}
           />
         );
@@ -251,7 +267,7 @@ export default function LayoutCanvas({
         const ends = Object.entries(pl.leads).map(([pin, t]) => ({ pin, at: pos(t) }));
         if (!part || ends.length < 2 || ends.some((e) => !e.at)) return null;
         const ordered = part.kind === "ecap" ? [...ends].sort((a) => (a.pin === "+" ? -1 : 1)) : ends;
-        return <ComponentBody key={`label-${pl.part}`} part={part} a={ordered[0].at!} b={ordered[1].at!} hi={false} selected={pl.part === selectedPart} labelOnly />;
+        return <ComponentBody key={`label-${pl.part}`} part={part} a={ordered[0].at!} b={ordered[1].at!} hi={false} selected={pl.part === selectedPart} {...drawnAs(part, pl.look)} shift={shifts.get(pl.part)} labelOnly />;
       })}
 
       {/* clickable terminals */}
@@ -586,6 +602,8 @@ function ComponentBody({
   selected,
   labelOnly,
   look = null,
+  written,
+  shift = 0,
   mark,
 }: {
   part: Part;
@@ -596,18 +614,28 @@ function ComponentBody({
   labelOnly?: boolean;
   /** The style to draw it in (see effectiveLook) */
   look?: PartLook | null;
+  /** Resistors: the value to print on the body, in place of colour bands */
+  written?: string;
+  /** Moves the body sideways off the line between its leads, drawing units (+ is right, or down) */
+  shift?: number;
   mark?: string;
 }) {
   const ax = P(a.x), ay = P(a.y), bx = P(b.x), by = P(b.y);
   const dist = Math.hypot(bx - ax, by - ay);
   const ang = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
-  const mx = (ax + bx) / 2, my = (ay + by) / 2;
+  // Sideways, always the same way whichever end is first
+  const nx = dist ? -(by - ay) / dist : 0, ny = dist ? (bx - ax) / dist : 0;
+  const side = nx > 0.01 || (Math.abs(nx) <= 0.01 && ny > 0) ? shift : -shift;
+  const mx = (ax + bx) / 2 + nx * side, my = (ay + by) / 2 + ny * side;
   const fiveW = watts(part.rating) >= 2;
   const kind = part.kind;
-  const len = Math.min(dist * 0.62, kind === "ecap" ? 60 : fiveW ? 58 : 42);
-  const thick = kind === "ecap" ? 26 : kind === "capacitor" ? 20 : fiveW ? 18 : 12;
+  const len = Math.min(dist * (written ? 0.8 : 0.62), kind === "ecap" ? 60 : fiveW ? 58 : written ? 48 : 42);
+  const thick = kind === "ecap" ? 26 : kind === "capacitor" ? 20 : fiveW ? 18 : written ? 16 : 12;
+  // As big as fits along the body, and never upside down
+  const writtenSize = written ? Math.min(12.5, (len - 4) / (written.length * 0.6)) : 0;
+  const flip = ang > 90 || ang <= -90;
   const ring = selected ? "#2563eb" : hi ? "#f59e0b" : (mark ?? "transparent");
-  const bands = kind === "resistor" && look !== "wirewound" ? (look === "metal-film" ? resistorBands5(part.value) : resistorBands(part.value)) : null;
+  const bands = kind === "resistor" && !written && look !== "wirewound" ? (look === "metal-film" ? resistorBands5(part.value) : resistorBands(part.value)) : null;
   const film = FILM[look as PartLooks["lookFilm"]] ?? FILM["orange-drop"];
   const ecap = ECAP[look as PartLooks["lookEcap"]] ?? ECAP.blue;
   const wirewound = look === "wirewound";
@@ -615,26 +643,64 @@ function ComponentBody({
   const dogbone = kind === "resistor" && !wirewound && look !== "carbon-comp";
   const vertical = Math.abs(Math.abs(ang) - 90) < 30;
 
-  if (labelOnly)
+  if (labelOnly) {
+    // The name goes beside the body, clear of it whatever its angle: to the right if it's steep, above if not
+    const t = (ang * Math.PI) / 180;
+    const steep = Math.abs(Math.sin(t)) > 0.6;
+    const halfW = (Math.abs(Math.cos(t)) * len + Math.abs(Math.sin(t)) * thick) / 2;
+    const halfH = (Math.abs(Math.sin(t)) * len + Math.abs(Math.cos(t)) * thick) / 2;
+    // Slanted bodies leave their corners empty, so the name can tuck in closer
+    const slant = Math.abs(Math.sin(2 * t));
+    // Of two side by side, the left one is named on its left and the lower one below
+    const leftOf = nx * side < 0;
+    const below = ny * side > 0;
     return (
-      <text
-        x={vertical ? mx + thick / 2 + 8 : mx}
-        y={vertical ? my + 4 : my - thick / 2 - 8}
-        textAnchor={vertical ? "start" : "middle"}
-        fontSize={12}
-        fontWeight={700}
-        style={{ fill: selected ? "#2563eb" : "var(--lay-strong)", stroke: "var(--lay-halo)" }}
-        strokeWidth={3.5}
-        strokeLinejoin="round"
-        paintOrder="stroke"
-        pointerEvents="none"
-      >
-        {part.ref}
-      </text>
+      <g pointerEvents="none">
+        {written && (
+          <text
+            transform={`translate(${mx},${my}) rotate(${flip ? ang + 180 : ang})`}
+            y={writtenSize * 0.35}
+            textAnchor="middle"
+            fontSize={writtenSize}
+            fontWeight={800}
+            fill={look === "carbon-comp" ? "#ffffff" : "#1c1917"}
+            stroke={resFill}
+            strokeWidth={2.5}
+            strokeLinejoin="round"
+            paintOrder="stroke"
+          >
+            {written}
+          </text>
+        )}
+        <text
+          x={steep ? mx + (halfW * (1 - 0.3 * slant) + 8) * (leftOf ? -1 : 1) : mx}
+          y={steep ? my + 4 : below ? my + halfH + 16 : my - halfH - 8 + 4 * slant}
+          textAnchor={steep ? (leftOf ? "end" : "start") : "middle"}
+          fontSize={12}
+          fontWeight={700}
+          style={{ fill: selected ? "#2563eb" : "var(--lay-strong)", stroke: "var(--lay-halo)" }}
+          strokeWidth={3.5}
+          strokeLinejoin="round"
+          paintOrder="stroke"
+        >
+          {part.ref}
+        </text>
+      </g>
     );
+  }
   return (
     <g data-kind="part" data-id={part.id} style={{ cursor: "pointer" }}>
-      <line x1={ax} y1={ay} x2={bx} y2={by} stroke="#9ca3af" strokeWidth={2.5} />
+      {shift ? (
+        <path
+          d={`M${ax},${ay} L${mx - (len / 2 + 8) * ny},${my + (len / 2 + 8) * nx} L${mx + (len / 2 + 8) * ny},${my - (len / 2 + 8) * nx} L${bx},${by}`}
+          fill="none"
+          stroke="#9ca3af"
+          strokeWidth={2.5}
+          strokeLinejoin="round"
+        />
+      ) : (
+        <line x1={ax} y1={ay} x2={bx} y2={by} stroke="#9ca3af" strokeWidth={2.5} />
+      )}
       <g transform={`translate(${mx},${my}) rotate(${ang})`}>
         <rect x={-len / 2 - 6} y={-thick / 2 - 6} width={len + 12} height={thick + 12} rx={8} fill="transparent" stroke={ring} strokeWidth={4} />
         {kind === "resistor" && (
