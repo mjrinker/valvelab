@@ -32,7 +32,7 @@ Parked by the maintainer for the week of 2026-12-21.
   push-pull amps take 1.5–2.5 s per second of audio (Node; browsers are similar).
 - Speed-ups done: analytic tube derivatives, softplus lookup table, Newton reusing its
   factored Jacobian across samples, state-space step. Next if needed: WebAssembly core,
-  solving preamp and power amp as separate stages, a 1× (no oversampling) preview.
+  solving preamp and power amp as separate stages. A 1× "Quick preview" option exists.
 - Not yet modelled: power transformer and rectifier (ideal supply trimmed to the printed
   B+, with sag resistance), reverb tanks, vibrato/tremolo opto and neon blocks, tube
   interelectrode capacitance, output transformer saturation.

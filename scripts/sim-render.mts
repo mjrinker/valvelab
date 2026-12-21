@@ -10,6 +10,7 @@
  *   --seconds <n>                   only the first n seconds
  *   --level <volts>                 volts at the jack for a full-scale sample (default 1)
  *   --no-cab                        skip the speaker cabinet filter
+ *   --quick                         no oversampling: about 1.5x as fast, a little harsher when clipping
  *   --raw                           also write the unprocessed speaker voltage (out.raw.wav)
  *   --netlist                       print the SPICE netlist and controls, then stop
  *   --mod <title>                   switch a catalog mod on (repeatable)
@@ -30,7 +31,7 @@ const pos: string[] = [];
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a.startsWith("--")) {
-    const boolFlag = ["--no-cab", "--raw", "--netlist", "--test"].includes(a);
+    const boolFlag = ["--no-cab", "--raw", "--netlist", "--test", "--quick"].includes(a);
     const val = boolFlag ? "1" : args[++i];
     flags.set(a, [...(flags.get(a) ?? []), val]);
     if (a === "--test") pos.push("--test");
@@ -97,6 +98,7 @@ if (secs) samples = samples.slice(0, Math.round(secs * fs));
 let last = 0;
 const result = await renderCircuit(circuit, samples, fs, {
   inputPeak: Number(flags.get("--level")?.[0] ?? 1),
+  oversample: flags.has("--quick") ? 1 : 2,
   onProgress: (done, total) => {
     const pct = Math.floor((100 * done) / total);
     if (pct >= last + 10) {

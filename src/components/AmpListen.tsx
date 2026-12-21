@@ -60,6 +60,7 @@ export default function AmpListen({ schematic, name }: { schematic: Schematic; n
   const [input, setInput] = useState<string>("");
   const [level, setLevel] = useState(1);
   const [cabinet, setCabinet] = useState(true);
+  const [quick, setQuick] = useState(false);
   const [status, setStatus] = useState<Status>({ s: "idle" });
   const [recording, setRecording] = useState<MediaRecorder | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -155,6 +156,7 @@ export default function AmpListen({ schematic, name }: { schematic: Schematic; n
       fs: FS,
       inputPeak: LEVELS[level].volts / (peakOf(samples) || 1),
       cabinet,
+      quick,
     };
     w.postMessage(req, [samples.buffer]);
   };
@@ -255,6 +257,10 @@ export default function AmpListen({ schematic, name }: { schematic: Schematic; n
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={cabinet} onChange={(e) => setCabinet(e.target.checked)} />
             Through a speaker cabinet (off: the raw speaker-terminal signal)
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={quick} onChange={(e) => setQuick(e.target.checked)} />
+            Quick preview (about 1.5× as fast; a little harsher when the amp distorts)
           </label>
         </section>
 

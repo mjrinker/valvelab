@@ -13,6 +13,8 @@ export type SimRequest = {
   fs: number;
   inputPeak: number;
   cabinet: boolean;
+  /** Render without oversampling: about 1.5x as fast, a little harsher when clipping */
+  quick: boolean;
 };
 
 export type SimMessage =
@@ -29,6 +31,7 @@ self.onmessage = async (e: MessageEvent<SimRequest>) => {
     const circuit = buildPhased(r.schematic, r.settings);
     let last = 0;
     const res = await renderCircuit(circuit, r.samples, r.fs, {
+      oversample: r.quick ? 1 : 2,
       inputPeak: r.inputPeak,
       onProgress: (done, total) => {
         const now = Date.now();
