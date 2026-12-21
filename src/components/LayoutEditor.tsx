@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { Board, BoardKind, Fixture, FixtureKind, Layout, LayoutWire, WireColor } from "@/lib/layout/types";
-import { PPI, buildLayoutModel, describeTerminal, fixtureTerminals, terminalPos, type Pt } from "@/lib/layout/geometry";
+import type { Board, BoardKind, Fixture, FixtureKind, Layout, LayoutWire, PartLook, WireColor } from "@/lib/layout/types";
+import { assignFixture, assignPlacement, autoPinMap, boardMountable, partLabel, swapKind } from "@/lib/layout/edit";
+import { lookClass, lookOptions } from "@/lib/layout/looks";
+import { PPI, allTerminals, buildLayoutModel, describeTerminal, fixtureTerminals, terminalPos, type Pt } from "@/lib/layout/geometry";
 import { pinNames } from "@/lib/schematic/geometry";
-import type { Schematic } from "@/lib/schematic/types";
+import type { Part, Schematic } from "@/lib/schematic/types";
 import { useCatalogEdit, type CatalogRef } from "@/lib/catalog-edit";
 import { useAuth } from "./AuthProvider";
 import { useIsAdmin } from "@/lib/reviews";
@@ -20,10 +22,11 @@ const uid = () => `w${Math.random().toString(36).slice(2, 8)}`;
 const BOARD_KINDS = new Set(["resistor", "capacitor", "ecap", "diode"]);
 
 type Sel = { type: "fixture" | "wire" | "part" | "board"; id: string } | { type: "via"; wire: string; i: number } | null;
-type Tool = { t: "select" } | { t: "wire"; from?: string } | { t: "lead"; part: string; pin: string };
+type Tool = { t: "select" } | { t: "wire"; from?: string } | { t: "lead"; part: string; pin: string } | { t: "end"; wire: string; end: "a" | "b" };
 type Drag =
   | { kind: "fixture"; id: string; dx: number; dy: number; started: boolean }
   | { kind: "via"; wire: string; i: number; started: boolean }
+  | { kind: "end"; wire: string; end: "a" | "b"; to: string | null; started: boolean }
   | { kind: "board"; id: string; start: Pt; orig: Board; started: boolean };
 
 /** A board moved by (dx, dy) inches, whichever way its terminals are defined. */
@@ -66,6 +69,8 @@ const FIXTURE_KINDS: { kind: FixtureKind; label: string }[] = [
   { kind: "generic", label: "Other (two terminals)" },
 ];
 
+const DEFAULT_LABEL = (kind: FixtureKind) => FIXTURE_KINDS.find((k) => k.kind === kind)?.label ?? kind;
+
 /** A new id like "V4" or "J3" that isn't taken yet. */
 function freshId(l: Layout, prefix: string): string {
   const taken = new Set([...l.fixtures.map((f) => f.id), ...l.boards.map((b) => b.id)]);
@@ -91,6 +96,8 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
   const [tool, setTool] = useState<Tool>({ t: "select" });
   const [color, setColor] = useState<WireColor>("yellow");
   const [hover, setHover] = useState<Pt | null>(null);
+  /** A wire end being dragged: where it is and the terminal it would land on */
+  const [pulling, setPulling] = useState<{ wire: string; end: "a" | "b"; at: Pt; to: string | null } | null>(null);
   const [dirty, setDirty] = useState(false);
   const [status, setStatus] = useState("");
   const drag = useRef<Drag | null>(null);
@@ -106,6 +113,24 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
 
   const setWire = (id: string, patch: Partial<LayoutWire>, record = true) =>
     commit((x) => ({ ...x, wires: x.wires.map((w) => (w.id === id ? { ...w, ...patch } : w)) }), record);
+  /** Moves one end of a wire to another terminal. */
+  const moveEnd = (id: string, end: "a" | "b", to: string) => {
+    const w = l.wires.find((x) => x.id === id);
+    if (w && to !== w.a && to !== w.b) setWire(id, { [end]: to });
+  };
+  const nearestTerm = (pt: Pt): string | null => {
+    let best: string | null = null;
+    let d = 0.22; // inches
+    for (const t of allTerminals(l)) {
+      const at = pos(t);
+      const q = at ? Math.hypot(at.x - pt.x, at.y - pt.y) : Infinity;
+      if (q < d) {
+        d = q;
+        best = t;
+      }
+    }
+    return best;
+  };
   const deleteSel = useCallback(() => {
     if (sel?.type === "wire") {
       commit((x) => ({ ...x, wires: x.wires.filter((w) => w.id !== sel.id) }));
@@ -143,6 +168,10 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
     }
     if (t.type === "via") {
       const [wire, i] = t.id.split(":");
+      if (i === "a" || i === "b") {
+        drag.current = { kind: "end", wire, end: i, to: null, started: false };
+        return true;
+      }
       drag.current = { kind: "via", wire, i: Number(i), started: false };
       setSel({ type: "via", wire, i: Number(i) });
       return true;
@@ -153,7 +182,12 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
     setHover(pt);
     const d = drag.current;
     if (!d) return;
-    if (d.kind === "fixture") {
+    if (d.kind === "end") {
+      const w = l.wires.find((x) => x.id === d.wire);
+      const t = nearestTerm(pt);
+      d.to = t && w && t !== w.a && t !== w.b ? t : null;
+      setPulling({ wire: d.wire, end: d.end, at: pt, to: d.to });
+    } else if (d.kind === "fixture") {
       const x = round(snap(pt.x - d.dx));
       const y = round(snap(pt.y - d.dy));
       const f = l.fixtures.find((q) => q.id === d.id);
@@ -172,6 +206,9 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
     d.started = true;
   };
   const onUp = () => {
+    const d = drag.current;
+    if (d?.kind === "end" && d.to) moveEnd(d.wire, d.end, d.to);
+    setPulling(null);
     drag.current = null;
   };
   const onTap = (t: LayoutTarget) => {
@@ -182,6 +219,11 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
       const w: LayoutWire = { id: uid(), a: tool.from, b: t.id, color };
       commit((x) => ({ ...x, wires: [...x.wires, w] }));
       setTool({ t: "wire" });
+      return;
+    }
+    if (tool.t === "end") {
+      if (t.type === "term") moveEnd(tool.wire, tool.end, t.id);
+      setTool({ t: "select" });
       return;
     }
     if (tool.t === "lead") {
@@ -200,6 +242,7 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
     if (t.type === "fixture" || t.type === "wire" || t.type === "part" || t.type === "board") setSel({ type: t.type, id: t.id });
     else if (t.type === "via") {
       const [wire, i] = t.id.split(":");
+      if (i === "a" || i === "b") return setSel({ type: "wire", id: wire });
       setSel({ type: "via", wire, i: Number(i) });
     } else if (t.type === "bg") setSel(null);
   };
@@ -250,6 +293,32 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
             style={{ cursor: "move" }}
           />
         ))}
+      {selWire &&
+        tool.t === "select" &&
+        (["a", "b"] as const).map((end) => {
+          const w = l.wires.find((x) => x.id === selWire);
+          const at = w && pos(w[end]);
+          if (!at || pulling) return null;
+          return (
+            <circle key={end} data-kind="via" data-id={`${selWire}:${end}`} cx={at.x * PPI} cy={at.y * PPI} r={11} fill="#ffffff" fillOpacity={0.35} stroke="#7c3aed" strokeWidth={4} style={{ cursor: "grab" }}>
+              <title>Drag to another terminal</title>
+            </circle>
+          );
+        })}
+      {pulling &&
+        (() => {
+          const w = l.wires.find((x) => x.id === pulling.wire);
+          const fixed = w && pos(w[pulling.end === "a" ? "b" : "a"]);
+          const to = pulling.to ? pos(pulling.to) : null;
+          const end = to ?? pulling.at;
+          if (!w || !fixed) return null;
+          return (
+            <g pointerEvents="none">
+              <line x1={fixed.x * PPI} y1={fixed.y * PPI} x2={end.x * PPI} y2={end.y * PPI} stroke={WIRE_COLORS[w.color].fill} strokeWidth={4} strokeDasharray="8 6" />
+              <circle cx={end.x * PPI} cy={end.y * PPI} r={to ? 14 : 8} fill="none" stroke={to ? "#16a34a" : "#7c3aed"} strokeWidth={4} />
+            </g>
+          );
+        })()}
       {tool.t === "wire" && tool.from && hover && pos(tool.from) && (
         <line
           x1={pos(tool.from)!.x * PPI}
@@ -274,7 +343,44 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
   const fixtureParts = useMemo(() => new Set(l.fixtures.flatMap((f) => [f.part, ...Object.values(f.pinMap ?? {}).map((r) => r.split(".")[0])])), [l]);
   const board = sel?.type === "board" ? l.boards.find((b) => b.id === sel.id) : undefined;
   const allPins = useMemo(() => schematic.parts.filter((p) => !["netlabel", "junction"].includes(p.kind)).flatMap((p) => pinNames(p).map((n) => `${p.id}.${n}`)), [schematic]);
-  const unplaced = schematic.parts.filter((p) => BOARD_KINDS.has(p.kind) && !l.placements.some((q) => q.part === p.id) && !fixtureParts.has(p.id));
+  const placedParts = new Set(l.placements.map((p) => p.part));
+  const unplaced = schematic.parts.filter((p) => BOARD_KINDS.has(p.kind) && !placedParts.has(p.id) && !fixtureParts.has(p.id));
+  const pickable = schematic.parts.filter((p) => !["ground", "junction", "netlabel"].includes(p.kind));
+  /** Drawn on a board, but the schematic has no such part any more */
+  const strays = l.placements.filter((p) => !schematic.parts.some((q) => q.id === p.part));
+  const partById = (id?: string) => schematic.parts.find((p) => p.id === id);
+  /** Fixtures drawn as jacks: jack fixtures (a speaker's too), and custom-drawn ones that are a jack */
+  const isJack = (f: Fixture) => f.kind === "jack" || f.kind === "jacksw" || (f.kind === "generic" && ["jack", "jacksw"].includes(partById(f.part)?.kind ?? ""));
+  const styled = fixture ? (isJack(fixture) ? { name: fixture.label, group: "jacks", options: lookOptions("jack") } : null) : part && placement ? { name: part.ref ?? part.id, group: lookClass(part), options: lookOptions(part.kind) } : null;
+  const ownLook = fixture ? fixture.look : placement?.look;
+  /** Sets the style of what's selected, or of everything in its group */
+  const setLook = (look: PartLook | undefined, all: boolean) => {
+    const put = <T extends { look?: PartLook }>(x: T): T => {
+      const next = { ...x };
+      if (look) next.look = look;
+      else delete next.look;
+      return next;
+    };
+    const inGroup = (id: string) => {
+      const p = partById(id);
+      return !!p && lookClass(p) === styled?.group;
+    };
+    commit((x) =>
+      fixture
+        ? { ...x, fixtures: x.fixtures.map((f) => (f.id === fixture.id || (all && isJack(f)) ? put(f) : f)) }
+        : { ...x, placements: x.placements.map((p) => (p.part === part?.id || (all && inGroup(p.part)) ? put(p) : p)) },
+    );
+  };
+  const swapPlacement = (from: string, to: string) => {
+    commit((x) => assignPlacement(x, from, to, schematic));
+    setSel({ type: "part", id: to });
+  };
+  const swapFixture = (f: Fixture, to: string) => commit((x) => assignFixture(x, f.id, to || undefined, schematic, [DEFAULT_LABEL(f.kind)]));
+  const changeKind = (f: Fixture, kind: FixtureKind) => {
+    const { layout, lost } = swapKind(l, f.id, kind, schematic);
+    if (lost.length && !window.confirm(`A ${DEFAULT_LABEL(kind).toLowerCase()} has no place for what's on terminal${lost.length > 1 ? "s" : ""} ${lost.join(", ")}. Those wires will be removed. Go ahead?`)) return;
+    commit(() => layout);
+  };
 
   const addBend = () => {
     if (!wire) return;
@@ -319,9 +425,11 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
       ? tool.from
         ? `From ${describeTerminal(model.idx, tool.from)}: click the terminal it goes to. Esc stops.`
         : "Click the terminal the new wire starts at."
+      : tool.t === "end"
+        ? "Click the terminal this end of the wire should go to. Esc cancels."
       : tool.t === "lead"
         ? `Click the terminal for ${tool.part} lead ${tool.pin}.`
-        : "Drag fixtures to move them. Click a wire to recolour it or bend it (drag its blue handles). Del deletes a wire or bend; Ctrl+Z undoes.";
+        : "Drag fixtures to move them. Click a wire to recolour it, bend it (blue handles) or move an end to another terminal (purple rings). Del deletes a wire or bend; Ctrl+Z undoes.";
 
   return (
     <div className="flex flex-col gap-3">
@@ -363,6 +471,7 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
           model={model}
           className="h-[60vh] min-w-0 flex-1 rounded-lg border border-stone-300 lg:h-[76vh]"
           selectedPart={partId}
+          selectedFixture={fixture?.id}
           boardsSelectable={tool.t === "select"}
           selectedBoard={sel?.type === "board" ? sel.id : null}
           highlightWires={selWire ? new Set([selWire]) : undefined}
@@ -399,15 +508,61 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
                   </button>
                 ))}
               </div>
+              <label className="block">
+                <span className={cap}>Type</span>
+                <select value={fixture.kind} onChange={(e) => changeKind(fixture, e.target.value as FixtureKind)} className={box}>
+                  {FIXTURE_KINDS.map((k) => (
+                    <option key={k.kind} value={k.kind}>
+                      {k.kind === "generic" ? "As drawn (custom terminals)" : k.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!["groundlug", "joint"].includes(fixture.kind) && (
+                <PartSelect
+                  label="Schematic part"
+                  value={fixture.part ?? ""}
+                  parts={pickable}
+                  used={(id) => id !== fixture.part && l.fixtures.some((f) => f.part === id)}
+                  onBoard={(id) => placedParts.has(id)}
+                  allowNone
+                  onChange={(id) => swapFixture(fixture, id)}
+                />
+              )}
+            </section>
+          )}
+
+          {styled && styled.options.length > 0 && (
+            <section className="space-y-1">
+              <label className="block">
+                <span className={cap}>Style of {styled.name}</span>
+                <select value={ownLook ?? ""} onChange={(e) => setLook((e.target.value || undefined) as PartLook | undefined, false)} className={box}>
+                  <option value="">Reader’s preference</option>
+                  {styled.options.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button onClick={() => setLook(ownLook, true)} className="rounded-md border border-stone-300 px-2 py-1 text-xs">
+                Use this for all {styled.group}
+              </button>
             </section>
           )}
 
           {wire && (
             <section className="space-y-2">
               <h3 className="font-bold">Wire</h3>
-              <p className="text-xs text-stone-600">
-                {describeTerminal(model.idx, wire.a)} → {describeTerminal(model.idx, wire.b)}
-              </p>
+              {(["a", "b"] as const).map((end) => (
+                <div key={end} className="flex items-center gap-2">
+                  <span className="w-10 text-xs font-bold uppercase text-stone-500">{end === "a" ? "From" : "To"}</span>
+                  <span className="flex-1 text-xs">{describeTerminal(model.idx, wire[end])}</span>
+                  <button onClick={() => setTool({ t: "end", wire: wire.id, end })} className="rounded-md border border-stone-300 px-2 py-0.5 text-xs" title="Then click the new terminal. Or drag the purple ring.">
+                    Move
+                  </button>
+                </div>
+              ))}
               <label className="block">
                 <span className="text-xs font-bold uppercase text-stone-500">Colour</span>
                 <select value={wire.color} onChange={(e) => setWire(wire.id, { color: e.target.value as WireColor })} className="mt-0.5 w-full rounded-md border border-stone-300 bg-white px-2 py-1">
@@ -467,14 +622,21 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
             </section>
           )}
 
-          {part && BOARD_KINDS.has(part.kind) && (
+          {part && (placement || BOARD_KINDS.has(part.kind)) && !fixture && (
             <section className="space-y-2">
               <h3 className="font-bold">
                 {part.ref ?? part.id} <span className="font-normal text-stone-500">{part.value}</span>
               </h3>
-              {(["1", "2", "+", "-"] as const)
-                .filter((pin) => (part.kind === "ecap" ? pin === "+" || pin === "-" : pin === "1" || pin === "2"))
-                .map((pin) => (
+              {placement && boardMountable(part) && (
+                <PartSelect
+                  label="Schematic part"
+                  value={part.id}
+                  parts={pickable.filter((p) => p.id === part.id || (boardMountable(p) && !fixtureParts.has(p.id)))}
+                  used={(id) => id !== part.id && placedParts.has(id)}
+                  onChange={(id) => swapPlacement(part.id, id)}
+                />
+              )}
+              {pinNames(part).map((pin) => (
                   <div key={pin} className="flex items-center gap-2">
                     <span className="w-14 text-xs font-bold uppercase text-stone-500">Lead {pin}</span>
                     <span className="flex-1 text-xs">{placement?.leads[pin] ? describeTerminal(model.idx, placement.leads[pin]) : <em>not placed</em>}</span>
@@ -509,6 +671,23 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
                 setSel(null);
               }}
             />
+          )}
+
+          {strays.length > 0 && (
+            <section className="space-y-2">
+              <h3 className="text-xs font-bold uppercase text-stone-500">Drawn, but not in the schematic</h3>
+              {strays.map((p) => (
+                <PartSelect
+                  key={p.part}
+                  label={p.part}
+                  value=""
+                  parts={pickable.filter((q) => boardMountable(q) && !fixtureParts.has(q.id))}
+                  used={(id) => placedParts.has(id)}
+                  placeholder="Choose the part it is…"
+                  onChange={(id) => id && swapPlacement(p.part, id)}
+                />
+              ))}
+            </section>
           )}
 
           {!fixture && !wire && !part && !board && (
@@ -590,6 +769,59 @@ function Num({ label, value, onChange, step = 0.05 }: { label: string; value: nu
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
         className={box}
       />
+    </label>
+  );
+}
+
+/** Which schematic part something on the diagram is. Picking one that's already drawn trades the two. */
+function PartSelect({
+  label,
+  value,
+  parts,
+  used,
+  onBoard,
+  allowNone,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  parts: Part[];
+  /** Already drawn elsewhere, so picking it is a trade */
+  used: (id: string) => boolean;
+  /** Drawn on a board, and leaves it if picked for a fixture */
+  onBoard?: (id: string) => boolean;
+  allowNone?: boolean;
+  placeholder?: string;
+  onChange: (id: string) => void;
+}) {
+  const text = (p: Part) => (p.value === p.ref ? partLabel({ ...p, value: undefined }) : partLabel(p));
+  const sorted = [...parts].sort((a, b) => (a.ref ?? a.id).localeCompare(b.ref ?? b.id, undefined, { numeric: true }));
+  const others = sorted.filter((p) => p.id !== value);
+  const current = parts.find((p) => p.id === value);
+  const free = others.filter((p) => !used(p.id) && !onBoard?.(p.id));
+  const trade = others.filter((p) => used(p.id));
+  const boarded = others.filter((p) => !used(p.id) && onBoard?.(p.id));
+  const group = (title: string, ps: Part[]) =>
+    ps.length > 0 && (
+      <optgroup label={title}>
+        {ps.map((p) => (
+          <option key={p.id} value={p.id}>
+            {text(p)}
+          </option>
+        ))}
+      </optgroup>
+    );
+  return (
+    <label className="block">
+      <span className={cap}>{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)} className={box}>
+        {(allowNone || !value) && <option value="">{placeholder ?? "None"}</option>}
+        {value && <option value={value}>{current ? text(current) : `${value} (not in the schematic)`}</option>}
+        {group("Not drawn yet", free)}
+        {group("Trade places with", trade)}
+        {group("Take off the board", boarded)}
+      </select>
     </label>
   );
 }
@@ -709,8 +941,8 @@ function AddThings({ layout: l, parts, onAddFixture, onAddBoard }: { layout: Lay
       ...(kind === "generic" && { terminals: { "1": [-0.2, 0], "2": [0.2, 0] } as Record<string, [number, number]>, w: 0.8, h: 0.5 }),
       ...(kind === "transformer" && { w: 2, h: 1.5, leads: [{ name: "1", color: "black" as WireColor }, { name: "2", color: "black" as WireColor }] }),
     };
-    // Same terminal names as the part's pins (pots: 1/2/3, jacks: tip/sleeve…): map them straight away
-    if (linked) for (const n of Object.keys(fixtureTerminals(f))) if (pinNames(linked).includes(n)) f.pinMap[n] = `${linked.id}.${n}`;
+    // Map its terminals to the part's pins straight away where the names tell which is which
+    if (linked) f.pinMap = autoPinMap(f, linked, parts);
     onAddFixture(f);
   };
   const addBoard = () =>

@@ -73,13 +73,36 @@ export interface Fixture {
   /** generic / transformer: body shape */
   shape?: "rect" | "circle";
   note?: string;
+  /** Jacks: how this one is drawn. Left out: the reader's preference. */
+  look?: PartLook;
 }
+
+/** A particular style of part, for drawing it (see looks.ts for which suit what). */
+export type PartLook =
+  | "carbon-comp"
+  | "carbon-film"
+  | "metal-film"
+  | "metal-oxide"
+  | "wirewound"
+  | "orange-drop"
+  | "mallory"
+  | "mustard"
+  | "blue-molded"
+  | "ceramic"
+  | "mica"
+  | "blue"
+  | "black"
+  | "silver"
+  | "switchcraft"
+  | "cliff";
 
 /** A schematic component mounted on board terminals (resistors, caps...). */
 export interface Placement {
   part: string;
   /** Schematic pin name → terminal, e.g. { "1": "MB.t5", "2": "MB.b5" } */
   leads: Record<string, string>;
+  /** How this one is drawn. Left out: the reader's preference. */
+  look?: PartLook;
 }
 
 export type WireColor =
