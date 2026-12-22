@@ -45,6 +45,7 @@ export const SPEAKERS: SpeakerModel[] = [
   { id: "10k5", name: "Oxford 10K5", size: 10, fs: 92, qms: 8, qes: 1.6, le: 0.6, sens: 94.5, voice: [[480, 1, -2], [2500, 1.1, 4]], top: 5100, est: true },
   { id: "l1058", name: "Eminence Legend 1058", size: 10, fs: 97, qms: 17.78, qes: 1.21, le: 0.6, sens: 98.7, voice: [[500, 1, -2], [2700, 1.2, 4.5]], top: 5200 },
   { id: "g10", name: "Celestion G10 Greenback", size: 10, fs: 85, qms: 10, qes: 1.4, le: 0.6, sens: 95, voice: [[1200, 1, 1.5], [2500, 1.3, 5]], top: 5000, est: true },
+  { id: "pup", name: "Weber Blue Pup (alnico)", size: 10, fs: 116, qms: 8, qes: 1.3, le: 0.55, sens: 95, voice: [[1000, 1, 1], [2800, 1.3, 5.5]], top: 5600, est: true },
 
   { id: "p12r", name: "Jensen P12R (alnico)", size: 12, fs: 80, qms: 13.07, qes: 2.5, le: 0.6, sens: 93.7, voice: [[450, 1, -1.5], [2400, 1.2, 4]], top: 4900 },
   { id: "p12q", name: "Jensen P12Q (alnico)", size: 12, fs: 90.5, qms: 11.57, qes: 2.46, le: 0.67, sens: 95.2, voice: [[450, 1, -2], [2500, 1.2, 4.5]], top: 5000 },
@@ -60,6 +61,7 @@ export const SPEAKERS: SpeakerModel[] = [
   { id: "v30", name: "Celestion Vintage 30", size: 12, fs: 75, qms: 9, qes: 0.6, le: 0.9, sens: 100, voice: [[400, 1, -1], [2300, 1.6, 7]], top: 5000, est: true },
   { id: "g12h", name: "Celestion G12H Anniversary", size: 12, fs: 85, qms: 9, qes: 0.8, le: 0.85, sens: 100, voice: [[450, 1, -1.5], [2700, 1.4, 5.5]], top: 5200, est: true },
   { id: "blue", name: "Celestion Alnico Blue", size: 12, fs: 75, qms: 8, qes: 0.8, le: 0.75, sens: 100, voice: [[1000, 1, 1], [2600, 1.3, 6.5]], top: 5600, est: true },
+  { id: "bluedog", name: "Weber Blue Dog (alnico)", size: 12, fs: 82, qms: 8, qes: 0.9, le: 0.8, sens: 98, voice: [[1000, 1, 1], [2500, 1.3, 5.5]], top: 5300, est: true },
 
   { id: "p15n", name: "Jensen P15N (alnico)", size: 15, fs: 67, qms: 7, qes: 1.28, le: 0.9, sens: 97, voice: [[400, 1, -1], [2000, 1.1, 3.5]], top: 4200, est: true },
   { id: "c15n", name: "Jensen C15N (ceramic)", size: 15, fs: 73, qms: 6.8, qes: 1.33, le: 0.95, sens: 95.8, voice: [[400, 1, -1.5], [2200, 1.1, 4]], top: 4400 },
