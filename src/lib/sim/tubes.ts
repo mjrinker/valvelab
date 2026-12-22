@@ -50,6 +50,9 @@ const P = (mu: number, ex: number, kp: number, kvb: number, at: [number, number,
 });
 
 const AX7 = T(100, 1.4, 600, [250, -2, 1.2e-3], 1.7e-12, 1.6e-12);
+// 5751: a 12AX7 with less gain. Fitted to all of its published figures, not just the plate
+// current: 100V, -1V, 0.8mA, gain 70, 1.2mA/V, 58K (and the same gain and 1.2mA/V at 250V, -3V).
+const T5751: TriodeModel = { ...T(76.4, 1.3, 454, [100, -1, 0.8e-3], 1.4e-12, 1.4e-12), kvb: 8445 };
 const AT7 = T(60, 1.35, 300, [250, -2, 10e-3], 1.5e-12, 2.2e-12);
 const AU7 = T(20, 1.3, 84, [250, -8.5, 10.5e-3], 1.5e-12, 1.6e-12);
 const AY7 = T(44, 1.35, 300, [250, -4, 3e-3], 1.3e-12, 1.3e-12);
@@ -68,7 +71,8 @@ const SJ7 = P(19, 1.35, 50, 10, [100, -3, 3e-3, 0.8e-3]);
 
 /** Tube type families: the first pattern that matches the part's value wins. */
 const FAMILIES: [RegExp, Model, string][] = [
-  [/12AX7|7025|ECC83|5751|7729|12AD7/i, AX7, "12AX7"],
+  [/5751/i, T5751, "5751"],
+  [/12AX7|7025|ECC83|7729|12AD7/i, AX7, "12AX7"],
   [/12AT7|ECC81|6201/i, AT7, "12AT7"],
   [/12AU7|ECC82|5814|6189|6C4/i, AU7, "12AU7"],
   [/12AY7|6072/i, AY7, "12AY7"],
