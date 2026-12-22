@@ -9,6 +9,8 @@
  *   --input <id|ref|label>          input jack (default: the first "1"/high input)
  *   --seconds <n>                   only the first n seconds
  *   --level <volts>                 volts at the jack for a full-scale sample (default 1)
+ *   --speakers <id,id,...>          speakers in the cabinet, e.g. p10r,p12q (default: the amp's own)
+ *   --back open|closed              cabinet back
  *   --no-cab                        skip the speaker cabinet filter
  *   --engine ts                     use the TypeScript solver instead of WebAssembly
  *   --quick                         no oversampling: about 1.5x as fast, a little harsher when clipping
@@ -23,6 +25,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { AMPS } from "../src/data/registry";
 import { buildCircuit, toSpice } from "../src/lib/sim/netlist";
 import { buildPhased, renderCircuit } from "../src/lib/sim/render";
+import { cabFilters, cabName, DEFAULT_CAB, originalCab, SPEAKERS, type Cab } from "../src/lib/sim/speakers";
 import { decodeWav, encodeWav, finish, peakOf } from "../src/lib/sim/dsp";
 import { testRiff } from "../src/lib/sim/test-signal";
 import { withMods } from "../src/lib/schematic/mods";
@@ -74,9 +77,14 @@ for (const kv of flags.get("--switch") ?? []) {
 }
 const inKey = flags.get("--input")?.[0];
 const input = inKey ? (probe.inputs.find((i) => i.id === inKey || i.label.toLowerCase() === inKey.toLowerCase())?.id ?? findPart(inKey)?.id) : undefined;
-const circuit = await buildPhased(schematic, { knobs, switches, input, stockTubes: amp.specs.powerTubes });
+const stockCab = originalCab(amp.slug)?.cab ?? DEFAULT_CAB;
+const cab: Cab = { speakers: flags.get("--speakers")?.[0]?.split(",") ?? stockCab.speakers, back: (flags.get("--back")?.[0] as Cab["back"]) ?? stockCab.back };
+const unknown = cab.speakers.find((id) => !SPEAKERS.some((s) => s.id === id));
+if (unknown !== undefined) throw new Error(`No speaker "${unknown}". Try: ${SPEAKERS.map((s) => s.id).join(", ")}`);
+const circuit = await buildPhased(schematic, { knobs, switches, input, stockTubes: amp.specs.powerTubes, cab });
 
 console.log(`${amp.name}: input ${circuit.input.label}, output across ${circuit.output.ref}`);
+console.log(`Speakers: ${cabName(cab)}`);
 console.log(`Controls: ${circuit.controls.map((c) => `${c.label} (${c.id})`).join(", ") || "none"}`);
 console.log(`Inputs: ${circuit.inputs.map((i) => `${i.label} (${i.id})`).join(", ")}`);
 for (const w of circuit.warnings) console.log(`  note: ${w}`);
@@ -115,8 +123,8 @@ console.log();
 for (const s of result.supplies) console.log(`  ${s.name}: ${s.volts.toFixed(1)}V at idle${s.target ? ` (printed ${s.target}V)` : ""}`);
 const audio = samples.length / fs;
 console.log(`Rendered ${audio.toFixed(1)}s of audio in ${result.seconds.toFixed(1)}s (${result.engine}, ${result.iterations.toFixed(1)} iterations a step); speaker peak ${peakOf(result.out).toFixed(2)}V`);
-writeFileSync(outPath, Buffer.from(encodeWav(finish(result.out, fs, !flags.has("--no-cab"), flags.has("--even")).audio, fs)));
-if (flags.has("--raw")) writeFileSync(outPath.replace(/\.wav$/i, "") + ".raw.wav", Buffer.from(encodeWav(finish(result.out, fs, false, flags.has("--even")).audio, fs)));
+writeFileSync(outPath, Buffer.from(encodeWav(finish(result.out, fs, flags.has("--no-cab") ? null : cabFilters(cab, fs), flags.has("--even")).audio, fs)));
+if (flags.has("--raw")) writeFileSync(outPath.replace(/\.wav$/i, "") + ".raw.wav", Buffer.from(encodeWav(finish(result.out, fs, null, flags.has("--even")).audio, fs)));
 if (inPath === "--test") writeFileSync(outPath.replace(/\.wav$/i, "") + ".dry.wav", Buffer.from(encodeWav(samples, fs)));
 console.log(`Wrote ${outPath}`);
 process.exit(0);

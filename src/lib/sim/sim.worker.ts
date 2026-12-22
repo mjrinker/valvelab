@@ -4,6 +4,7 @@ import type { Schematic } from "../schematic/types";
 import type { SimSettings } from "./netlist";
 import { buildPhased, prepareLive, renderCircuit, type LiveAmp } from "./render";
 import { finish, peakOf } from "./dsp";
+import { cabFilters, DEFAULT_CAB } from "./speakers";
 
 export type SimRequest = {
   type: "render";
@@ -50,7 +51,7 @@ self.onmessage = async (e: MessageEvent<SimRequest | LiveRequest>) => {
         }
       },
     });
-    const { audio, cut } = finish(res.out, r.fs, r.cabinet, r.even);
+    const { audio, cut } = finish(res.out, r.fs, r.cabinet ? cabFilters(r.settings.cab ?? DEFAULT_CAB, r.fs) : null, r.even);
     post({ type: "done", audio, cut, peakVolts: peakOf(res.out), seconds: res.seconds, supplies: res.supplies, warnings: circuit.warnings, problems: [...res.silent, ...circuit.problems] }, [audio.buffer]);
   } catch (err) {
     post({ type: "error", message: err instanceof Error ? err.message : String(err) });

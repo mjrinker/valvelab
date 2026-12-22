@@ -15,6 +15,7 @@ import { computeNets, pinNames, splitRef } from "../schematic/geometry";
 import { parseFarads, parseOhms } from "../schematic/format";
 import { panelLabel } from "../schematic/panel";
 import type { Part, Schematic } from "../schematic/types";
+import { DEFAULT_CAB, groups, speakerLoad, type Cab } from "./speakers";
 import { defaultPrimaryImpedance, tubeModel, tubeSubckt, type Model } from "./tubes";
 
 export interface SimSettings {
@@ -32,6 +33,8 @@ export interface SimSettings {
   stockTubes?: string;
   /** Fit an output transformer made for the tubes now in the schematic instead */
   matchedTransformer?: boolean;
+  /** The speakers it plays through. Their impedances are taken to suit the amp, unless the schematic gives one. */
+  cab?: Cab;
 }
 
 export interface SimControl {
@@ -395,7 +398,37 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
   const pn = (p: Part, pin: string) => node(netOf(p, pin));
   let output: SimCircuit["output"] | null = null;
   let transformer: SimCircuit["transformer"] = null;
-  let secondaryOhms: number | undefined;
+
+  /* Speakers. What's drawn says where they connect; `cab` says what they are. */
+  const cab = settings.cab ?? DEFAULT_CAB;
+  const drawnSpeakers = parts.filter((p) => p.kind === "speaker" && !removed.has(p.id));
+  const drawnOhms = (p: Part) => {
+    const m = /(\d+(?:\.\d+)?)\s*(?:\u03a9|\u2126|ohms?)/i.exec(`${p.value ?? ""} ${p.role ?? ""}`) ?? /^\s*(\d+(?:\.\d+)?)\s*$/.exec(p.value ?? "");
+    return m && Number(m[1]) >= 1 && Number(m[1]) <= 64 ? Number(m[1]) : undefined;
+  };
+  // Usually they all sit across the same two nets, and make one load
+  const together = new Set(drawnSpeakers.map((p) => [netOf(p, "+"), netOf(p, "-")].sort().join("|"))).size <= 1;
+  const drawnLoad = together && drawnSpeakers.length && drawnSpeakers.every(drawnOhms) ? 1 / drawnSpeakers.reduce((sum, p) => sum + 1 / drawnOhms(p)!, 0) : undefined;
+  const secondary = (o: (typeof ots)[number]) => {
+    const written = [o.part.value, o.part.rating, o.primary.label].map((x) => writtenImpedance(x ?? "")).find((x) => x.primary) ?? {};
+    const label = volts(/(\d+\.?\d*)\s*(\u03a9|\u2126|ohm)/i.exec(o.secondaries.map((w) => w.label ?? "").join(" "))?.[0]);
+    return { written, label, ohms: (o.secondaries.length === 1 ? written.secondary : undefined) ?? label ?? drawnLoad ?? 8 };
+  };
+  const loadOhms = drawnLoad ?? (ots[0] ? secondary(ots[0]).ohms : 8);
+  /** Speakers across a and b, making a nominal load of `ohms` between them */
+  const speakers = (tag: string, a: string, b: string, ohms: number, c: Cab) =>
+    groups(c).forEach(({ model, n }, i) => {
+      const z = speakerLoad(model, c.back, (ohms * c.speakers.length) / n);
+      const t = `${tag}${i ? `_${i + 1}` : ""}`;
+      const [m1, m2, m3] = [internal(), internal(), internal()];
+      R(`R${t}`, a, m1, z.re);
+      L(`L${t}`, m1, m2, z.le1);
+      L(`L${t}e`, m2, m3, z.le2);
+      R(`R${t}e`, m2, m3, z.r2);
+      R(`R${t}m`, m3, b, z.res);
+      L(`L${t}m`, m3, b, z.les);
+      C(`C${t}m`, m3, b, z.ces);
+    });
   const tubesOnPlates = (nets: string[]) => parts.filter((t) => t.kind === "pentode" && nets.includes(netOf(t, "P")));
 
   for (const p of parts) {
@@ -451,11 +484,11 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
         break;
       }
       case "speaker": {
-        const z = parseOhms(p.value ?? "")?.ohms ?? (volts(p.role ?? "") && /ohm|Ω/i.test(p.role ?? "") ? volts(p.role ?? "")! : 8);
-        const mid = internal();
-        R(name("RSPK", p), pn(p, "+"), mid, z);
-        L(name("LSPK", p), mid, pn(p, "-"), 0.4e-3 * (z / 8));
-        if (!output) output = { plus: pn(p, "+"), minus: pn(p, "-"), ref: p.ref ?? p.id };
+        const i = drawnSpeakers.indexOf(p);
+        const [a, b] = [pn(p, "+"), pn(p, "-")];
+        if (!together) speakers(name("SPK", p), a, b, drawnOhms(p) ?? 8, { ...cab, speakers: [cab.speakers[i % cab.speakers.length]] });
+        else if (i === 0) speakers(name("SPK", p), a, b, loadOhms, cab);
+        if (!output) output = { plus: a, minus: b, ref: p.ref ?? p.id };
         break;
       }
       case "jack":
@@ -513,15 +546,11 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
           const perSide = pushPull ? Math.max(1, Math.round(tubes.length / 2)) : Math.max(1, tubes.length);
           const stock = stockPowerTubes(settings.stockTubes);
           const matched = defaultPrimaryImpedance(tm, pushPull, perSide);
-          const written = [p.value, p.rating, o.primary.label].map((x) => writtenImpedance(x ?? "")).find((x) => x.primary) ?? {};
+          const { written, label: zsLabel, ohms: zs } = secondary(o);
           const own = written.primary ? written.primary : stock ? defaultPrimaryImpedance(stock.tube, pushPull, pushPull ? Math.max(1, Math.round(stock.count / 2)) : stock.count) : matched;
           const zp = settings.matchedTransformer ? matched : own;
           transformer ??= { used: zp, own, matched, typed: !!written.primary, ownTube: stock?.tube ?? tm, tube: tm };
-          const secLabel = o.secondaries.map((w) => w.label ?? "").join(" ");
-          const zsLabel = volts(/(\d+\.?\d*)\s*(Ω|ohm)/i.exec(secLabel)?.[0]);
-          const zs = (o.secondaries.length === 1 ? written.secondary : undefined) ?? zsLabel ?? 8;
           if (zsLabel && zs !== zsLabel) warnings.push(`${p.ref ?? p.id}: its value says ${zs}Ω but its winding is labelled ${zsLabel}Ω; using ${zs}Ω.`);
-          secondaryOhms ??= zs;
           const lp = pushPull ? 30 : 6;
           const n = name("OT", p);
           const coils: { name: string; turns: number }[] = [];
@@ -592,10 +621,9 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
     if (o && o.secondaries[0]) {
       const w = o.secondaries[0].pins;
       const [a, b] = [pn(o.part, w[0]), pn(o.part, w[w.length - 1])];
-      const load = secondaryOhms ?? 8;
-      R("RLOAD", a, b, load);
-      output = { plus: a, minus: b, ref: `${load}Ω load` };
-      warnings.push(`No speaker in the schematic: ${load === 8 ? "an" : "a"} ${load}Ω load is connected to the output transformer.`);
+      speakers("SPK", a, b, loadOhms, cab);
+      output = { plus: a, minus: b, ref: "speaker" };
+      warnings.push(`No speaker in the schematic: the cabinet is connected to the output transformer, as ${loadOhms}Ω.`);
     } else throw new Error("Couldn't find the output transformer or speaker.");
   }
 

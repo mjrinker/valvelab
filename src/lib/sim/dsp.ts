@@ -62,7 +62,7 @@ export function encodeWav(samples: Float32Array, fs: number): ArrayBuffer {
 export type Biquad = [number, number, number, number, number];
 
 /** RBJ cookbook biquads, normalised: [b0, b1, b2, a1, a2]. */
-function biquad(type: "hp" | "lp" | "peak", f: number, q: number, fs: number, gainDb = 0): Biquad {
+export function biquad(type: "hp" | "lp" | "peak" | "lowshelf", f: number, q: number, fs: number, gainDb = 0): Biquad {
   const w = (2 * Math.PI * f) / fs;
   const cs = Math.cos(w);
   const al = Math.sin(w) / (2 * q);
@@ -75,6 +75,10 @@ function biquad(type: "hp" | "lp" | "peak", f: number, q: number, fs: number, ga
   } else if (type === "hp") {
     b = [(1 + cs) / 2, -(1 + cs), (1 + cs) / 2];
     a = [1 + al, -2 * cs, 1 - al];
+  } else if (type === "lowshelf") {
+    const r = 2 * Math.sqrt(A) * al;
+    b = [A * (A + 1 - (A - 1) * cs + r), 2 * A * (A - 1 - (A + 1) * cs), A * (A + 1 - (A - 1) * cs - r)];
+    a = [A + 1 + (A - 1) * cs + r, -2 * (A - 1 + (A + 1) * cs), A + 1 + (A - 1) * cs - r];
   } else {
     b = [1 + al * A, -2 * cs, 1 - al * A];
     a = [1 + al / A, -2 * cs, 1 - al / A];
@@ -101,24 +105,16 @@ function filter(x: Float32Array, stages: Biquad[]): Float32Array {
   return y;
 }
 
-/**
- * A rough guitar-speaker-in-a-cabinet response: low end rolled off below the
- * speaker's resonance, a bump at resonance, upper-mid presence, and the steep
- * treble roll-off of a guitar speaker. Without it the raw output sounds fizzy.
- */
-export function cabinet(x: Float32Array, fs: number): Float32Array {
-  return filter(x, cabinetStages(fs));
+/** Filters for a speaker cabinet: `serial` ones, then parallel `branches` added together. */
+export interface CabFilters {
+  serial: Biquad[];
+  branches: Biquad[][];
 }
 
-export function cabinetStages(fs: number): Biquad[] {
-  return [
-    biquad("hp", 75, 0.7, fs),
-    biquad("peak", 110, 1.2, fs, 3),
-    biquad("peak", 450, 1, fs, -2.5),
-    biquad("peak", 2500, 1.2, fs, 3),
-    biquad("lp", 5000, 0.7, fs),
-    biquad("lp", 6500, 0.6, fs),
-  ];
+function throughCab(x: Float32Array, c: CabFilters): Float32Array {
+  const y = filter(x, c.serial);
+  const parts = c.branches.map((b) => filter(y, b));
+  return parts.length === 1 ? parts[0] : y.map((_, i) => parts.reduce((sum, p) => sum + p[i], 0));
 }
 
 /** Removes DC (the output can carry a small offset) with a 10 Hz high-pass. */
@@ -164,9 +160,9 @@ const PLAYBACK_VOLTS = 36;
  * so a louder circuit sounds louder; `even` brings every clip to the same peak instead.
  * `cut` is how far (dB) an extra-loud clip had to be turned down to fit.
  */
-export function finish(raw: Float32Array, fs: number, withCabinet: boolean, even = false): { audio: Float32Array; cut: number } {
+export function finish(raw: Float32Array, fs: number, cab: CabFilters | null, even = false): { audio: Float32Array; cut: number } {
   const d = dcBlock(raw, fs);
-  const y = withCabinet ? cabinet(d, fs) : d;
+  const y = cab ? throughCab(d, cab) : d;
   if (even) return { audio: normalize(y), cut: 0 };
   const fit = 0.89 / (peakOf(y) || 1);
   const k = Math.min(1 / PLAYBACK_VOLTS, fit);

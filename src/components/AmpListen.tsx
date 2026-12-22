@@ -5,7 +5,9 @@ import type { Schematic } from "@/lib/schematic/types";
 import { buildCircuit, toSpice, type SimControl, type SimSettings } from "@/lib/sim/netlist";
 import { encodeWav, peakOf } from "@/lib/sim/dsp";
 import { testRiff } from "@/lib/sim/test-signal";
+import { DEFAULT_CAB, originalCab, type Cab } from "@/lib/sim/speakers";
 import AmpLive from "./AmpLive";
+import SpeakerPicker from "./SpeakerPicker";
 import type { SimMessage, SimRequest } from "@/lib/sim/sim.worker";
 
 const FS = 48000;
@@ -49,11 +51,14 @@ const wavUrl = (x: Float32Array) => URL.createObjectURL(new Blob([encodeWav(x, F
 export default function AmpListen({
   schematic,
   name,
+  slug,
   stockTubes,
   live = false,
 }: {
   schematic: Schematic;
   name: string;
+  /** The catalog amp this is, or is based on: decides the speakers it starts with */
+  slug?: string;
   /** The original amp's power tubes, e.g. "2 × 6V6GT": its output transformer was made for them */
   stockTubes?: string;
   /** Offer playing live (only for amps light enough to run in real time) */
@@ -73,6 +78,8 @@ export default function AmpListen({
   const [input, setInput] = useState<string>("");
   const [level, setLevel] = useState(1);
   const [cabinet, setCabinet] = useState(true);
+  const original = originalCab(slug);
+  const [cab, setCab] = useState<Cab>(original?.cab ?? DEFAULT_CAB);
   const [quick, setQuick] = useState(false);
   const [even, setEven] = useState(false);
   const [matched, setMatched] = useState(false);
@@ -97,7 +104,7 @@ export default function AmpListen({
     return <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">This schematic can’t be simulated yet: {probe.error}</p>;
   }
   const c = probe.circuit;
-  const settings: SimSettings = { knobs, switches, input: input || undefined, stockTubes, matchedTransformer: matched || undefined };
+  const settings: SimSettings = { knobs, switches, input: input || undefined, stockTubes, matchedTransformer: matched || undefined, cab };
   /** What a render depends on, to tell when the one on screen is out of date */
   const key = JSON.stringify([settings, level, cabinet, quick, even]);
 
@@ -290,9 +297,10 @@ export default function AmpListen({
               </select>
             </label>
           )}
+          <SpeakerPicker cab={cab} original={original} onChange={setCab} />
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={cabinet} onChange={(e) => setCabinet(e.target.checked)} />
-            Through a speaker cabinet (off: the raw speaker-terminal signal)
+            Hear it through these speakers (off: the raw signal at their terminals, for use with your own cabinet simulator)
           </label>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={even} onChange={(e) => setEven(e.target.checked)} />
@@ -382,7 +390,11 @@ export default function AmpListen({
         <ul className="list-disc space-y-1 pl-5">
           <li>Tubes use published models matched to datasheet points, not a particular tube.</li>
           <li>B+ comes from an ideal supply set to the printed voltage, with resistance for sag; the power transformer and rectifier aren’t simulated.</li>
-          <li>The output transformer is generic, with the impedance written on it (such as “8k : 8Ω”) or, if there’s none, one that suits the power tubes, and the speaker cabinet is a simple filter.</li>
+          <li>The output transformer is generic, with the impedance written on it (such as “8k : 8Ω”) or, if there’s none, one that suits the power tubes.</li>
+          <li>
+            Speakers load the amp as real ones do and use published specs where we have them; their tone is an approximation, and they don’t break up when pushed. Mixed speakers are
+            wired in parallel, with impedances that suit the amp.
+          </li>
           <li>Reverb tanks and vibrato aren’t simulated yet.</li>
         </ul>
         <p>Rendering takes from a fraction of a second to about a second per second of audio, depending on the amp.</p>

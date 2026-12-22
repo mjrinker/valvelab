@@ -11,12 +11,28 @@ const MAX_BLOCK = 2048;
 const FULL_SCALE_VOLTS = 20;
 const CEILING = 0.9;
 
+/** Runs one sample through a chain of biquads. */
+function chain(y, n, bq, bz) {
+  for (let f = 0; f < n; f++) {
+    const c = f * 5;
+    const z = f * 4;
+    let v = bq[c] * y + bq[c + 1] * bz[z] + bq[c + 2] * bz[z + 1] - bq[c + 3] * bz[z + 2] - bq[c + 4] * bz[z + 3];
+    if (v < 1e-20 && v > -1e-20) v = 0; // very small numbers are slow
+    bz[z + 1] = bz[z];
+    bz[z] = y;
+    bz[z + 3] = bz[z + 2];
+    bz[z + 2] = v;
+    y = v;
+  }
+  return y;
+}
+
 class AmpLive extends AudioWorkletProcessor {
   constructor(options) {
     super();
     const o = options.processorOptions;
     const w = new WebAssembly.Instance(new WebAssembly.Module(o.amp.wasm), {}).exports;
-    const { cfg, step, state, os, fir, filters } = o.amp;
+    const { cfg, step, state, os, fir, filters, branches } = o.amp;
     const put = (a) => {
       const p = w.alloc(a.length);
       new Float64Array(w.memory.buffer, p, a.length).set(a);
@@ -40,6 +56,8 @@ class AmpLive extends AudioWorkletProcessor {
     this.nf = filters.length;
     this.bq = Float64Array.from(filters.flat());
     this.bz = new Float64Array(this.nf * 4);
+    // One chain per kind of speaker
+    this.branches = branches.map((b) => ({ n: b.length, bq: Float64Array.from(b.flat()), bz: new Float64Array(b.length * 4) }));
     this.last = 0;
 
     this.gain = o.gain;
@@ -101,7 +119,7 @@ class AmpLive extends AudioWorkletProcessor {
       return false;
     }
 
-    const { fir, ring, bq, bz, nf } = this;
+    const { fir, ring, bq, bz, nf, branches } = this;
     const T = fir.length;
     const L = outs[0];
     for (let i = 0; i < n; i++) {
@@ -117,16 +135,11 @@ class AmpLive extends AudioWorkletProcessor {
           r = r + 1 === T ? 0 : r + 1;
         }
       }
-      for (let f = 0; f < nf; f++) {
-        const c = f * 5;
-        const z = f * 4;
-        let v = bq[c] * y + bq[c + 1] * bz[z] + bq[c + 2] * bz[z + 1] - bq[c + 3] * bz[z + 2] - bq[c + 4] * bz[z + 3];
-        if (v < 1e-20 && v > -1e-20) v = 0; // very small numbers are slow
-        bz[z + 1] = bz[z];
-        bz[z] = y;
-        bz[z + 3] = bz[z + 2];
-        bz[z + 2] = v;
-        y = v;
+      y = chain(y, nf, bq, bz);
+      if (branches.length) {
+        let sum = 0;
+        for (let b = 0; b < branches.length; b++) sum += chain(y, branches[b].n, branches[b].bq, branches[b].bz);
+        y = sum;
       }
       if (!Number.isFinite(y)) {
         for (const ch of outs) ch.fill(0);

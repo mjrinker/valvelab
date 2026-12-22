@@ -7,7 +7,8 @@
 import { buildCircuit, type SimCircuit, type SimSettings } from "./netlist";
 import { AmpSolver } from "./solver";
 import { loadSolverWasm, solverWasmBytes, type SolverWasm } from "./wasm";
-import { cabinetStages, dcStages, type Biquad } from "./dsp";
+import { dcStages, type Biquad, type CabFilters } from "./dsp";
+import { cabFilters, DEFAULT_CAB } from "./speakers";
 import type { Schematic } from "../schematic/types";
 
 export interface RenderOptions {
@@ -228,6 +229,8 @@ export interface LiveAmp {
   fir: Float64Array;
   /** Filters after the amp: DC removal and, if wanted, the speaker cabinet */
   filters: Biquad[];
+  /** Then one chain per kind of speaker, added together (none: the raw signal) */
+  branches: Biquad[][];
 }
 
 /** Settles the circuit at its idle point and packs it for the audio thread. */
@@ -241,7 +244,8 @@ export async function prepareLive(schematic: Schematic, settings: SimSettings, f
   solver.process(new Float64Array(quiet), new Float64Array(quiet));
   const snap = solver.snapshot();
   solver.dispose();
-  return { ...snap, wasm: solverWasmBytes(), fs, os, fir: decimator(os), filters: [...dcStages(fs), ...(cabinet ? cabinetStages(fs) : [])] };
+  const cab: CabFilters = cabinet ? cabFilters(settings.cab ?? DEFAULT_CAB, fs) : { serial: [], branches: [] };
+  return { ...snap, wasm: solverWasmBytes(), fs, os, fir: decimator(os), filters: [...dcStages(fs), ...cab.serial], branches: cab.branches };
 }
 
 export async function render(schematic: Schematic, settings: SimSettings, samples: Float32Array, fs: number, opts?: RenderOptions) {
