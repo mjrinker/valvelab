@@ -15,8 +15,8 @@ import { buildLayoutModel } from "@/lib/layout/geometry";
 import { LightDrawingsToggle } from "./ThemeProvider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import type { Part, PartKind, Rotation, Schematic, Wire } from "@/lib/schematic/types";
-import { PALETTE, SYMBOLS } from "@/lib/schematic/symbols";
+import type { Part, Rotation, Schematic, Wire } from "@/lib/schematic/types";
+import { PALETTE, SYMBOLS, placeable, symbolFor, type Placeable } from "@/lib/schematic/symbols";
 import { orthoPath, resolvePin, snap, spliceJunction, type Pt } from "@/lib/schematic/geometry";
 import { buildBom } from "@/lib/knowledge";
 import { newId, type Design } from "@/lib/designs";
@@ -24,11 +24,11 @@ import { useAuth, useDesignStore } from "./AuthProvider";
 import SchematicCanvas, { type Target } from "./SchematicCanvas";
 import { PartInfo } from "./PartInfo";
 
-type Tool = { t: "select" } | { t: "hand" } | { t: "wire" } | { t: "place"; kind: PartKind };
+type Tool = { t: "select" } | { t: "hand" } | { t: "wire" } | { t: "place"; kind: Placeable };
 
 const SEQ_MS = 650;
 /** Keyboard shortcuts: reference-designator letters → what to place. */
-export const SHORTCUTS: Record<string, PartKind | "wire"> = {
+export const SHORTCUTS: Record<string, Placeable | "wire"> = {
   W: "wire",
   R: "resistor",
   C: "capacitor",
@@ -48,6 +48,7 @@ export const SHORTCUTS: Record<string, PartKind | "wire"> = {
   F: "fuse",
   T: "ot",
   TO: "ot",
+  TC: "ot-ct",
   TP: "pt",
   TX: "xfmr",
   L: "choke",
@@ -259,8 +260,8 @@ export default function Editor({
     setStatus(changed ? `Renumbered ${changed} part${changed > 1 ? "s" : ""}${only ? " in the selection" : ""} (Ctrl+Z undoes)` : "Already in order");
   };
 
-  const nextRef = (kind: PartKind) => {
-    const base = SYMBOLS[kind].defaults.ref;
+  const nextRef = (kind: Placeable) => {
+    const base = placeable(kind).defaults.ref;
     if (!base) return undefined;
     const prefix = base.replace(/\d.*$/, "");
     let max = 0;
@@ -271,18 +272,19 @@ export default function Editor({
     return `${prefix}${max + 1}`;
   };
 
-  const placePart = (kind: PartKind, pt: Pt) => {
-    const d = SYMBOLS[kind].defaults;
+  const placePart = (what: Placeable, pt: Pt) => {
+    const { kind, defaults: d } = placeable(what);
     const part: Part = {
       id: uid("p"),
       kind,
       x: snap(pt.x),
       y: snap(pt.y),
       rot: 0,
-      ref: nextRef(kind),
+      ref: nextRef(what),
       value: d.value,
       rating: d.rating,
       label: d.label,
+      ...(d.windings && { windings: structuredClone(d.windings) }),
     };
     commit((doc) => ({ ...doc, parts: [...doc.parts, part] }));
     setSel({ type: "part", id: part.id });
@@ -655,10 +657,12 @@ export default function Editor({
       return <polyline points={path.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="#2563eb" strokeWidth={2} strokeDasharray="5 4" pointerEvents="none" />;
     }
     if (tool.t === "place" && hover) {
-      const sym = SYMBOLS[tool.kind];
+      const { kind, defaults } = placeable(tool.kind);
+      const ghost: Part = { id: "ghost", kind, x: 0, y: 0, rot: 0, ...defaults };
+      const sym = symbolFor(ghost);
       return (
         <g transform={`translate(${snap(hover.x)},${snap(hover.y)})`} opacity={0.45} pointerEvents="none" fill="none" stroke="#2563eb" strokeWidth={1.8}>
-          {sym.draw({ id: "ghost", kind: tool.kind, x: 0, y: 0, rot: 0, ...sym.defaults }) ?? <rect x={0} y={-8} width={40} height={16} />}
+          {sym.draw(ghost) ?? <rect x={0} y={-8} width={40} height={16} />}
         </g>
       );
     }
@@ -672,7 +676,7 @@ export default function Editor({
         ? "Click another pin to finish. Click empty space to add a bend. Esc cancels."
         : "Click a pin (blue circle) to start a wire."
       : tool.t === "place"
-        ? `Click the canvas to place: ${SYMBOLS[tool.kind].name}`
+        ? `Click the canvas to place: ${placeable(tool.kind).name}`
         : tool.t === "hand"
           ? "Hand: drag to move around the drawing. Press H again (or Esc) to go back to selecting."
           : "Drag parts to move them; drag on empty space to select several. H toggles the hand, Space rotates, Shift+H/V flips, Del deletes, W draws wires, Ctrl+C/X/V copy, cut and paste, Ctrl+Z undoes.";
@@ -694,15 +698,15 @@ export default function Editor({
         <ToolBtn active={tool.t === "hand"} onClick={() => { setTool(tool.t === "hand" ? { t: "select" } : { t: "hand" }); setPending(null); }} title="Hand: drag to move around the drawing (H)">✋ Hand</ToolBtn>
         <ToolBtn active={tool.t === "wire"} onClick={() => setTool({ t: "wire" })}>Wire</ToolBtn>
         <select
-          className="rounded-md border border-stone-300 px-2 py-1.5 text-sm"
+          className="w-40 rounded-md border border-stone-300 px-2 py-1.5 text-sm"
           value={tool.t === "place" ? tool.kind : ""}
-          onChange={(e) => e.target.value && setTool({ t: "place", kind: e.target.value as PartKind })}
+          onChange={(e) => e.target.value && setTool({ t: "place", kind: e.target.value as Placeable })}
         >
           <option value="">+ Add part…</option>
           {(["Passive", "Tubes", "Magnetics", "I/O", "Power", "Wiring", "Other"] as const).map((cat) => (
             <optgroup key={cat} label={cat}>
-              {PALETTE.filter((k) => SYMBOLS[k].category === cat).map((k) => (
-                <option key={k} value={k}>{SYMBOLS[k].name}</option>
+              {PALETTE.filter((k) => SYMBOLS[placeable(k).kind].category === cat).map((k) => (
+                <option key={k} value={k}>{placeable(k).name}</option>
               ))}
             </optgroup>
           ))}
@@ -777,7 +781,7 @@ export default function Editor({
             <ul className="grid grid-cols-2 gap-x-3 gap-y-0.5">
               {Object.entries(SHORTCUTS).map(([k, v]) => (
                 <li key={k}>
-                  <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono font-bold">{k}</kbd> {v === "wire" ? "Wire" : SYMBOLS[v].name}
+                  <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono font-bold">{k}</kbd> {v === "wire" ? "Wire" : placeable(v).name}
                 </li>
               ))}
             </ul>

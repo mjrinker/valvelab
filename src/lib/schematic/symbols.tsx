@@ -177,7 +177,7 @@ export const SYMBOLS: Record<PartKind, SymbolDef> = {
     defaults: { ref: "V3", value: "5Y3GT" },
   },
   ot: {
-    name: "Output transformer",
+    name: "Output transformer (single-ended)",
     category: "Magnetics",
     pins: { P: [-40, -20], BP: [-40, 20], S1: [40, -20], S2: [40, 20] },
     pinLabels: { P: "primary (plate)", BP: "primary (B+)", S1: "secondary hot", S2: "secondary common" },
@@ -452,7 +452,7 @@ export function xfmrGeometry(p: Part): { resolved: Resolved; draw: ReactNode } {
         pins[name] = [px, py];
         const tap = i === 0 || i === w.pins.length - 1 ? "" : " (tap)";
         pinLabels[name] = `${w.label ?? (side === "L" ? "primary" : "secondary")}${tap}`;
-        parts.push(<path key={`${side}${wi}l${i}`} d={`M${px},${py} L${cx + (tap ? dir * 5 : 0)},${py}`} />);
+        parts.push(<path key={`${side}${wi}l${i}`} d={`M${px},${py} L${cx},${py}`} />);
       });
       let d = `M${cx},${y0}`;
       for (let b = 0; b < (y1 - y0) / 10; b++) d += ` a5,5 0 0 ${dir === 1 ? 0 : 1} 0,10`;
@@ -530,7 +530,34 @@ export function symbolFor(p: Part): SymbolDef {
   return { ...def, pins: r.pins, pinLabels: r.pinLabels, extent: r.extent };
 }
 
-export const PALETTE: PartKind[] = [
+/**
+ * Something the editor can place: a kind of part, or a ready-made version of a general
+ * one. The center-tapped output transformer is a "Transformer (any windings)" with
+ * push-pull windings, the same as the catalog's push-pull amps use.
+ */
+export type Placeable = PartKind | "ot-ct";
+
+const READY_MADE: Record<Exclude<Placeable, PartKind>, { kind: PartKind; name: string; defaults: Partial<Part> }> = {
+  "ot-ct": {
+    kind: "xfmr",
+    name: "Output transformer (push-pull, center tap)",
+    defaults: {
+      ref: "OT",
+      value: "8k : 8Ω",
+      rating: "PP, 15W",
+      windings: [
+        { side: "L", pins: ["P1", "CT", "P2"], label: "Primary" },
+        { side: "R", pins: ["S1", "S2"], label: "8Ω" },
+      ],
+    },
+  },
+};
+
+export function placeable(k: Placeable): { kind: PartKind; name: string; defaults: Partial<Part> } {
+  return k === "ot-ct" ? READY_MADE[k] : { kind: k, name: SYMBOLS[k].name, defaults: SYMBOLS[k].defaults };
+}
+
+export const PALETTE: Placeable[] = [
   "resistor",
   "capacitor",
   "ecap",
@@ -540,6 +567,7 @@ export const PALETTE: PartKind[] = [
   "pentode",
   "rectifier",
   "ot",
+  "ot-ct",
   "pt",
   "choke",
   "jack",
