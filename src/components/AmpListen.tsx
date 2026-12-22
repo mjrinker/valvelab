@@ -282,7 +282,7 @@ export default function AmpListen({
               <span className="w-28 text-stone-600">Output transf.</span>
               <select value={matched ? "m" : ""} onChange={(e) => setMatched(e.target.value === "m")} className="rounded border border-stone-300 bg-white px-2 py-1">
                 <option value="">
-                  The amp’s own, made for {c.transformer.ownTube} ({c.transformer.own / 1000}K)
+                  {c.transformer.typed ? "As written on the schematic" : `The amp’s own, made for ${c.transformer.ownTube}`} ({c.transformer.own / 1000}K)
                 </option>
                 <option value="m">
                   One made for {c.transformer.tube} ({c.transformer.matched / 1000}K)
@@ -382,7 +382,7 @@ export default function AmpListen({
         <ul className="list-disc space-y-1 pl-5">
           <li>Tubes use published models matched to datasheet points, not a particular tube.</li>
           <li>B+ comes from an ideal supply set to the printed voltage, with resistance for sag; the power transformer and rectifier aren’t simulated.</li>
-          <li>The output transformer is generic, and the speaker cabinet is a simple filter.</li>
+          <li>The output transformer is generic, with the impedance written on it (such as “8k : 8Ω”) or, if there’s none, one that suits the power tubes, and the speaker cabinet is a simple filter.</li>
           <li>Reverb tanks and vibrato aren’t simulated yet.</li>
         </ul>
         <p>Rendering takes from a fraction of a second to about a second per second of audio, depending on the amp.</p>

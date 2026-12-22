@@ -72,8 +72,11 @@ export interface SimCircuit {
   inputs: { id: string; label: string }[];
   output: { plus: string; minus: string; ref: string };
   controls: SimControl[];
-  /** Output transformer: the primary impedance used, the amp's own, and one matched to the tubes in it */
-  transformer: { used: number; own: number; matched: number; ownTube: string; tube: string } | null;
+  /**
+   * Output transformer: the primary impedance used, the amp's own, and one matched to
+   * the tubes in it. `typed`: its own is written on the schematic, not assumed.
+   */
+  transformer: { used: number; own: number; matched: number; typed: boolean; ownTube: string; tube: string } | null;
   /** Things in the drawing that probably aren't meant, e.g. a grid with nothing on it */
   problems: string[];
   /** Feedback is taken from the output transformer's secondary */
@@ -82,6 +85,27 @@ export interface SimCircuit {
 }
 
 const MAINS_BLOCK = /plug|\bAC\b|outlet|receptacle|cord|mains|line/i;
+/**
+ * The impedances written on an output transformer: "8k : 8Ω", "6.6K/4Ω", "8,000 ohms".
+ * Bare numbers are usually part numbers ("45249"), so the primary needs a K, an Ω or a ratio.
+ */
+export function writtenImpedance(text: string): { primary?: number; secondary?: number } {
+  const t = text.replace(/(\d),(\d{3})\b/g, "$1$2");
+  const num = String.raw`(?<![\w.\-])(\d+(?:\.\d+)?)\s*`;
+  const unit = String.raw`(k(?:\s*(?:Ω|\u2126|ohms?))?|Ω|\u2126|ohms?)(?![a-z0-9])`;
+  const second = String.raw`\s*(?:ct|c\.t\.|p-?p|a-?a)?\s*(?::|/|to|→|-)\s*(\d+(?:\.\d+)?)\s*(?:Ω|\u2126|ohms?)?(?![\w.])`;
+  const pair = new RegExp(`${num}(?:${unit})?${second}`, "i").exec(t);
+  const one = new RegExp(num + unit, "i").exec(t);
+  const ohms = (n: string, u?: string) => Number(n) * (/^k/i.test(u ?? "") ? 1000 : 1);
+  const ok = (z: number) => z >= 500 && z <= 50e3;
+  if (pair) {
+    const [z, s] = [ohms(pair[1], pair[2]), Number(pair[3])];
+    if (ok(z) && s >= 1 && s <= 32) return { primary: z, secondary: s };
+  }
+  if (one && ok(ohms(one[1], one[2]))) return { primary: ohms(one[1], one[2]) };
+  return {};
+}
+
 const NOT_INPUT = /pedal|foot|speaker|spkr|ext|send|return|accessory|outlet|tremolo|vibrato jack|output/i;
 const HEATER = /^\s*(?:2\.5|5|6|6\.\d|12\.6|12)\s*V\b|heat|fil/i;
 
@@ -371,6 +395,7 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
   const pn = (p: Part, pin: string) => node(netOf(p, pin));
   let output: SimCircuit["output"] | null = null;
   let transformer: SimCircuit["transformer"] = null;
+  let secondaryOhms: number | undefined;
   const tubesOnPlates = (nets: string[]) => parts.filter((t) => t.kind === "pentode" && nets.includes(netOf(t, "P")));
 
   for (const p of parts) {
@@ -488,11 +513,15 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
           const perSide = pushPull ? Math.max(1, Math.round(tubes.length / 2)) : Math.max(1, tubes.length);
           const stock = stockPowerTubes(settings.stockTubes);
           const matched = defaultPrimaryImpedance(tm, pushPull, perSide);
-          const own = stock ? defaultPrimaryImpedance(stock.tube, pushPull, pushPull ? Math.max(1, Math.round(stock.count / 2)) : stock.count) : matched;
+          const written = [p.value, p.rating, o.primary.label].map((x) => writtenImpedance(x ?? "")).find((x) => x.primary) ?? {};
+          const own = written.primary ? written.primary : stock ? defaultPrimaryImpedance(stock.tube, pushPull, pushPull ? Math.max(1, Math.round(stock.count / 2)) : stock.count) : matched;
           const zp = settings.matchedTransformer ? matched : own;
-          transformer ??= { used: zp, own, matched, ownTube: stock?.tube ?? tm, tube: tm };
+          transformer ??= { used: zp, own, matched, typed: !!written.primary, ownTube: stock?.tube ?? tm, tube: tm };
           const secLabel = o.secondaries.map((w) => w.label ?? "").join(" ");
-          const zs = volts(/(\d+\.?\d*)\s*(Ω|ohm)/i.exec(secLabel)?.[0]) ?? 8;
+          const zsLabel = volts(/(\d+\.?\d*)\s*(Ω|ohm)/i.exec(secLabel)?.[0]);
+          const zs = (o.secondaries.length === 1 ? written.secondary : undefined) ?? zsLabel ?? 8;
+          if (zsLabel && zs !== zsLabel) warnings.push(`${p.ref ?? p.id}: its value says ${zs}Ω but its winding is labelled ${zsLabel}Ω; using ${zs}Ω.`);
+          secondaryOhms ??= zs;
           const lp = pushPull ? 30 : 6;
           const n = name("OT", p);
           const coils: { name: string; turns: number }[] = [];
@@ -563,9 +592,10 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
     if (o && o.secondaries[0]) {
       const w = o.secondaries[0].pins;
       const [a, b] = [pn(o.part, w[0]), pn(o.part, w[w.length - 1])];
-      R("RLOAD", a, b, 8);
-      output = { plus: a, minus: b, ref: "8Ω load" };
-      warnings.push("No speaker in the schematic: an 8Ω load is connected to the output transformer.");
+      const load = secondaryOhms ?? 8;
+      R("RLOAD", a, b, load);
+      output = { plus: a, minus: b, ref: `${load}Ω load` };
+      warnings.push(`No speaker in the schematic: ${load === 8 ? "an" : "a"} ${load}Ω load is connected to the output transformer.`);
     } else throw new Error("Couldn't find the output transformer or speaker.");
   }
 
