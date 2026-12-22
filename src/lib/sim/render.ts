@@ -200,7 +200,7 @@ export async function renderCircuit(c: SimCircuit, samples: Float32Array, fs: nu
   for (const v of out) heard = Math.max(heard, Math.abs(v));
   let fed = 0;
   for (const v of samples) fed = Math.max(fed, Math.abs(v));
-  const silent = fed > 0.001 && heard < 0.02 ? explainSilence(c) : [];
+  const silent = fed > 0.001 && heard < 0.5 ? explainSilence(c) : [];
   const [it1, fz1, un1] = solver.counters();
   solver.dispose();
   return {

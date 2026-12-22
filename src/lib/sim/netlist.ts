@@ -271,6 +271,7 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
       }
     }
   }
+  const windingNets = new Set(secNets);
   // Bias supplies often feed their rectifier through a resistor or capacitor from the
   // winding: count those nets as part of the winding's AC side too.
   const passive = (p: Part) => p.kind === "resistor" || p.kind === "capacitor" || p.kind === "ecap";
@@ -292,7 +293,7 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
   const supplies: SupplyDef[] = [];
   const maxV = allVolts.length ? Math.max(...allVolts) : null;
   const minV = allVolts.length ? Math.min(...allVolts) : null;
-  const addSupply = (net: string, sign: 1 | -1, rs: number, drop: number) => {
+  const addSupply = (net: string, sign: 1 | -1, rs: number, drop: number, feed = 0) => {
     if (isGround(net) || supplies.some((x) => x.node === node(net))) return;
     const printed = netVolts.get(net);
     let target: number | undefined;
@@ -303,6 +304,12 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
       if (!target) warnings.push(`No B+ voltage printed at the rectifier output; using ${Math.round(v)}V.`);
     } else {
       target = printed && printed < 0 ? printed : undefined;
+      if (!target && !(minV && minV < -5) && hvRms && feed >= 1000) {
+        // Half-wave rectified through a resistor into a filter cap. While the bias is small
+        // next to the winding's peak, that behaves like 2·Vpeak/π behind twice the resistor.
+        supplies.push({ name: `VS${supplies.length + 1}`, node: node(net), rs: 2 * feed, volts: (-2 * hvRms * Math.SQRT2) / Math.PI });
+        return;
+      }
       v = target ?? (minV && minV < -5 ? minV * 1.2 : -50);
       if (!printed) warnings.push(`No bias voltage printed at the bias supply; using ${Math.round(v)}V.`);
     }
@@ -326,7 +333,9 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
         addSupply(k, 1, 120, 2);
       } else if (secNets.has(k) && !secNets.has(a)) {
         removed.add(p.id);
-        addSupply(a, -1, 1000, 0);
+        // A resistor between the winding and the diode sets how much bias there is
+        const feed = parts.find((q) => q.kind === "resistor" && [["1", "2"], ["2", "1"]].some(([x, y]) => netOf(q, x) === k && netOf(q, y) !== k && windingNets.has(netOf(q, y))));
+        addSupply(a, -1, 1000, 0, feed ? (parseOhms(feed.value ?? "")?.ohms ?? 0) : 0);
       }
       else if (secNets.has(a) && secNets.has(k)) removed.add(p.id);
     }
@@ -590,18 +599,34 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
   if (fixed.length && !supplies.some((q) => q.volts < 0)) problems.push(`${fixed.join(" and ")}: cathode at ground, but no negative bias supply was found, so ${fixed.length > 1 ? "they" : "it"} would run far too hot.`);
 
   // High voltage reaching a jack: a plate or B+ joined to its tip through resistors alone
-  const live = new Set<string>([...supplies.filter((q) => q.volts > 0).map((q) => q.node), ...elements.flatMap((e) => (e.t === "triode" || e.t === "pentode" ? [e.p] : []))]);
+  const plateOf = new Map(elements.flatMap((e) => (e.t === "triode" || e.t === "pentode" ? [[e.p, e.name.slice(1)] as const] : [])));
+  const railOf = new Map(parts.flatMap((p) => (p.kind === "netlabel" && /^B\s*\+/i.test(p.label ?? "") ? [[pn(p, "n"), p.label!] as const] : [])));
+  const live = new Set<string>([...supplies.filter((q) => q.volts > 0).map((q) => q.node), ...railOf.keys(), ...plateOf.keys()]);
+  /** How it gets there: the last resistor, and the node before it */
+  const via = new Map<string, { r: string; from: string }>();
   for (let grew = true; grew; ) {
     grew = false;
     for (const e of elements) {
       if (e.t !== "R" || e.a === "0" || e.b === "0" || live.has(e.a) === live.has(e.b)) continue;
-      live.add(e.a).add(e.b);
+      const [from, to] = live.has(e.a) ? [e.a, e.b] : [e.b, e.a];
+      via.set(to, { r: e.name.slice(1), from });
+      live.add(to);
       grew = true;
     }
   }
   for (const p of parts)
     if ((p.kind === "jack" || p.kind === "jacksw") && live.has(pn(p, "T")))
-      problems.push(`${called(p)}${p.value ? ` (${p.value})` : ""}: high voltage can reach this jack. It needs a coupling capacitor between it and the tube’s plate.`);
+{
+      const refs = new Set(parts.filter((q) => q.kind === "resistor").map((q) => q.ref));
+      const path: string[] = [];
+      let n = pn(p, "T");
+      for (let q = via.get(n); q; q = via.get(n)) {
+        if (refs.has(q.r)) path.unshift(q.r);
+        n = q.from;
+      }
+      const source = plateOf.has(n) ? `from ${plateOf.get(n)}’s plate` : `from ${railOf.get(n) ?? "B+"}`;
+      problems.push(`${called(p)}${p.value ? ` (${p.value})` : ""}: high voltage reaches this jack ${source}${path.length ? `, through ${path.join(" and ")}` : ""}. A coupling capacitor has to come after the resistor that feeds the plate, so it blocks that path.`);
+    }
 
   // Feedback: a resistor or capacitor from the secondary to anything but the speaker side.
   const secNodes = new Set([...otSecNets].map(node));

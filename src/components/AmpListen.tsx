@@ -337,10 +337,10 @@ export default function AmpListen({
                 {status.key !== key && <span className="text-amber-800"> with your earlier settings. Press the button again to hear the new ones.</span>}
               </div>
               <audio controls autoPlay src={status.url} className="w-full" />
-              {(status.problems.length > 0 || status.peakVolts < 0.02) && (
+              {(status.problems.length > 0 || status.peakVolts < 0.1) && (
                 <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900">
-                  <strong>{status.peakVolts < 0.02 ? "No sound came out." : "Worth checking in the schematic:"}</strong>
-                  {status.peakVolts < 0.02 && (status.problems.length ? " What looks wrong:" : " Follow the signal from the input jack to the speaker, looking for a missing wire.")}
+                  <strong>{status.peakVolts < 0.1 ? "No sound came out." : "Worth checking in the schematic:"}</strong>
+                  {status.peakVolts < 0.1 && (status.problems.length ? " What looks wrong:" : " Follow the signal from the input jack to the speaker, looking for a missing wire.")}
                   <ul className="list-disc pl-5">
                     {status.problems.map((w) => (
                       <li key={w}>{w}</li>
