@@ -532,10 +532,10 @@ export function symbolFor(p: Part): SymbolDef {
 
 /**
  * Something the editor can place: a kind of part, or a ready-made version of a general
- * one. The center-tapped output transformer is a "Transformer (any windings)" with
- * push-pull windings, the same as the catalog's push-pull amps use.
+ * one. The center-tapped transformers are each a "Transformer (any windings)" with the
+ * windings filled in, the same as the catalog's amps use.
  */
-export type Placeable = PartKind | "ot-ct";
+export type Placeable = PartKind | "ot-ct" | "pt-hct";
 
 const READY_MADE: Record<Exclude<Placeable, PartKind>, { kind: PartKind; name: string; defaults: Partial<Part> }> = {
   "ot-ct": {
@@ -551,10 +551,24 @@ const READY_MADE: Record<Exclude<Placeable, PartKind>, { kind: PartKind; name: s
       ],
     },
   },
+  "pt-hct": {
+    kind: "xfmr",
+    name: "Power transformer (filament center tap)",
+    defaults: {
+      ref: "PT",
+      value: "325-0-325V",
+      windings: [
+        { side: "L", pins: ["P1", "P2"], label: "117V" },
+        { side: "R", pins: ["HV1", "HVCT", "HV2"], label: "HV" },
+        { side: "R", pins: ["F1", "F2"], label: "5V" },
+        { side: "R", pins: ["H1", "HCT", "H2"], label: "6.3V" },
+      ],
+    },
+  },
 };
 
 export function placeable(k: Placeable): { kind: PartKind; name: string; defaults: Partial<Part> } {
-  return k === "ot-ct" ? READY_MADE[k] : { kind: k, name: SYMBOLS[k].name, defaults: SYMBOLS[k].defaults };
+  return k === "ot-ct" || k === "pt-hct" ? READY_MADE[k] : { kind: k, name: SYMBOLS[k].name, defaults: SYMBOLS[k].defaults };
 }
 
 export const PALETTE: Placeable[] = [
@@ -569,6 +583,7 @@ export const PALETTE: Placeable[] = [
   "ot",
   "ot-ct",
   "pt",
+  "pt-hct",
   "choke",
   "jack",
   "jacksw",

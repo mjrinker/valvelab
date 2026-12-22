@@ -50,6 +50,7 @@ export const SHORTCUTS: Record<string, Placeable | "wire"> = {
   TO: "ot",
   TC: "ot-ct",
   TP: "pt",
+  TF: "pt-hct",
   TX: "xfmr",
   L: "choke",
   LS: "speaker",
