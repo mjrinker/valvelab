@@ -34,6 +34,8 @@ export interface RenderResult {
   factorizations: number;
   /** Steps where Newton's method hit its iteration limit */
   unconverged: number;
+  /** When no sound comes out: what the idle voltages say is wrong */
+  silent: string[];
   engine: "wasm" | "ts";
 }
 
@@ -121,6 +123,25 @@ async function phased(schematic: Schematic, settings: SimSettings): Promise<SimC
   return smallSignalGain(flipped, wasm) < smallSignalGain(c, wasm) ? flipped : c;
 }
 
+/** Looks at every tube's idle voltages for a reason an amp makes no sound. */
+function explainSilence(c: SimCircuit): string[] {
+  const { solver } = prepare(c); // the TypeScript solver: it can report every node
+  const v = solver.nodeVolts();
+  const V = (n: string) => (n === "0" ? 0 : (v.get(n) ?? 0));
+  const why: string[] = [];
+  const top = Math.max(0, ...c.supplies.map((s) => s.volts));
+  for (const e of c.elements) {
+    if (e.t !== "triode" && e.t !== "pentode") continue;
+    const name = e.name.slice(1);
+    const [p, g, k] = [V(e.p), V(e.g), V(e.k)];
+    if (top > 50 && p < 10) why.push(`${name}: no B+ on its plate.`);
+    if (k > 0.4 * top && p < k + 20 && top > 50) why.push(`${name}: its cathode has no path to ground.`);
+    if (g > 60 && g > k - 1) why.push(`${name}: its ${e.t === "pentode" ? "control grid" : "grid"} is at B+ (${Math.round(g)}V)${e.t === "pentode" ? ". Are its screen and control grid swapped?" : "."}`);
+    if (e.t === "pentode" && top > 50 && V(e.s) < 10) why.push(`${name}: no voltage on its screen.`);
+  }
+  return why;
+}
+
 export async function renderCircuit(c: SimCircuit, samples: Float32Array, fs: number, opts: RenderOptions = {}): Promise<RenderResult> {
   const started = Date.now();
   // The WebAssembly solver when it loads (it should everywhere); otherwise the same method in TypeScript.
@@ -175,6 +196,11 @@ export async function renderCircuit(c: SimCircuit, samples: Float32Array, fs: nu
     await Promise.resolve();
   }
   opts.onProgress?.(N, N);
+  let heard = 0;
+  for (const v of out) heard = Math.max(heard, Math.abs(v));
+  let fed = 0;
+  for (const v of samples) fed = Math.max(fed, Math.abs(v));
+  const silent = fed > 0.001 && heard < 0.02 ? explainSilence(c) : [];
   const [it1, fz1, un1] = solver.counters();
   solver.dispose();
   return {
@@ -185,6 +211,7 @@ export async function renderCircuit(c: SimCircuit, samples: Float32Array, fs: nu
     iterations: (it1 - it0) / total,
     factorizations: (fz1 - fz0) / total,
     unconverged: un1 - un0,
+    silent,
     engine: wasm ? "wasm" : "ts",
   };
 }

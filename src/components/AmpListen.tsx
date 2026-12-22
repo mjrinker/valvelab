@@ -20,7 +20,7 @@ type Clip = { samples: Float32Array; label: string; trimmed: boolean };
 type Status =
   | { s: "idle" }
   | { s: "rendering"; pct: number; started: number }
-  | { s: "done"; url: string; key: string; cut: number; seconds: number; peakVolts: number; warnings: string[]; supplies: { name: string; volts: number; target?: number }[] }
+  | { s: "done"; url: string; key: string; cut: number; seconds: number; peakVolts: number; problems: string[]; warnings: string[]; supplies: { name: string; volts: number; target?: number }[] }
   | { s: "error"; message: string };
 
 /** Decodes any audio file the browser can play to mono at 48 kHz. */
@@ -161,7 +161,7 @@ export default function AmpListen({
       if (m.type === "progress") setStatus({ s: "rendering", pct: m.done / m.total, started });
       else if (m.type === "error") setStatus({ s: "error", message: m.message });
       else if (m.type === "done") {
-        setStatus({ s: "done", url: wavUrl(m.audio), key, cut: m.cut, seconds: m.seconds, peakVolts: m.peakVolts, warnings: m.warnings, supplies: m.supplies });
+        setStatus({ s: "done", url: wavUrl(m.audio), key, cut: m.cut, seconds: m.seconds, peakVolts: m.peakVolts, warnings: m.warnings, problems: m.problems, supplies: m.supplies });
         w.terminate();
       }
     };
@@ -337,6 +337,17 @@ export default function AmpListen({
                 {status.key !== key && <span className="text-amber-800"> with your earlier settings. Press the button again to hear the new ones.</span>}
               </div>
               <audio controls autoPlay src={status.url} className="w-full" />
+              {(status.problems.length > 0 || status.peakVolts < 0.02) && (
+                <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900">
+                  <strong>{status.peakVolts < 0.02 ? "No sound came out." : "Worth checking in the schematic:"}</strong>
+                  {status.peakVolts < 0.02 && (status.problems.length ? " What looks wrong:" : " Follow the signal from the input jack to the speaker, looking for a missing wire.")}
+                  <ul className="list-disc pl-5">
+                    {status.problems.map((w) => (
+                      <li key={w}>{w}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {status.cut > 0.5 && <p className="text-stone-500">Very loud: turned down {status.cut.toFixed(0)}dB to fit.</p>}
               <div className="flex flex-wrap gap-x-4 text-stone-500">
                 <a href={status.url} download={`${name.replace(/[^\w.-]+/g, "-")}.wav`} className="underline hover:text-stone-800">

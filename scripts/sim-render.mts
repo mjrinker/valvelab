@@ -80,6 +80,7 @@ console.log(`${amp.name}: input ${circuit.input.label}, output across ${circuit.
 console.log(`Controls: ${circuit.controls.map((c) => `${c.label} (${c.id})`).join(", ") || "none"}`);
 console.log(`Inputs: ${circuit.inputs.map((i) => `${i.label} (${i.id})`).join(", ")}`);
 for (const w of circuit.warnings) console.log(`  note: ${w}`);
+for (const w of circuit.problems) console.log(`  check: ${w}`);
 
 if (flags.has("--netlist")) {
   console.log(toSpice(circuit, { title: amp.name }));

@@ -99,6 +99,29 @@ export function computeNets(s: Schematic): { nets: Net[]; netOfPin: Map<PinRef, 
   for (const p of s.parts) for (const pin of pinNames(p)) add(`${p.id}.${pin}`);
   for (const w of s.wires) union(w.a, w.b);
 
+  // What touches is connected: pins drawn at the same point, and a junction dot
+  // sitting anywhere on a wire, look joined, so they are.
+  const at = new Map<string, string>();
+  for (const p of s.parts)
+    for (const pin of pinNames(p)) {
+      const q = pinPos(p, pin);
+      if (!q) continue;
+      const k = `${Math.round(q.x)},${Math.round(q.y)}`;
+      if (at.has(k)) union(at.get(k)!, `${p.id}.${pin}`);
+      else at.set(k, `${p.id}.${pin}`);
+    }
+  const dots = s.parts.filter((p) => p.kind === "junction");
+  if (dots.length)
+    for (const w of s.wires) {
+      const path = wirePoints(s, w);
+      for (const d of dots)
+        for (let i = 0; i + 1 < path.length; i++) {
+          const [a, b] = [path[i], path[i + 1]];
+          const on = a.x === b.x ? d.x === a.x && d.y >= Math.min(a.y, b.y) && d.y <= Math.max(a.y, b.y) : a.y === b.y && d.y === a.y && d.x >= Math.min(a.x, b.x) && d.x <= Math.max(a.x, b.x);
+          if (on) union(`${d.id}.j`, w.a);
+        }
+    }
+
   // Net labels with the same text, and all grounds, are connected.
   const byLabel = new Map<string, string>();
   for (const p of s.parts) {

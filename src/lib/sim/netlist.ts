@@ -74,6 +74,8 @@ export interface SimCircuit {
   controls: SimControl[];
   /** Output transformer: the primary impedance used, the amp's own, and one matched to the tubes in it */
   transformer: { used: number; own: number; matched: number; ownTube: string; tube: string } | null;
+  /** Things in the drawing that probably aren't meant, e.g. a grid with nothing on it */
+  problems: string[];
   /** Feedback is taken from the output transformer's secondary */
   feedback: boolean;
   warnings: string[];
@@ -569,12 +571,44 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
     if (ref && ref !== c.label) c.label = `${c.label} (${ref})`;
   }
 
+  /* ---------- Likely mistakes ---------- */
+  const problems: string[] = [];
+  const called = (p: Part) => p.ref ?? p.id;
+  const alone = (p: Part, pin: string) => (pinsOfNet.get(netOf(p, pin)) ?? []).filter((x) => x.part.kind !== "junction" && x.part.kind !== "netlabel").length < 2;
+  for (const p of parts) {
+    if (p.kind !== "triode" && p.kind !== "pentode") continue;
+    for (const [pin, what] of p.kind === "triode" ? [["G", "grid"], ["P", "plate"], ["K", "cathode"]] : [["G1", "control grid"], ["G2", "screen"], ["P", "plate"], ["K", "cathode"]])
+      if (alone(p, pin)) problems.push(`${called(p)}: its ${what} isn’t connected to anything.`);
+  }
+  const labelUses = new Map<string, number>();
+  for (const p of parts) if (p.kind === "netlabel" && p.label) labelUses.set(p.label, (labelUses.get(p.label) ?? 0) + 1);
+  for (const [label, n] of labelUses) if (n === 1) problems.push(`Label “${label}” is used only once, so it doesn’t connect to anything else.`);
+  // Power tubes with a grounded cathode need a negative supply for their grids
+  const nearGround = (n: string) => n === "0" || elements.some((e) => e.t === "R" && e.v <= 10 && ((e.a === n && e.b === "0") || (e.b === n && e.a === "0")));
+  const otPlates = new Set(ots.flatMap((o) => o.primary.pins.map((pin) => pn(o.part, pin))));
+  const fixed = elements.flatMap((e) => (e.t === "pentode" && nearGround(e.k) && otPlates.has(e.p) ? [e.name.slice(1)] : []));
+  if (fixed.length && !supplies.some((q) => q.volts < 0)) problems.push(`${fixed.join(" and ")}: cathode at ground, but no negative bias supply was found, so ${fixed.length > 1 ? "they" : "it"} would run far too hot.`);
+
+  // High voltage reaching a jack: a plate or B+ joined to its tip through resistors alone
+  const live = new Set<string>([...supplies.filter((q) => q.volts > 0).map((q) => q.node), ...elements.flatMap((e) => (e.t === "triode" || e.t === "pentode" ? [e.p] : []))]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const e of elements) {
+      if (e.t !== "R" || e.a === "0" || e.b === "0" || live.has(e.a) === live.has(e.b)) continue;
+      live.add(e.a).add(e.b);
+      grew = true;
+    }
+  }
+  for (const p of parts)
+    if ((p.kind === "jack" || p.kind === "jacksw") && live.has(pn(p, "T")))
+      problems.push(`${called(p)}${p.value ? ` (${p.value})` : ""}: high voltage can reach this jack. It needs a coupling capacitor between it and the tube’s plate.`);
+
   // Feedback: a resistor or capacitor from the secondary to anything but the speaker side.
   const secNodes = new Set([...otSecNets].map(node));
   const loadNodes = new Set([...secNodes, ...[...speakerNets].map(node), "0"]);
   const feedback = elements.some((e) => (e.t === "R" || e.t === "C") && ((secNodes.has(e.a) && !loadNodes.has(e.b)) || (secNodes.has(e.b) && !loadNodes.has(e.a))));
 
-  return { elements, supplies, input, inputs, output, controls, transformer, feedback, warnings };
+  return { elements, supplies, input, inputs, output, controls, transformer, problems, feedback, warnings };
 }
 
 function g(n: number): string {
