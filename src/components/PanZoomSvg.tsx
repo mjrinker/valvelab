@@ -44,6 +44,9 @@ function resolveHit(el: EventTarget | null): Hit {
  * SVG with mouse-wheel zoom, drag-to-pan, pinch-zoom on touch, tap detection,
  * and zoom/fit buttons. Shared by the schematic and wiring-layout canvases.
  */
+/** Height of a drawing on the page: the same in the viewer and the editors. */
+export const CANVAS_HEIGHT = "h-[60vh] lg:h-[72vh]";
+
 export default function PanZoomSvg({ bounds, children, background, cursor, className, backdrop, onDown, onMove, onUp, onTap, focus }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [vb, setVb] = useState<Box>(bounds);

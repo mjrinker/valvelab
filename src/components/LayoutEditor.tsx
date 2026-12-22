@@ -11,6 +11,7 @@ import { pinNames } from "@/lib/schematic/geometry";
 import type { Part, Schematic } from "@/lib/schematic/types";
 import { useCatalogEdit, type CatalogRef } from "@/lib/catalog-edit";
 import { useAuth } from "./AuthProvider";
+import { CANVAS_HEIGHT } from "./PanZoomSvg";
 import { useIsAdmin } from "@/lib/reviews";
 import ResistorMarksToggle from "./ResistorMarksToggle";
 import LayoutCanvas, { WIRE_COLORS, type LayoutTarget } from "./LayoutCanvas";
@@ -471,7 +472,7 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
           schematic={schematic}
           layout={l}
           model={model}
-          className="h-[60vh] min-w-0 flex-1 rounded-lg border border-stone-300 lg:h-[76vh]"
+          className={`${CANVAS_HEIGHT} min-w-0 rounded-lg border border-stone-300 shadow-inner lg:flex-1`}
           selectedPart={partId}
           selectedFixture={fixture?.id}
           boardsSelectable={tool.t === "select"}

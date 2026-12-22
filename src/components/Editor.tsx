@@ -6,6 +6,7 @@ import { applyPatch, copyWithMods, diffSchematics, isEmptyPatch, toggleMod } fro
 import type { SchematicMod } from "@/lib/schematic/types";
 import { extract, merge, offsetBeside, partsIn, renumber, type Fragment, type RenumberOrder } from "@/lib/schematic/clipboard";
 import type { PointerMods } from "./PanZoomSvg";
+import { CANVAS_HEIGHT } from "./PanZoomSvg";
 import InsertDialog from "./InsertDialog";
 
 const CLIP_KEY = "valvelab.clipboard.v1";
@@ -824,7 +825,7 @@ export default function Editor({
       <div className="flex flex-col lg:flex-row gap-4">
         <SchematicCanvas
           schematic={doc}
-          className="flex-1 min-w-0 h-[60vh] lg:h-[74vh] rounded-lg border border-stone-300"
+          className={`${CANVAS_HEIGHT} min-w-0 rounded-lg border border-stone-300 shadow-inner lg:flex-1`}
           selectedPart={selectedPart?.id}
           selectedWire={selectedWire?.id}
           highlightParts={groupSet}

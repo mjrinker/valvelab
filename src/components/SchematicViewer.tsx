@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { Schematic } from "@/lib/schematic/types";
 import { usePrefs } from "@/lib/prefs";
 import PartLooksPicker from "./PartLooksPicker";
+import { CANVAS_HEIGHT } from "./PanZoomSvg";
 import ResistorMarksToggle from "./ResistorMarksToggle";
 import type { Layout } from "@/lib/layout/types";
 import { computeNets, describePin, splitRef } from "@/lib/schematic/geometry";
@@ -170,7 +171,7 @@ export default function SchematicViewer({
   const schematicCanvas = (
     <SchematicCanvas
       schematic={schematic}
-      className={`${view === "split" ? "h-[50vh] lg:h-[70vh]" : "h-[60vh] lg:h-[72vh]"} rounded-lg border border-stone-300 shadow-inner`}
+      className={`${view === "split" ? "h-[50vh] lg:h-[70vh]" : CANVAS_HEIGHT} rounded-lg border border-stone-300 shadow-inner`}
       selectedPart={part?.id}
       focusPart={part?.id}
       highlightWires={hi.sWires}
@@ -186,7 +187,7 @@ export default function SchematicViewer({
       schematic={schematic}
       layout={layout}
       model={model}
-      className={`${view === "split" ? "h-[50vh] lg:h-[70vh]" : "h-[60vh] lg:h-[72vh]"} rounded-lg border border-stone-300 shadow-inner`}
+      className={`${view === "split" ? "h-[50vh] lg:h-[70vh]" : CANVAS_HEIGHT} rounded-lg border border-stone-300 shadow-inner`}
       selectedPart={part?.id}
       highlightWires={hi.lWires}
       highlightTerms={hi.lTerms}
