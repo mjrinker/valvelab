@@ -41,6 +41,14 @@ function formatOhms(r: number, style: DisplayPrefs["ohms"] = "K"): string {
   return `${num(v)}${unit}`;
 }
 
+const PART: Record<string, number> = { "¼": 0.25, "½": 0.5, "¾": 0.75 };
+/** Old drawings' ways of writing numbers, made plain: "50,000" → "50000", "1½ Meg" → "1.5 Meg", "1 1/2 Meg" → "1.5 Meg" */
+export const plainDigits = (v: string) =>
+  v
+    .replace(/(\d),(?=\d{3}(?!\d))/g, "$1")
+    .replace(/^\s*(\d+)\s*([¼½¾])/, (_, n: string, f: string) => String(Number(n) + PART[f]))
+    .replace(/^\s*(\d+)\s+([13])\/([24])(?=\s*(?:meg|m|k)\b)/i, (_, n: string, a: string, b: string) => String(Number(n) + Number(a) / Number(b)));
+
 const NUM = String.raw`(\d+\.?\d*|\.\d+)`;
 const CAP_RE = new RegExp(String.raw`^\s*${NUM}\s*(pf|mmfd|mmf|uuf|µµf|nf|µf|uf|mfd|mf)?\b\.?\s*(.*)$`, "i");
 // The optional A/L after the unit is a pot taper ("1MA" = 1M audio).
@@ -52,7 +60,7 @@ const suffix = (rest: string | undefined) => (!rest ? "" : /^[-/(,]/.test(rest) 
 
 /** Farads from a printed capacitor value, or null if it can't be read. */
 export function parseFarads(value: string, electrolytic: boolean): number | null {
-  const m = CAP_RE.exec(value);
+  const m = CAP_RE.exec(plainDigits(value));
   if (!m) return null;
   const n = parseFloat(m[1]);
   if (!isFinite(n) || n <= 0) return null;
@@ -67,7 +75,7 @@ export function parseFarads(value: string, electrolytic: boolean): number | null
 
 /** Ohms (and a pot's A/L taper letter) from a printed resistance, or null. */
 export function parseOhms(value: string): { ohms: number; taper?: "A" | "L" } | null {
-  const m = RES_RE.exec(value.replace(/^\s*([¼½¾])/, (_, f: string) => FRACTIONS[f]));
+  const m = RES_RE.exec(plainDigits(value).replace(/^\s*([¼½¾])/, (_, f: string) => FRACTIONS[f]));
   if (!m) return null;
   const n = parseFloat(m[1]);
   if (!isFinite(n) || n <= 0) return null;
@@ -81,12 +89,12 @@ export function formatCapacitance(value: string, electrolytic: boolean, style: D
   if (style === "printed") return value;
   const f = parseFarads(value, electrolytic);
   if (f === null) return value;
-  return formatFarads(f, style) + suffix(CAP_RE.exec(value)![3]);
+  return formatFarads(f, style) + suffix(CAP_RE.exec(plainDigits(value))![3]);
 }
 
 export function formatResistance(value: string, style: DisplayPrefs["ohms"] = "K"): string {
   if (style === "printed") return value;
-  const m = RES_RE.exec(value.replace(/^\s*([¼½¾])/, (_, f: string) => FRACTIONS[f]));
+  const m = RES_RE.exec(plainDigits(value).replace(/^\s*([¼½¾])/, (_, f: string) => FRACTIONS[f]));
   if (!m) return value;
   const n = parseFloat(m[1]);
   if (!isFinite(n)) return value;

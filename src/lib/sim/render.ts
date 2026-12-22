@@ -95,8 +95,25 @@ function smallSignalGain(c: SimCircuit, wasm: SolverWasm | null): number {
   return sum;
 }
 
-/** Builds the circuit, with the output transformer phased for negative feedback. */
+/** Builds the circuit with its supply set and the output transformer phased for negative feedback. */
 export async function buildPhased(schematic: Schematic, settings: SimSettings): Promise<SimCircuit> {
+  const c = await phased(schematic, settings);
+  const t = c.transformer;
+  if (!t || t.ownTube === t.tube) return c;
+  // The printed B+ is with the original power tubes. Find the supply that gives it with
+  // those, then leave the supply alone: with the new ones B+ lands where it lands.
+  const tubes = new Set(c.elements.flatMap((e) => (e.t === "pentode" && e.tube === t.tube ? [e.name.slice(1)] : [])));
+  const stock = { ...schematic, parts: schematic.parts.map((p) => (p.kind === "pentode" && tubes.has((p.ref || p.id).replace(/[^A-Za-z0-9_]/g, "_")) ? { ...p, value: t.ownTube } : p)) };
+  const before = buildCircuit(stock, { ...settings, matchedTransformer: false });
+  prepare(before, await loadSolverWasm()).solver.dispose();
+  c.supplies.forEach((sp, i) => {
+    sp.volts = before.supplies[i]?.volts ?? sp.volts;
+    delete sp.target;
+  });
+  return c;
+}
+
+async function phased(schematic: Schematic, settings: SimSettings): Promise<SimCircuit> {
   const c = buildCircuit(schematic, settings);
   if (!c.feedback) return c;
   const wasm = await loadSolverWasm();

@@ -24,6 +24,14 @@ export interface SimSettings {
   switches?: Record<string, boolean>;
   /** Input jack id */
   input?: string;
+  /**
+   * The power tubes the amp was built with, e.g. "2 × 6V6GT (push-pull)". Its output
+   * transformer and supply suit those, whatever is plugged in now. Left out: the
+   * tubes in the schematic.
+   */
+  stockTubes?: string;
+  /** Fit an output transformer made for the tubes now in the schematic instead */
+  matchedTransformer?: boolean;
 }
 
 export interface SimControl {
@@ -64,6 +72,8 @@ export interface SimCircuit {
   inputs: { id: string; label: string }[];
   output: { plus: string; minus: string; ref: string };
   controls: SimControl[];
+  /** Output transformer: the primary impedance used, the amp's own, and one matched to the tubes in it */
+  transformer: { used: number; own: number; matched: number; ownTube: string; tube: string } | null;
   /** Feedback is taken from the output transformer's secondary */
   feedback: boolean;
   warnings: string[];
@@ -77,6 +87,44 @@ function volts(v: string | undefined): number | null {
   if (!v) return null;
   const m = /([+-]?\s*\d+\.?\d*|[+-]?\.\d+)/.exec(v.replace(/\s/g, ""));
   return m ? parseFloat(m[1]) : null;
+}
+
+/** A high-voltage winding's rating: "325-0-325V", "320V-CT-320V" (not a part number like "PT 66079") */
+function highVolts(text: string | undefined): number | null {
+  const m = /(?<!\d)(\d{3})(?:\s*V\b|\s*-\s*(?:0|CT|\d{3})\b)/i.exec(text ?? "");
+  const v = m ? Number(m[1]) : 0;
+  return v >= 130 && v <= 700 ? v : null;
+}
+
+/** What to call a switch: its panel label, then what it's described as, then its number */
+function switchLabel(p: Part): string {
+  const value = (p.value ?? "").trim();
+  const plain = !value || /^(?:(?:on[\s/-]*off|toggle|slide|rocker|[sd1-4]p[sd1-9]t)\b\s*)*(?:switch)?$/i.test(value);
+  return panelLabel(p) || p.label?.trim() || (plain ? "" : value) || p.ref || p.id;
+}
+
+/** A pot with an extra connection part-way along its track, drawn as a block: "250K, 70K tap", "50K-LT" */
+function tappedPot(p: Part): { total: number; tap: number; linear: boolean; top: string; bottom: string; wiper: string; tapPin: string } | null {
+  const v = p.value ?? "";
+  const pins = p.blockPins ?? [];
+  if (p.kind !== "block" || pins.length !== 4 || !/\btap|-LT\b/i.test(v)) return null;
+  const find = (re: RegExp) => pins.find((q) => re.test(q.name) || re.test(q.label ?? ""))?.name;
+  const tapPin = find(/^tap$|\btap$/i);
+  const wiper = find(/^w$|^wiper$/i);
+  const bottom = find(/^bot(tom)?$|^ccw$/i);
+  const top = pins.find((q) => ![tapPin, wiper, bottom].includes(q.name))?.name;
+  const total = parseOhms(v.split(",")[0].replace(/-LT.*/i, ""))?.ohms;
+  if (!tapPin || !wiper || !bottom || !top || !total) return null;
+  const at = parseOhms(/([\d.]+\s*K)\s*tap/i.exec(v)?.[1] ?? "")?.ohms;
+  return { total, tap: at && at < total ? at : total / 2, linear: /-LT/i.test(v), top, bottom, wiper, tapPin };
+}
+
+/** "2 × 6V6GT (push-pull…)" → its model and how many, or null if it doesn't say */
+export function stockPowerTubes(text: string | undefined): { tube: string; count: number } | null {
+  const m = /(?:(\d+)\s*[×x]\s*)?([0-9A-Z]{3,}\b.*)/i.exec(text ?? "");
+  if (!m) return null;
+  const { name, known } = tubeModel("pentode", m[2]);
+  return known ? { tube: name, count: Number(m[1] ?? 1) } : null;
 }
 
 /** Knob 0–10 → fraction of the track between ccw and the wiper. */
@@ -134,6 +182,8 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
   /* ---------- Transformers ---------- */
   const plateNets = new Set<string>();
   for (const p of parts) if (p.kind === "triode" || p.kind === "pentode") plateNets.add(netOf(p, "P"));
+  const powerPlates = new Set(parts.filter((p) => p.kind === "pentode").map((p) => netOf(p, "P")));
+  const gridNets = new Set(parts.flatMap((p) => (p.kind === "triode" ? [netOf(p, "G")] : p.kind === "pentode" ? [netOf(p, "G1")] : [])));
   const speakerNets = new Set<string>();
   for (const p of parts) if (p.kind === "speaker") for (const pin of pinNames(p)) speakerNets.add(netOf(p, pin));
   const jackTipNets = new Set<string>();
@@ -156,7 +206,8 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
 
   const ots: { part: Part; primary: Wdg; secondaries: Wdg[] }[] = [];
   const pts: { part: Part; primary: Wdg; rest: Wdg[] }[] = [];
-  const auxXf: { part: Part; primary: Wdg }[] = [];
+  /** Others with a tube driving them: reverb drivers, and transformers into the next stage's grids */
+  const auxXf: { part: Part; primary: Wdg; grids?: Wdg }[] = [];
   for (const p of parts) {
     if (p.kind !== "ot" && p.kind !== "pt" && p.kind !== "xfmr") continue;
     const ws = windingsOf(p);
@@ -164,12 +215,14 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
       pts.push({ part: p, primary: ws[0], rest: ws.slice(1) });
       continue;
     }
-    const pri = ws.find((w) => touches(w, p, plateNets));
+    // A power tube's plate if there is one, else any tube's
+    const pri = ws.find((w) => touches(w, p, powerPlates)) ?? ws.find((w) => touches(w, p, plateNets));
+    const live = (w: Wdg, set: Set<string>) => w.pins.some((pin) => set.has(netOf(p, pin)) && !isGround(netOf(p, pin)));
     if (p.kind === "ot" || pri) {
       const primary = pri ?? ws[0];
       const others = ws.filter((w) => w !== primary);
-      if (p.kind === "ot" || others.some((w) => touches(w, p, speakerNets) || touches(w, p, jackTipNets))) ots.push({ part: p, primary, secondaries: others });
-      else auxXf.push({ part: p, primary });
+      if (p.kind === "ot" || others.some((w) => live(w, speakerNets) || live(w, jackTipNets))) ots.push({ part: p, primary, secondaries: others });
+      else auxXf.push({ part: p, primary, grids: others.find((w) => live(w, gridNets)) });
     } else {
       const primary = ws.find((w) => /primary|\b1[0-2]\dV|\b2[0-4]\dV/i.test(w.label ?? "")) ?? ws[0];
       pts.push({ part: p, primary, rest: ws.filter((w) => w !== primary) });
@@ -211,8 +264,8 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
       if (HEATER.test(w.label ?? "")) nets.forEach((n) => heaterNets.add(n));
       else {
         nets.forEach((n) => secNets.add(n));
-        const v = volts(w.label ?? "") ?? volts(t.part.value ?? "");
-        if (v && v > 100) hvRms = Math.max(hvRms ?? 0, v);
+        const v = highVolts(w.label) ?? highVolts(t.part.value);
+        if (v) hvRms = Math.max(hvRms ?? 0, v);
       }
     }
   }
@@ -306,7 +359,7 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
   const L = (n: string, a: string, b: string, v: number) => elements.push({ t: "L", name: n, a, b, v });
   const pn = (p: Part, pin: string) => node(netOf(p, pin));
   let output: SimCircuit["output"] | null = null;
-  let powerTube = "6V6";
+  let transformer: SimCircuit["transformer"] = null;
   const tubesOnPlates = (nets: string[]) => parts.filter((t) => t.kind === "pentode" && nets.includes(netOf(t, "P")));
 
   for (const p of parts) {
@@ -371,7 +424,9 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
       }
       case "jack":
       case "jacksw": {
-        if (p.kind === "jacksw" && p.id !== preferred.id && !isOutputJack(p)) R(name("RJ", p), pn(p, "T"), pn(p, "SW"), 0.01);
+        // A speaker fed through a switched jack's contact: nothing is plugged in to interrupt it
+        const through = (a: string, b: string) => p.kind === "jacksw" && otSecNets.has(netOf(p, a)) && !otSecNets.has(netOf(p, b)) && speakerNets.has(netOf(p, b)) && !isGround(netOf(p, b));
+        if ((p.kind === "jacksw" && p.id !== preferred.id && !isOutputJack(p)) || through("SW", "T") || through("T", "SW")) R(name("RJ", p), pn(p, "T"), pn(p, "SW"), 0.01);
         break;
       }
       case "fuse":
@@ -379,14 +434,33 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
         break;
       case "switch": {
         const on = settings.switches?.[p.id] ?? true;
-        if (!/power|standby|ground|polarity/i.test(`${p.value} ${p.role} ${p.panel ?? ""}`)) controls.push({ id: p.id, kind: "switch", label, value: true });
+        if (!/power|standby|ground|polarity/i.test(`${p.value} ${p.role} ${p.panel ?? ""}`)) controls.push({ id: p.id, kind: "switch", label: switchLabel(p), value: true });
         if (on) R(name("RS", p), pn(p, "1"), pn(p, "2"), 0.01);
         break;
       }
       case "spdt": {
         const a = settings.switches?.[p.id] ?? true;
-        if (!/power|standby|ground|polarity/i.test(`${p.value} ${p.role} ${p.panel ?? ""}`)) controls.push({ id: p.id, kind: "spdt", label, value: true });
+        if (!/power|standby|ground|polarity/i.test(`${p.value} ${p.role} ${p.panel ?? ""}`)) controls.push({ id: p.id, kind: "spdt", label: switchLabel(p), value: true });
         R(name("RS", p), pn(p, "C"), pn(p, a ? "A" : "B"), 0.01);
+        break;
+      }
+      case "block": {
+        const t = tappedPot(p);
+        if (!t) break;
+        controls.push({ id: p.id, kind: "pot", label: panelLabel({ ...p, kind: "pot" }) || label, value: 5 });
+        const at = t.total * taper(settings.knobs?.[p.id] ?? 5, t.linear ? "L" : "A");
+        const n = name("RP", p);
+        const [bot, tap, top, w] = [t.bottom, t.tapPin, t.top, t.wiper].map((pin) => pn(p, pin));
+        const seg = (k: string, a: string, b: string, ohms: number) => R(`${n}${k}`, a, b, Math.max(1, ohms));
+        if (at < t.tap) {
+          seg("a", bot, w, at);
+          seg("b", w, tap, t.tap - at);
+          seg("c", tap, top, t.total - t.tap);
+        } else {
+          seg("a", bot, tap, t.tap);
+          seg("b", tap, w, at - t.tap);
+          seg("c", w, top, t.total - at);
+        }
         break;
       }
       case "lamp":
@@ -400,9 +474,12 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
           const tubes = tubesOnPlates(priNets);
           const pushPull = o.primary.pins.length >= 3 && new Set(tubes.map((t) => netOf(t, "P"))).size >= 2;
           const tm = tubes[0] ? tubeModel("pentode", tubes[0].value).name : "6V6";
-          powerTube = tm;
           const perSide = pushPull ? Math.max(1, Math.round(tubes.length / 2)) : Math.max(1, tubes.length);
-          const zp = defaultPrimaryImpedance(tm, pushPull, perSide);
+          const stock = stockPowerTubes(settings.stockTubes);
+          const matched = defaultPrimaryImpedance(tm, pushPull, perSide);
+          const own = stock ? defaultPrimaryImpedance(stock.tube, pushPull, pushPull ? Math.max(1, Math.round(stock.count / 2)) : stock.count) : matched;
+          const zp = settings.matchedTransformer ? matched : own;
+          transformer ??= { used: zp, own, matched, ownTube: stock?.tube ?? tm, tube: tm };
           const secLabel = o.secondaries.map((w) => w.label ?? "").join(" ");
           const zs = volts(/(\d+\.?\d*)\s*(Ω|ohm)/i.exec(secLabel)?.[0]) ?? 8;
           const lp = pushPull ? 30 : 6;
@@ -439,7 +516,28 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
         if (aux) {
           const w = aux.primary.pins;
           const mid = internal();
+          if (aux.grids) {
+            // Couples one stage into the next: each side of the secondary at the primary's full voltage
+            const n = name("LX", p);
+            const h = 150;
+            L(n, pn(p, w[0]), mid, h);
+            R(name("RX", p), mid, pn(p, w[w.length - 1]), 2000);
+            const coils = [n];
+            const g = aux.grids.pins;
+            for (let i = 0; i + 1 < g.length; i++) {
+              const m2 = internal();
+              const cn = `${n}s${i}`;
+              L(cn, pn(p, g[i]), m2, h);
+              R(`R${n}s${i}`, m2, pn(p, g[i + 1]), 2000);
+              coils.push(cn);
+            }
+            for (let i = 0; i < coils.length; i++) for (let j = i + 1; j < coils.length; j++) elements.push({ t: "K", name: `K${n}_${i}_${j}`, l1: coils[i], l2: coils[j], k: 0.998 });
+            warnings.push(`${p.ref ?? p.id}: turns ratio not given, simulated as 1:1 to each grid.`);
+            break;
+          }
           L(name("LX", p), pn(p, w[0]), mid, 20);
+          // The reverb tank isn't simulated, but its driver still works into about 25K
+          R(name("RXL", p), pn(p, w[0]), pn(p, w[w.length - 1]), 25e3);
           R(name("RX", p), mid, pn(p, w[w.length - 1]), 500);
         }
         break;
@@ -463,16 +561,20 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
   /* ---------- Input source ---------- */
   const input = { node: pn(preferred, "T"), ref: pn(preferred, "S"), label: jackLabel(preferred) };
 
-  const blocks = parts.filter((p) => p.kind === "block" && !removed.has(p.id));
+  const blocks = parts.filter((p) => p.kind === "block" && !removed.has(p.id) && !tappedPot(p));
   if (blocks.length) warnings.push(`Not simulated: ${blocks.map((b) => b.value || b.ref || b.id).join(", ")}.`);
-  void powerTube;
+  // Two controls with one name (a Volume on each channel): add their numbers
+  for (const c of controls.map((q) => ({ q, same: controls.filter((o) => o.label === q.label).length > 1 })).filter((x) => x.same).map((x) => x.q)) {
+    const ref = byId.get(c.id)?.ref;
+    if (ref && ref !== c.label) c.label = `${c.label} (${ref})`;
+  }
 
   // Feedback: a resistor or capacitor from the secondary to anything but the speaker side.
   const secNodes = new Set([...otSecNets].map(node));
   const loadNodes = new Set([...secNodes, ...[...speakerNets].map(node), "0"]);
   const feedback = elements.some((e) => (e.t === "R" || e.t === "C") && ((secNodes.has(e.a) && !loadNodes.has(e.b)) || (secNodes.has(e.b) && !loadNodes.has(e.a))));
 
-  return { elements, supplies, input, inputs, output, controls, feedback, warnings };
+  return { elements, supplies, input, inputs, output, controls, transformer, feedback, warnings };
 }
 
 function g(n: number): string {

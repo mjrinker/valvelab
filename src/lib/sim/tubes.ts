@@ -30,16 +30,7 @@ export interface PentodeModel {
 
 export type Model = TriodeModel | PentodeModel;
 
-const T = (mu: number, ex: number, kp: number, at: [number, number, number], cgp = 1.6e-12, cgk = 1.8e-12): TriodeModel => ({
-  type: "triode",
-  mu,
-  ex,
-  kp,
-  kvb: 300,
-  at,
-  cgp,
-  cgk,
-});
+const T = (mu: number, ex: number, kp: number, kvb: number, at: [number, number, number], cgp: number, cgk: number): TriodeModel => ({ type: "triode", mu, ex, kp, kvb, at, cgp, cgk });
 const P = (mu: number, ex: number, kp: number, kvb: number, at: [number, number, number, number]): PentodeModel => ({
   type: "pentode",
   mu,
@@ -49,17 +40,18 @@ const P = (mu: number, ex: number, kp: number, kvb: number, at: [number, number,
   at,
 });
 
-const AX7 = T(100, 1.4, 600, [250, -2, 1.2e-3], 1.7e-12, 1.6e-12);
-// 5751: a 12AX7 with less gain. Fitted to all of its published figures, not just the plate
-// current: 100V, -1V, 0.8mA, gain 70, 1.2mA/V, 58K (and the same gain and 1.2mA/V at 250V, -3V).
-const T5751: TriodeModel = { ...T(76.4, 1.3, 454, [100, -1, 0.8e-3], 1.4e-12, 1.4e-12), kvb: 8445 };
-const AT7 = T(60, 1.35, 300, [250, -2, 10e-3], 1.5e-12, 2.2e-12);
-const AU7 = T(20, 1.3, 84, [250, -8.5, 10.5e-3], 1.5e-12, 1.6e-12);
-const AY7 = T(44, 1.35, 300, [250, -4, 3e-3], 1.3e-12, 1.3e-12);
-const SL7 = T(70, 1.4, 600, [250, -2, 2.3e-3], 2.8e-12, 3e-12);
-const SN7 = T(20, 1.3, 84, [250, -8, 9e-3], 4e-12, 2.4e-12);
-const N7 = T(35, 1.35, 200, [250, -5, 6e-3], 3e-12, 3e-12);
-const AT6 = T(70, 1.4, 600, [250, -3, 1e-3], 2.1e-12, 2.3e-12);
+// Triodes: fitted to published plate current, transconductance and plate resistance together
+// (at 100V and 250V where both are given). `mu` is a fitting constant, a little above the
+// tube's actual gain.
+const AX7 = T(133.8, 1.01, 472, 7994, [250, -2, 1.22e-3], 1.7e-12, 1.6e-12);
+const T5751 = T(76.4, 1.3, 454, 8445, [100, -1, 0.8e-3], 1.4e-12, 1.4e-12);
+const AT7 = T(60, 1.35, 300, 300, [250, -2, 10e-3], 1.5e-12, 2.2e-12);
+const AU7 = T(20, 1.3, 84, 300, [250, -8.5, 10.5e-3], 1.5e-12, 1.6e-12);
+const AY7 = T(44, 1.35, 300, 300, [250, -4, 3e-3], 1.3e-12, 1.3e-12);
+const SL7 = T(87, 1.25, 268, 7288, [250, -2, 2.3e-3], 2.8e-12, 3e-12);
+const SN7 = T(22.3, 1.333, 116.5, 1673, [250, -8, 9e-3], 4e-12, 2.4e-12);
+const N7 = T(47.6, 1.308, 151.6, 5126, [250, -5, 3e-3], 3e-12, 3e-12); // one of its two triodes
+const AT6 = T(81, 1.275, 368, 6792, [250, -3, 1e-3], 2.1e-12, 2.3e-12);
 
 const V6 = P(9.8, 1.31, 41, 12, [250, -12.5, 45e-3, 4.5e-3]);
 const L6 = P(8.7, 1.35, 48, 12, [250, -14, 72e-3, 5e-3]);
@@ -67,16 +59,19 @@ const EL34 = P(11, 1.35, 60, 24, [250, -12.2, 100e-3, 15e-3]);
 const EL84 = P(19, 1.35, 150, 20, [250, -7.3, 48e-3, 5.5e-3]);
 const KT88 = P(7.9, 1.35, 60, 24, [250, -14, 140e-3, 12e-3]);
 const F6 = P(7, 1.35, 40, 12, [250, -16.5, 34e-3, 6.5e-3]);
-const SJ7 = P(19, 1.35, 50, 10, [100, -3, 3e-3, 0.8e-3]);
+// Small-signal pentodes
+const SJ7 = P(19, 1.35, 106.6, 10, [100, -3, 3e-3, 0.8e-3]);
+const EF86 = P(38, 1.35, 169, 10, [140, -2.2, 3e-3, 0.6e-3]);
+const AU6 = P(38.6, 1.388, 598, 10, [150, -1, 10.6e-3, 4.3e-3]);
 
 /** Tube type families: the first pattern that matches the part's value wins. */
 const FAMILIES: [RegExp, Model, string][] = [
   [/5751/i, T5751, "5751"],
-  [/12AX7|7025|ECC83|7729|12AD7/i, AX7, "12AX7"],
+  [/12AX7|7025|ECC83|7729|12AD7|6AV6|6SF5/i, AX7, "12AX7"],
   [/12AT7|ECC81|6201/i, AT7, "12AT7"],
   [/12AU7|ECC82|5814|6189|6C4/i, AU7, "12AU7"],
   [/12AY7|6072/i, AY7, "12AY7"],
-  [/6SL7|6SC7|6SF5|6AV6/i, SL7, "6SL7"],
+  [/6SL7|6SC7/i, SL7, "6SL7"],
   [/6SN7|6J5|6C5|6F8/i, SN7, "6SN7"],
   [/6N7|6C8/i, N7, "6N7"],
   [/6AT6|6AQ6/i, AT6, "6AT6"],
@@ -86,7 +81,9 @@ const FAMILIES: [RegExp, Model, string][] = [
   [/EL84|6BQ5|7189/i, EL84, "EL84"],
   [/6550|KT88|KT90/i, KT88, "6550"],
   [/6F6|6K6|42\b/i, F6, "6F6"],
-  [/6SJ7|EF86|6267|6SH7|6AU6/i, SJ7, "6SJ7"],
+  [/6SJ7/i, SJ7, "6SJ7"],
+  [/EF86|6267/i, EF86, "EF86"],
+  [/6AU6|6SH7/i, AU6, "6AU6"],
 ];
 
 export function tubeModel(kind: "triode" | "pentode", value: string | undefined): { model: Model; name: string; known: boolean } {

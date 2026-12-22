@@ -5,7 +5,7 @@ import { useMemo, type ReactNode } from "react";
 import type { Part, Schematic } from "@/lib/schematic/types";
 import type { Board, Fixture, Layout, LayoutWire, PartLook, WireColor } from "@/lib/layout/types";
 import { effectiveLook, watts } from "@/lib/layout/looks";
-import { displayValue } from "@/lib/schematic/format";
+import { displayValue, plainDigits } from "@/lib/schematic/format";
 import { PPI, allTerminals, boardRect, boardTerminalAt, boardTerminalNames, fixtureTerminals, layoutBounds, rot, terminalPos, type LayoutModel, type Pt } from "@/lib/layout/geometry";
 import PanZoomSvg, { type Hit, type PointerMods } from "./PanZoomSvg";
 
@@ -77,7 +77,7 @@ function toTarget(hit: Hit): LayoutTarget {
 const BAND = ["#000000", "#8b4513", "#dc2626", "#f97316", "#facc15", "#16a34a", "#2563eb", "#7c3aed", "#6b7280", "#f8fafc"];
 function resistorBands(value?: string): string[] | null {
   if (!value) return null;
-  const m = value.replace(/\s/g, "").match(/^([\d.]+)([kKmM]?)/);
+  const m = plainDigits(value).replace(/\s/g, "").match(/^([\d.]+)([kKmM]?)/);
   if (!m) return null;
   const ohms = parseFloat(m[1]) * (m[2].toLowerCase() === "k" ? 1e3 : m[2] === "M" || m[2] === "m" ? 1e6 : 1);
   if (!ohms || !isFinite(ohms)) return null;
@@ -92,7 +92,7 @@ function resistorBands(value?: string): string[] | null {
 function resistorBands5(value?: string): string[] | null {
   const four = resistorBands(value);
   if (!four || !value) return null;
-  const m = value.replace(/\s/g, "").match(/^([\d.]+)([kKmM]?)/)!;
+  const m = plainDigits(value).replace(/\s/g, "").match(/^([\d.]+)([kKmM]?)/)!;
   const ohms = parseFloat(m[1]) * (m[2].toLowerCase() === "k" ? 1e3 : m[2] === "M" || m[2] === "m" ? 1e6 : 1);
   const exp = Math.floor(Math.log10(ohms)) - 2;
   const sig = Math.round(ohms / 10 ** exp);

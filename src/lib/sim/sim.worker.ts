@@ -13,6 +13,8 @@ export type SimRequest = {
   fs: number;
   inputPeak: number;
   cabinet: boolean;
+  /** Bring the result to a standard loudness rather than the amp's own */
+  even: boolean;
   /** Render without oversampling: about 1.5x as fast, a little harsher when clipping */
   quick: boolean;
 };
@@ -23,7 +25,7 @@ export type LiveRequest = { type: "live"; schematic: Schematic; settings: SimSet
 export type SimMessage =
   | { type: "live"; amp: LiveAmp }
   | { type: "progress"; done: number; total: number }
-  | { type: "done"; audio: Float32Array; peakVolts: number; seconds: number; supplies: { name: string; volts: number; target?: number }[]; warnings: string[] }
+  | { type: "done"; audio: Float32Array; cut: number; peakVolts: number; seconds: number; supplies: { name: string; volts: number; target?: number }[]; warnings: string[] }
   | { type: "error"; message: string };
 
 const post = (m: SimMessage, transfer: Transferable[] = []) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m, transfer);
@@ -48,8 +50,8 @@ self.onmessage = async (e: MessageEvent<SimRequest | LiveRequest>) => {
         }
       },
     });
-    const audio = finish(res.out, r.fs, r.cabinet);
-    post({ type: "done", audio, peakVolts: peakOf(res.out), seconds: res.seconds, supplies: res.supplies, warnings: circuit.warnings }, [audio.buffer]);
+    const { audio, cut } = finish(res.out, r.fs, r.cabinet, r.even);
+    post({ type: "done", audio, cut, peakVolts: peakOf(res.out), seconds: res.seconds, supplies: res.supplies, warnings: circuit.warnings }, [audio.buffer]);
   } catch (err) {
     post({ type: "error", message: err instanceof Error ? err.message : String(err) });
   }

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Schematic } from "@/lib/schematic/types";
-import { buildCircuit, toSpice, type SimControl } from "@/lib/sim/netlist";
+import { buildCircuit, toSpice, type SimControl, type SimSettings } from "@/lib/sim/netlist";
 import { encodeWav, peakOf } from "@/lib/sim/dsp";
 import { testRiff } from "@/lib/sim/test-signal";
 import AmpLive from "./AmpLive";
@@ -20,7 +20,7 @@ type Clip = { samples: Float32Array; label: string; trimmed: boolean };
 type Status =
   | { s: "idle" }
   | { s: "rendering"; pct: number; started: number }
-  | { s: "done"; url: string; seconds: number; peakVolts: number; warnings: string[]; supplies: { name: string; volts: number; target?: number }[] }
+  | { s: "done"; url: string; key: string; cut: number; seconds: number; peakVolts: number; warnings: string[]; supplies: { name: string; volts: number; target?: number }[] }
   | { s: "error"; message: string };
 
 /** Decodes any audio file the browser can play to mono at 48 kHz. */
@@ -49,20 +49,23 @@ const wavUrl = (x: Float32Array) => URL.createObjectURL(new Blob([encodeWav(x, F
 export default function AmpListen({
   schematic,
   name,
+  stockTubes,
   live = false,
 }: {
   schematic: Schematic;
   name: string;
+  /** The original amp's power tubes, e.g. "2 × 6V6GT": its output transformer was made for them */
+  stockTubes?: string;
   /** Offer playing live (only for amps light enough to run in real time) */
   live?: boolean;
 }) {
   const probe = useMemo(() => {
     try {
-      return { circuit: buildCircuit(schematic) };
+      return { circuit: buildCircuit(schematic, { stockTubes }) };
     } catch (e) {
       return { error: e instanceof Error ? e.message : String(e) };
     }
-  }, [schematic]);
+  }, [schematic, stockTubes]);
   const [clip, setClip] = useState<Clip | null>(null);
   const [dryUrl, setDryUrl] = useState<string | null>(null);
   const [knobs, setKnobs] = useState<Record<string, number>>({});
@@ -71,6 +74,8 @@ export default function AmpListen({
   const [level, setLevel] = useState(1);
   const [cabinet, setCabinet] = useState(true);
   const [quick, setQuick] = useState(false);
+  const [even, setEven] = useState(false);
+  const [matched, setMatched] = useState(false);
   const [status, setStatus] = useState<Status>({ s: "idle" });
   const [recording, setRecording] = useState<MediaRecorder | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -92,6 +97,9 @@ export default function AmpListen({
     return <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">This schematic can’t be simulated yet: {probe.error}</p>;
   }
   const c = probe.circuit;
+  const settings: SimSettings = { knobs, switches, input: input || undefined, stockTubes, matchedTransformer: matched || undefined };
+  /** What a render depends on, to tell when the one on screen is out of date */
+  const key = JSON.stringify([settings, level, cabinet, quick, even]);
 
   const takeClip = (samples: Float32Array, label: string) => {
     const max = MAX_SECONDS * FS;
@@ -153,7 +161,7 @@ export default function AmpListen({
       if (m.type === "progress") setStatus({ s: "rendering", pct: m.done / m.total, started });
       else if (m.type === "error") setStatus({ s: "error", message: m.message });
       else if (m.type === "done") {
-        setStatus({ s: "done", url: wavUrl(m.audio), seconds: m.seconds, peakVolts: m.peakVolts, warnings: m.warnings, supplies: m.supplies });
+        setStatus({ s: "done", url: wavUrl(m.audio), key, cut: m.cut, seconds: m.seconds, peakVolts: m.peakVolts, warnings: m.warnings, supplies: m.supplies });
         w.terminate();
       }
     };
@@ -162,12 +170,13 @@ export default function AmpListen({
     const req: SimRequest = {
       type: "render",
       schematic,
-      settings: { knobs, switches, input: input || undefined },
+      settings,
       samples,
       fs: FS,
       inputPeak: LEVELS[level].volts / (peakOf(samples) || 1),
       cabinet,
       quick,
+      even,
     };
     w.postMessage(req, [samples.buffer]);
   };
@@ -179,7 +188,7 @@ export default function AmpListen({
   };
 
   const downloadSpice = () => {
-    const text = toSpice(buildCircuit(schematic, { knobs, switches, input: input || undefined }), { title: name });
+    const text = toSpice(buildCircuit(schematic, settings), { title: name });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
     a.download = `${name.replace(/[^\w.-]+/g, "-")}.cir`;
@@ -215,8 +224,11 @@ export default function AmpListen({
           {loadError && <p className="text-sm text-red-700">{loadError}</p>}
           {clip && dryUrl && (
             <div className="text-sm">
-              <div className="text-stone-600">
-                {clip.label}: {(clip.samples.length / FS).toFixed(1)}s{clip.trimmed ? ` (first ${MAX_SECONDS}s)` : ""}, dry:
+              <div>
+                <strong>Your guitar, no amp</strong>{" "}
+                <span className="text-stone-500">
+                  {clip.label}, {(clip.samples.length / FS).toFixed(1)}s{clip.trimmed ? ` (first ${MAX_SECONDS}s)` : ""}. To hear the {name}, use step 3.
+                </span>
               </div>
               <audio controls src={dryUrl} className="mt-1 w-full" />
             </div>
@@ -265,9 +277,26 @@ export default function AmpListen({
               ))}
             </div>
           )}
+          {c.transformer && c.transformer.own !== c.transformer.matched && (
+            <label className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="w-28 text-stone-600">Output transf.</span>
+              <select value={matched ? "m" : ""} onChange={(e) => setMatched(e.target.value === "m")} className="rounded border border-stone-300 bg-white px-2 py-1">
+                <option value="">
+                  The amp’s own, made for {c.transformer.ownTube} ({c.transformer.own / 1000}K)
+                </option>
+                <option value="m">
+                  One made for {c.transformer.tube} ({c.transformer.matched / 1000}K)
+                </option>
+              </select>
+            </label>
+          )}
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={cabinet} onChange={(e) => setCabinet(e.target.checked)} />
             Through a speaker cabinet (off: the raw speaker-terminal signal)
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={even} onChange={(e) => setEven(e.target.checked)} />
+            Even out loudness (off: a louder amp or change sounds louder, as it would in the room)
           </label>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={quick} onChange={(e) => setQuick(e.target.checked)} />
@@ -287,6 +316,7 @@ export default function AmpListen({
                 Play it through the {name}
               </button>
             )}
+            {!clip && !busy && <span className="text-sm text-stone-600">Load a recording in step 1 first (the sample riff is quickest).</span>}
             <button onClick={downloadSpice} className="text-sm text-stone-500 underline hover:text-stone-800">
               Download the SPICE netlist
             </button>
@@ -302,7 +332,12 @@ export default function AmpListen({
           {status.s === "error" && <p className="text-sm text-red-700">{status.message}</p>}
           {status.s === "done" && (
             <div className="space-y-1 text-sm">
+              <div>
+                <strong>Through the {name}</strong>
+                {status.key !== key && <span className="text-amber-800"> with your earlier settings. Press the button again to hear the new ones.</span>}
+              </div>
               <audio controls autoPlay src={status.url} className="w-full" />
+              {status.cut > 0.5 && <p className="text-stone-500">Very loud: turned down {status.cut.toFixed(0)}dB to fit.</p>}
               <div className="flex flex-wrap gap-x-4 text-stone-500">
                 <a href={status.url} download={`${name.replace(/[^\w.-]+/g, "-")}.wav`} className="underline hover:text-stone-800">
                   Download WAV
@@ -323,7 +358,7 @@ export default function AmpListen({
         </section>
 
         {live && (
-          <AmpLive schematic={schematic} settings={{ knobs, switches, input: input || undefined }} cabinet={cabinet} name={name} disabled={busy || !!recording} onActive={setPlaying} />
+          <AmpLive schematic={schematic} settings={settings} cabinet={cabinet} name={name} disabled={busy || !!recording} onActive={setPlaying} />
         )}
       </div>
       <aside className="space-y-2 rounded-lg border border-stone-200 bg-white p-4 text-sm text-stone-600">

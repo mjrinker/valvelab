@@ -352,6 +352,70 @@ impl Solver {
         }
     }
 
+    /// Newton with every tube voltage limited separately, as SPICE does: the tubes are
+    /// linearised at `vport`, the whole circuit solved, and each voltage then moves
+    /// towards its answer by at most 20V (less if it keeps bouncing). One stage's big
+    /// swing doesn't hold the others back. Returns the iterations used in all.
+    fn solve_limited(&mut self, mut it: u32) -> u32 {
+        let (d, m) = (self.d, self.m);
+        let mut lim: f64 = 20.0;
+        let mut consistent = false;
+        let start = it;
+        while it < self.max_iter {
+            self.eval_devices(true);
+            if consistent {
+                let mut err: f64 = 0.0;
+                for r in 0..d {
+                    err = err.max((self.fout[r] - self.cur[r]).abs() / (1e-9 + 1e-5 * self.cur[r].abs()));
+                }
+                if err < 1.0 {
+                    break;
+                }
+            }
+            // (I - J K) i = f(v) + J (p - v)
+            for r in 0..d {
+                let mut s = self.fout[r];
+                for q in self.row_q0[r]..self.row_q1[r] {
+                    s += self.jm[r * m + q] * (self.p[q] - self.vport[q]);
+                }
+                self.f[r] = s;
+                for c in 0..d {
+                    let mut s = if r == c { 1.0 } else { 0.0 };
+                    for q in self.row_q0[r]..self.row_q1[r] {
+                        s -= self.jm[r * m + q] * self.k[q * d + c];
+                    }
+                    self.a[r * d + c] = s;
+                }
+            }
+            lu_factor(&mut self.a, &mut self.piv, d);
+            self.factorizations += 1.0;
+            lu_solve(&self.a, &self.piv, &mut self.f, d);
+            self.cur.copy_from_slice(&self.f);
+            consistent = true;
+            for q in 0..m {
+                let dv = self.p[q] + dot(&self.k[q * d..(q + 1) * d], &self.cur) - self.vport[q];
+                if dv.abs() > lim {
+                    self.vport[q] += lim * dv.signum();
+                    consistent = false;
+                } else {
+                    self.vport[q] += dv;
+                }
+            }
+            it += 1;
+            if (it - start) % 12 == 0 {
+                lim *= 0.5;
+            }
+        }
+        self.have_lu = false;
+        if !consistent {
+            // Out of iterations: at least make the voltages agree with the currents.
+            for q in 0..m {
+                self.vport[q] = self.p[q] + dot(&self.k[q * d..(q + 1) * d], &self.cur);
+            }
+        }
+        it
+    }
+
     fn step(&mut self, vin: f64) -> f64 {
         let (d, m, nu, ny) = (self.d, self.m, self.nu, self.ny);
         let trap = self.trap;
@@ -389,6 +453,7 @@ impl Solver {
         let mut it: u32 = 0;
         let mut use_old = self.have_lu;
         let mut last_err = f64::INFINITY;
+        let mut limited = false;
         while it < self.max_iter {
             self.eval_devices(!use_old);
             let mut err: f64 = 0.0;
@@ -402,6 +467,12 @@ impl Solver {
             if use_old && it > 0 && (err > 0.5 * last_err || it >= 10) {
                 self.eval_devices(true);
                 use_old = false;
+            }
+            // The straight Newton steps are getting nowhere (a hard-driven, high-gain
+            // circuit): finish this sample with each tube voltage limited on its own.
+            if limited || it >= 12 {
+                it = self.solve_limited(it);
+                break;
             }
             if !use_old {
                 for r in 0..d {
@@ -428,6 +499,7 @@ impl Solver {
                     scale = scale.min(20.0 / s.abs());
                 }
             }
+            limited = scale < 1.0;
             for c in 0..d {
                 self.cur[c] += scale * self.f[c];
             }

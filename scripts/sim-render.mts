@@ -12,6 +12,7 @@
  *   --no-cab                        skip the speaker cabinet filter
  *   --engine ts                     use the TypeScript solver instead of WebAssembly
  *   --quick                         no oversampling: about 1.5x as fast, a little harsher when clipping
+ *   --even                          same loudness for every amp (default: true to the amp)
  *   --raw                           also write the unprocessed speaker voltage (out.raw.wav)
  *   --netlist                       print the SPICE netlist and controls, then stop
  *   --mod <title>                   switch a catalog mod on (repeatable)
@@ -32,7 +33,7 @@ const pos: string[] = [];
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a.startsWith("--")) {
-    const boolFlag = ["--no-cab", "--raw", "--netlist", "--test", "--quick"].includes(a);
+    const boolFlag = ["--no-cab", "--raw", "--netlist", "--test", "--quick", "--even"].includes(a);
     const val = boolFlag ? "1" : args[++i];
     flags.set(a, [...(flags.get(a) ?? []), val]);
     if (a === "--test") pos.push("--test");
@@ -73,7 +74,7 @@ for (const kv of flags.get("--switch") ?? []) {
 }
 const inKey = flags.get("--input")?.[0];
 const input = inKey ? (probe.inputs.find((i) => i.id === inKey || i.label.toLowerCase() === inKey.toLowerCase())?.id ?? findPart(inKey)?.id) : undefined;
-const circuit = await buildPhased(schematic, { knobs, switches, input });
+const circuit = await buildPhased(schematic, { knobs, switches, input, stockTubes: amp.specs.powerTubes });
 
 console.log(`${amp.name}: input ${circuit.input.label}, output across ${circuit.output.ref}`);
 console.log(`Controls: ${circuit.controls.map((c) => `${c.label} (${c.id})`).join(", ") || "none"}`);
@@ -113,8 +114,8 @@ console.log();
 for (const s of result.supplies) console.log(`  ${s.name}: ${s.volts.toFixed(1)}V at idle${s.target ? ` (printed ${s.target}V)` : ""}`);
 const audio = samples.length / fs;
 console.log(`Rendered ${audio.toFixed(1)}s of audio in ${result.seconds.toFixed(1)}s (${result.engine}, ${result.iterations.toFixed(1)} iterations a step); speaker peak ${peakOf(result.out).toFixed(2)}V`);
-writeFileSync(outPath, Buffer.from(encodeWav(finish(result.out, fs, !flags.has("--no-cab")), fs)));
-if (flags.has("--raw")) writeFileSync(outPath.replace(/\.wav$/i, "") + ".raw.wav", Buffer.from(encodeWav(finish(result.out, fs, false), fs)));
+writeFileSync(outPath, Buffer.from(encodeWav(finish(result.out, fs, !flags.has("--no-cab"), flags.has("--even")).audio, fs)));
+if (flags.has("--raw")) writeFileSync(outPath.replace(/\.wav$/i, "") + ".raw.wav", Buffer.from(encodeWav(finish(result.out, fs, false, flags.has("--even")).audio, fs)));
 if (inPath === "--test") writeFileSync(outPath.replace(/\.wav$/i, "") + ".dry.wav", Buffer.from(encodeWav(samples, fs)));
 console.log(`Wrote ${outPath}`);
 process.exit(0);

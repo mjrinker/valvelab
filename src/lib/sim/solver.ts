@@ -565,6 +565,61 @@ export class AmpSolver {
     }
   }
 
+  /**
+   * Newton with every tube voltage limited separately, as SPICE does: the tubes are
+   * linearised at `vPort`, the whole circuit solved, and each voltage then moves
+   * towards its answer by at most 20V (less if it keeps bouncing). One stage's big
+   * swing doesn't hold the others back. Returns the iterations used in all.
+   */
+  private solveLimited(it: number): number {
+    const { d, m, p, K, cur, vPort, fOut, J, A, F, piv, rowQ0, rowQ1 } = this;
+    let lim = 20;
+    let consistent = false;
+    const start = it;
+    const target = (q: number) => {
+      let s = p[q];
+      for (let c = 0; c < d; c++) s += K[q * d + c] * cur[c];
+      return s;
+    };
+    while (it < 60) {
+      this.evalDevices(true);
+      if (consistent) {
+        let err = 0;
+        for (let r = 0; r < d; r++) err = Math.max(err, Math.abs(fOut[r] - cur[r]) / (1e-9 + 1e-5 * Math.abs(cur[r])));
+        if (err < 1) break;
+      }
+      // (I − J·K)·i = f(v) + J·(p − v)
+      for (let r = 0; r < d; r++) {
+        let s = fOut[r];
+        for (let q = rowQ0[r]; q < rowQ1[r]; q++) s += J[r * m + q] * (p[q] - vPort[q]);
+        F[r] = s;
+        for (let c = 0; c < d; c++) {
+          let a = r === c ? 1 : 0;
+          for (let q = rowQ0[r]; q < rowQ1[r]; q++) a -= J[r * m + q] * K[q * d + c];
+          A[r * d + c] = a;
+        }
+      }
+      luFactor(A, piv, d);
+      this.factorizations++;
+      luSolve(A, piv, F, d);
+      cur.set(F);
+      consistent = true;
+      for (let q = 0; q < m; q++) {
+        const dv = target(q) - vPort[q];
+        if (Math.abs(dv) > lim) {
+          vPort[q] += lim * Math.sign(dv);
+          consistent = false;
+        } else vPort[q] += dv;
+      }
+      it++;
+      if ((it - start) % 12 === 0) lim *= 0.5;
+    }
+    this.haveLU = false;
+    // Out of iterations: at least make the voltages agree with the currents.
+    if (!consistent) for (let q = 0; q < m; q++) vPort[q] = target(q);
+    return it;
+  }
+
   /** Advances one time step with `vin` volts at the input jack; returns the speaker voltage. */
   step(vin: number): number {
     if (this.wasm) return this.wasm.w.step(this.wasm.handle, vin);
@@ -599,6 +654,7 @@ export class AmpSolver {
     let it = 0;
     let useOld = this.haveLU;
     let lastErr = Infinity;
+    let limited = false;
     for (let q = 0; q < m; q++) {
       let s = p[q];
       const o = q * d;
@@ -618,6 +674,12 @@ export class AmpSolver {
         // Converging too slowly on the old Jacobian: take a fresh one here.
         this.evalDevices(true);
         useOld = false;
+      }
+      // The straight Newton steps are getting nowhere (a hard-driven, high-gain
+      // circuit): finish this sample with each tube voltage limited on its own.
+      if (limited || it >= 12) {
+        it = this.solveLimited(it);
+        break;
       }
       if (!useOld) {
         // A = I − J·K
@@ -643,6 +705,7 @@ export class AmpSolver {
         dv[q] = s;
         if (Math.abs(s) > 20) scale = Math.min(scale, 20 / Math.abs(s));
       }
+      limited = scale < 1;
       for (let c = 0; c < d; c++) cur[c] += scale * F[c];
       for (let q = 0; q < m; q++) vPort[q] += scale * dv[q];
     }

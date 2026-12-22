@@ -156,8 +156,19 @@ export function resample(x: Float32Array, from: number, to: number): Float32Arra
   return out;
 }
 
-/** Final mix for listening: DC removed, optional cabinet, normalised. */
-export function finish(raw: Float32Array, fs: number, withCabinet: boolean): Float32Array {
-  const y = dcBlock(raw, fs);
-  return normalize(withCabinet ? cabinet(y, fs) : y);
+/** Volts at the speaker that play back at full level: about 80W into 8Ω. */
+const PLAYBACK_VOLTS = 36;
+
+/**
+ * Final mix for listening: DC removed, optional cabinet. The level is true to the amp,
+ * so a louder circuit sounds louder; `even` brings every clip to the same peak instead.
+ * `cut` is how far (dB) an extra-loud clip had to be turned down to fit.
+ */
+export function finish(raw: Float32Array, fs: number, withCabinet: boolean, even = false): { audio: Float32Array; cut: number } {
+  const d = dcBlock(raw, fs);
+  const y = withCabinet ? cabinet(d, fs) : d;
+  if (even) return { audio: normalize(y), cut: 0 };
+  const fit = 0.89 / (peakOf(y) || 1);
+  const k = Math.min(1 / PLAYBACK_VOLTS, fit);
+  return { audio: y.map((v) => v * k), cut: -20 * Math.log10(k * PLAYBACK_VOLTS) };
 }
