@@ -7,7 +7,7 @@
  *   so B+ still sags under load. Their voltages are set so that, at idle, the
  *   rectifier output sits at the voltage printed on the schematic.
  * - Heaters, pilot lamps and blocks such as reverb tanks and vibrato optos are left
- *   out: the reverb is dry and the vibrato doesn't modulate.
+ *   out: the reverb is dry and opto vibrato doesn't modulate (bias tremolo does).
  * - The chosen input jack is driven by the guitar signal; the others are unplugged.
  * - Pots sit at their knob settings; switches use their settings (closed by default).
  */

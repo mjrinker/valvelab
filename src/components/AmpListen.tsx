@@ -395,7 +395,7 @@ export default function AmpListen({
             Speakers load the amp as real ones do and use published specs where we have them; their tone is an approximation, and they don’t break up when pushed. Mixed speakers are
             wired in parallel, with impedances that suit the amp.
           </li>
-          <li>Reverb tanks and vibrato aren’t simulated yet.</li>
+          <li>Reverb tanks aren’t simulated yet, nor is vibrato that uses an optocoupler (as in blackface Fenders). Tremolo made only from tubes, such as bias tremolo, is.</li>
         </ul>
         <p>Rendering takes from a fraction of a second to about a second per second of audio, depending on the amp.</p>
       </aside>
