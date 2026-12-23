@@ -6,7 +6,7 @@ Work for the nightly agent runs (1am–5am). Take items from the top. When one i
 - Layout pages not yet transcribed (schematic-only entries whose PDF has a layout):
   - fender-champ-aa764, fender-vibro-champ-aa764, fender-vibro-champ-ab764
   - fender-concert-aa763, fender-concert-6g12, fender-concert-6g12a
-  - fender-bassman-6g6a, fender-bassman-6g6b (very clear layout), fender-bassman-aa864, fender-bassman-aa165
+  - fender-bassman-6g6a, fender-bassman-6g6b (very clear layout), fender-bassman-aa864, fender-bassman-aa165, fender-bassman-ab165
   - fender-princeton-6g2, fender-princeton-aa964
   - fender-deluxe-6g3, fender-deluxe-reverb-ab763, fender-deluxe-ab763
   - fender-princeton-reverb-aa1164 (dense, blurry layout in BFRev1; the AA1164 SFRev2.pdf page 2 layout is much sharper), fender-tremolux-6g9 (rotated, low-res layout)
@@ -27,7 +27,7 @@ Work for the nightly agent runs (1am–5am). Take items from the top. When one i
 ## Fender, wave 1 leftovers
 - Deluxe / Deluxe Reverb: all done (SF done: fender-deluxe-reverb-sf; AB763 BF2 done: fender-deluxe-ab763, schematic only, with AA763 BF1 as its "AA763 version" mod; AB763 BFRev2 done: fender-deluxe-reverb-ab763, schematic only; AA763 BFRev1 and AB868 BFRev3 folded into it as the "AA763 version" / "AB868 version" mods)
   - Notes from the first pass on AB763 BFRev2: V1B/V2B share one 820Ω‖25µF cathode network (boxed "A"); reverb recovery V4A and mixer V4B share another (boxed "E"); reverb driver fed through 500pF; return through 100K-L pot → 470K → 3.3M‖10pF into the mixer grid. PI 12AT7, 82K/100K 5% loads, 820Ω feedback into 47Ω tail, 1500 grid stoppers, 470Ω 1W screen resistors. Supply: choke TR2, nodes B/C/D 16µF each, bias −35V.
-- Bassman: continue from AB165 (done so far: 5B6, 5E6, 5E6-A, 5F6, 5F6-A, 6G6, 6G6-A, 6G6-B, AA864, AA165; 6G6 onwards schematic only). Check `ls src/data/amps/fender` and the Amps1/Fender/Bassman folder for the rest.
+- Bassman: continue from AA270 (done so far: 5B6, 5E6, 5E6-A, 5F6, 5F6-A, 6G6, 6G6-A, 6G6-B, AA864, AA165, AB165; 6G6 onwards schematic only). Check `ls src/data/amps/fender` and the Amps1/Fender/Bassman folder for the rest.
 
 ## Fender, wave 2
 - Bandmaster + Vibrasonic
