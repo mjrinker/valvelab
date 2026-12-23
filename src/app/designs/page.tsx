@@ -108,6 +108,7 @@ export default function DesignsPage() {
       </select>
       <Link href={`/designs/${d.id}`} className="rounded-md border border-stone-300 px-3 py-1 text-sm">View</Link>
       <Link href={`/editor?id=${d.id}`} className="rounded-md border border-stone-300 px-3 py-1 text-sm">Edit</Link>
+      <Link href={`/compare?${d.basedOn ? `a=amp:${d.basedOn}&` : ""}b=design:${d.id}`} className="rounded-md border border-stone-300 px-3 py-1 text-sm">Compare</Link>
       <button onClick={() => remove(d)} className="rounded-md border border-red-200 px-3 py-1 text-sm text-red-700">Delete</button>
     </li>
   );

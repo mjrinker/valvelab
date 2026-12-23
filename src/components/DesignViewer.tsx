@@ -34,6 +34,10 @@ export default function DesignViewer({ id }: { id: string }) {
               {base ? <Link href={`/amps/${base.slug}`} className="underline">{base.name}</Link> : d.basedOn}
             </>
           )}
+          {" · "}
+          <Link href={`/compare?${base ? `a=amp:${base.slug}&` : ""}b=design:${d.id}`} className="underline">
+            {base ? "See what’s changed from the original" : "Compare with another schematic"}
+          </Link>
         </p>
         {isAdmin && (
           <div className="mt-3">

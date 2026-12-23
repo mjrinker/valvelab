@@ -16,11 +16,16 @@ interface Props {
   selectedPart?: string | null;
   /** Pan to keep this part in view when it changes (review navigation) */
   focusPart?: string | null;
+  /** See PanZoomSvg */
+  focusWidth?: number;
+  focusKey?: unknown;
   selectedWire?: string | null;
   highlightWires?: Set<string>;
   highlightParts?: Set<string>;
   /** Per-part ink color (review mode); selection and highlight still win */
   partColors?: Map<string, string>;
+  /** Per-wire color (comparisons); selection and highlight still win */
+  wireColors?: Map<string, string>;
   showPins?: boolean;
   showVoltages?: boolean;
   showPinNumbers?: boolean;
@@ -57,10 +62,13 @@ export default function SchematicCanvas({
   schematic,
   selectedPart,
   focusPart,
+  focusWidth,
+  focusKey,
   selectedWire,
   highlightWires,
   highlightParts,
   partColors,
+  wireColors,
   showPins,
   showVoltages,
   showPinNumbers = true,
@@ -86,6 +94,8 @@ export default function SchematicCanvas({
     <PanZoomSvg
       bounds={box}
       focus={focusPart ? partMap.get(focusPart) : null}
+      focusWidth={focusWidth}
+      focusKey={focusKey}
       className={className}
       cursor={cursor}
       backdrop={(vb) => (
@@ -115,8 +125,8 @@ export default function SchematicCanvas({
           const pts = wirePoints(schematic, w);
           if (pts.length < 2) return null;
           const d = pts.map((p) => `${p.x},${p.y}`).join(" ");
-          const hi = w.id === selectedWire ? COLORS.sel : highlightWires?.has(w.id) ? COLORS.hi : COLORS.wire;
-          const wide = w.id === selectedWire || highlightWires?.has(w.id);
+          const hi = w.id === selectedWire ? COLORS.sel : highlightWires?.has(w.id) ? COLORS.hi : (wireColors?.get(w.id) ?? COLORS.wire);
+          const wide = w.id === selectedWire || highlightWires?.has(w.id) || wireColors?.has(w.id);
           return (
             <g key={w.id} data-kind="wire" data-id={w.id} style={{ cursor: "pointer" }}>
               <polyline points={d} fill="none" stroke="transparent" strokeWidth={12} />

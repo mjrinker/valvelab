@@ -24,6 +24,10 @@ interface Props {
   onTap?: (hit: Hit, pt: Pt, mods: PointerMods) => void;
   /** When this point changes and is out of view (or near the edge), glide it to the centre. */
   focus?: Pt | null;
+  /** Also zoom in to at most this width (drawing units) when focusing */
+  focusWidth?: number;
+  /** Change this to focus the same point again */
+  focusKey?: unknown;
 }
 
 export interface PointerMods {
@@ -47,7 +51,7 @@ function resolveHit(el: EventTarget | null): Hit {
 /** Height of a drawing on the page: the same in the viewer and the editors. */
 export const CANVAS_HEIGHT = "h-[60vh] lg:h-[72vh]";
 
-export default function PanZoomSvg({ bounds, children, background, cursor, className, backdrop, onDown, onMove, onUp, onTap, focus }: Props) {
+export default function PanZoomSvg({ bounds, children, background, cursor, className, backdrop, onDown, onMove, onUp, onTap, focus, focusWidth, focusKey }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [vb, setVb] = useState<Box>(bounds);
   const minW = bounds.w / 12;
@@ -73,7 +77,7 @@ export default function PanZoomSvg({ bounds, children, background, cursor, class
     [minW, maxW],
   );
 
-  // Bring the focus point into view, keeping the zoom.
+  // Bring the focus point into view, keeping the zoom unless asked to move in.
   const vbRef = useRef(vb);
   useEffect(() => {
     vbRef.current = vb;
@@ -83,21 +87,22 @@ export default function PanZoomSvg({ bounds, children, background, cursor, class
   useEffect(() => {
     if (fx === undefined || fy === undefined) return;
     const from = vbRef.current;
+    const k = focusWidth ? Math.min(1, focusWidth / from.w) : 1;
     const mx = from.w * 0.1;
     const my = from.h * 0.1;
-    if (fx > from.x + mx && fx < from.x + from.w - mx && fy > from.y + my && fy < from.y + from.h - my) return;
-    const to = { ...from, x: fx - from.w / 2, y: fy - from.h / 2 };
+    if (k === 1 && fx > from.x + mx && fx < from.x + from.w - mx && fy > from.y + my && fy < from.y + from.h - my) return;
+    const to = { x: fx - (from.w * k) / 2, y: fy - (from.h * k) / 2, w: from.w * k, h: from.h * k };
     const t0 = performance.now();
     let raf = 0;
     const step = (now: number) => {
       const t = Math.min(1, (now - t0) / 250);
       const e = 1 - (1 - t) ** 3; // ease out
-      setVb({ ...from, x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e });
+      setVb({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, w: from.w + (to.w - from.w) * e, h: from.h + (to.h - from.h) * e });
       if (t < 1) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [fx, fy]);
+  }, [fx, fy, focusWidth, focusKey]);
 
   // Wheel zoom needs a non-passive listener to stop page scroll.
   useEffect(() => {

@@ -16,6 +16,7 @@ const NAV = [
   { href: "/", label: "Catalog" },
   { href: "/editor", label: "New design" },
   { href: "/designs", label: "My designs" },
+  { href: "/compare", label: "Compare" },
   { href: "/tools/bias", label: "Bias calculator" },
   { href: "/safety", label: "Safety" },
 ];
