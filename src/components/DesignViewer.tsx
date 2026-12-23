@@ -7,6 +7,7 @@ import SchematicViewer from "./SchematicViewer";
 import BomTable from "./BomTable";
 import AmpListen from "./AmpListen";
 import DesignStatus from "./DesignStatus";
+import { KeepOffline } from "./OfflinePanel";
 import { useDesign } from "./useDesign";
 import PromoteToCatalog from "./PromoteToCatalog";
 import { useAuth } from "./AuthProvider";
@@ -39,6 +40,7 @@ export default function DesignViewer({ id }: { id: string }) {
             {base ? "See what’s changed from the original" : "Compare with another schematic"}
           </Link>
         </p>
+        <div className="mt-2"><KeepOffline design={d} /></div>
         {isAdmin && (
           <div className="mt-3">
             <PromoteToCatalog key={d.id} design={d} />

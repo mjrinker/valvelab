@@ -1,11 +1,14 @@
 "use client";
 
 import { useSyncPrefs } from "@/lib/prefs";
+import { isNetworkError } from "@/lib/offline/net";
+import { clearCopies, storeFor, syncPending } from "@/lib/offline/store";
+import { listCopies } from "@/lib/offline/copies";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/config";
-import { accountDesignStore, localDesignStore, migrateLocalDesigns, type DesignStore } from "@/lib/designs";
+import { localDesignStore, migrateLocalDesigns, type DesignStore } from "@/lib/designs";
 
 interface AuthState {
   /** Supabase env vars are present; sign-in is possible */
@@ -17,6 +20,25 @@ interface AuthState {
   signOut: () => Promise<void>;
   /** Number of browser-saved designs moved to the account on the last sign-in */
   migrated: number;
+}
+
+/**
+ * Who was last signed in here. Checking a sign-in needs the network, so without it
+ * this says whose offline copies to show. It grants nothing: the account itself
+ * still needs the real sign-in.
+ */
+const LAST_USER = "valvelab.user.v1";
+function remember(u: User | null) {
+  if (!u) return localStorage.removeItem(LAST_USER);
+  const { full_name, avatar_url } = u.user_metadata ?? {};
+  localStorage.setItem(LAST_USER, JSON.stringify({ id: u.id, email: u.email, user_metadata: { full_name, avatar_url } }));
+}
+function remembered(): User | null {
+  try {
+    return JSON.parse(localStorage.getItem(LAST_USER) ?? "null");
+  } catch {
+    return null;
+  }
 }
 
 const AuthContext = createContext<AuthState>({
@@ -38,14 +60,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const supabase = getSupabase();
     if (!supabase) return;
     let active = true;
-    supabase.auth.getUser().then(({ data }) => {
+    const settle = (u: User | null) => {
       if (!active) return;
-      setUser(data.user ?? null);
+      settled = true;
+      setUser(u);
       setLoading(false);
-    });
+    };
+    let settled = false;
+    // Offline, the check below can take a long time to give up.
+    const giveUp = setTimeout(() => !settled && remembered() && settle(remembered()), navigator.onLine ? 5000 : 0);
+    supabase.auth
+      .getUser()
+      .then(({ data, error }) => {
+        if (!data.user && isNetworkError(error)) return settle(remembered());
+        remember(data.user ?? null);
+        settle(data.user ?? null);
+      })
+      .catch((e) => {
+        console.error(e);
+        settle(isNetworkError(e) ? remembered() : null);
+      });
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
-      setUser(session?.user ?? null);
-      setLoading(false);
+      // No session yet can also mean it couldn't be renewed offline: getUser() above settles that.
+      if (session?.user || event === "SIGNED_OUT") {
+        remember(session?.user ?? null);
+        settle(session?.user ?? null);
+      }
       if (event === "SIGNED_IN" && session?.user) {
         // Defer: Supabase calls must not run inside this callback.
         setTimeout(() => {
@@ -57,6 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     return () => {
       active = false;
+      clearTimeout(giveUp);
       sub.subscription.unsubscribe();
     };
   }, []);
@@ -72,9 +113,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    await getSupabase()?.auth.signOut();
+    if (user) {
+      if (!navigator.onLine) return window.alert("You’re offline. Connect to the internet to sign out.");
+      await syncPending(user.id).catch(console.error);
+      const waiting = (await listCopies(user.id).catch(() => [])).filter((c) => c.dirty);
+      if (waiting.length && !window.confirm(`These designs have changes that haven’t reached your account: ${waiting.map((c) => c.design.name).join(", ")}. Sign out and lose those changes?`)) return;
+    }
+    const { error } = (await getSupabase()?.auth.signOut()) ?? {};
+    if (error && isNetworkError(error)) return window.alert("Couldn’t sign out. Check your connection and try again.");
+    // Whoever uses this device next shouldn't find them.
+    if (user) await clearCopies(user.id, true).catch(console.error);
+    remember(null);
     setUser(null);
-  }, []);
+  }, [user]);
 
   return (
     <AuthContext.Provider value={{ configured: supabaseConfigured, loading, user, signIn, signOut, migrated }}>
@@ -88,5 +139,5 @@ export const useAuth = () => useContext(AuthContext);
 /** The design store to use right now: the account when signed in, otherwise this browser. */
 export function useDesignStore(): { ready: boolean; store: DesignStore } {
   const { loading, user } = useAuth();
-  return { ready: !loading, store: user ? accountDesignStore : localDesignStore };
+  return { ready: !loading, store: user ? storeFor(user.id) : localDesignStore };
 }

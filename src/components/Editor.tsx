@@ -508,8 +508,8 @@ export default function Editor({
     try {
       const saved = await store.save(design);
       setDirty(false);
-      setStatus(store.kind === "account" ? "Saved to your account ✓" : "Saved in this browser ✓");
-      setTimeout(() => setStatus(""), 2500);
+      setStatus(saved.pending ? "Saved on this device ✓ It goes to your account when you’re back online." : store.kind === "account" ? "Saved to your account ✓" : "Saved in this browser ✓");
+      setTimeout(() => setStatus(""), saved.pending ? 6000 : 2500);
       if (saved.id !== id) {
         setId(saved.id);
         // Update the URL without remounting the editor (keeps undo history and status).

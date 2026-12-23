@@ -1,3 +1,4 @@
+import OfflineBar from "@/components/OfflineBar";
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "./globals.css";
@@ -55,6 +56,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           ⚠ Tube amps contain voltages that can kill, even when unplugged.{" "}
           <Link href="/safety" className="underline font-semibold">Read the safety guide</Link> before you build.
         </div>
+        <OfflineBar />
         <main className="flex-1 mx-auto w-full max-w-[1600px] px-4 py-6">{children}</main>
         <footer className="border-t border-stone-200 text-xs text-stone-500 px-4 py-6 text-center">
           Manufacturer and model names (Fender®, Marshall®, Vox®, Gibson® and others) are trademarks of their respective owners and are used only to

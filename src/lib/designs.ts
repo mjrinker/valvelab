@@ -12,6 +12,8 @@ export interface Design {
   schematic: Schematic;
   createdAt: string;
   updatedAt: string;
+  /** Saved on this device, but not in the account yet */
+  pending?: boolean;
 }
 
 export type DesignInput = Omit<Design, "createdAt" | "updatedAt"> & { createdAt?: string };

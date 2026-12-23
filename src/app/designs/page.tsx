@@ -5,6 +5,8 @@ import Link from "next/link";
 import type { Design } from "@/lib/designs";
 import { getAmpSummary } from "@/data/catalog-client";
 import { useAuth, useDesignStore } from "@/components/AuthProvider";
+import OfflinePanel, { KeepOffline } from "@/components/OfflinePanel";
+import { onCopiesChange } from "@/lib/offline/copies";
 
 const NEW_FOLDER = "\u0000new";
 
@@ -35,6 +37,12 @@ export default function DesignsPage() {
     };
   }, [store, ready, migrated]);
 
+  // Changes made offline have been sent, or another tab changed something.
+  useEffect(() => {
+    if (!ready) return;
+    return onCopiesChange(() => void store.list().then(setDesigns).catch(console.error));
+  }, [store, ready]);
+
   const remove = async (d: Design) => {
     if (!confirm(`Delete "${d.name}"? This can't be undone.`)) return;
     try {
@@ -42,7 +50,7 @@ export default function DesignsPage() {
       setDesigns(await store.list());
     } catch (e) {
       console.error(e);
-      alert("Couldn't delete that design. Please try again.");
+      alert(navigator.onLine ? "Couldn't delete that design. Please try again." : "You're offline. Connect to the internet to delete a design from your account.");
     }
   };
 
@@ -87,11 +95,12 @@ export default function DesignsPage() {
 
   const row = (d: Design) => (
     <li key={d.id} className="flex flex-wrap items-center gap-3 p-4">
-      <div className="flex-1 min-w-0">
+      <div className="min-w-0 grow basis-full sm:basis-0">
         <Link href={`/designs/${d.id}`} className="font-semibold hover:underline">{d.name}</Link>
         <div className="text-xs text-stone-500">
           {d.schematic.parts.length} parts · updated {new Date(d.updatedAt).toLocaleString()}
           {d.basedOn && <> · based on {getAmpSummary(d.basedOn)?.name ?? d.basedOn}</>}
+          {d.pending && <span className="font-medium text-amber-700"> · on this device only, waiting to sync</span>}
         </div>
       </div>
       <select
@@ -109,6 +118,7 @@ export default function DesignsPage() {
       <Link href={`/designs/${d.id}`} className="rounded-md border border-stone-300 px-3 py-1 text-sm">View</Link>
       <Link href={`/editor?id=${d.id}`} className="rounded-md border border-stone-300 px-3 py-1 text-sm">Edit</Link>
       <Link href={`/compare?${d.basedOn ? `a=amp:${d.basedOn}&` : ""}b=design:${d.id}`} className="rounded-md border border-stone-300 px-3 py-1 text-sm">Compare</Link>
+      <KeepOffline design={d} />
       <button onClick={() => remove(d)} className="rounded-md border border-red-200 px-3 py-1 text-sm text-red-700">Delete</button>
     </li>
   );
@@ -142,6 +152,8 @@ export default function DesignsPage() {
           <>Saved in this browser. Use Export in the editor to back one up or move it to another device.</>
         )}
       </p>
+
+      <OfflinePanel />
 
       {error ? (
         <p className="text-red-700">Couldn’t load your designs. Check your connection and refresh.</p>
