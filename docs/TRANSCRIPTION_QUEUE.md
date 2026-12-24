@@ -31,7 +31,7 @@ Work for the nightly agent runs (1am–5am). Take items from the top. When one i
 - Bassman: all documents in the folder done (5B6, 5E6, 5E6-A, 5F6, 5F6-A, 6G6, 6G6-A, 6G6-B, AA864, AA165, AB165, AA270 (no layout page), AA371; 6G6 onwards schematic only).
 
 ## Fender, wave 2
-- Bandmaster: continue from AC568 SF3, then the two Bandmaster Reverbs AA768 SFRev1 and AA1069 SFRev2 (done so far: 5D7, 5E7, 6G7, 6G7-A, AB763, AA763; schematic only)
+- Bandmaster: continue with the two Bandmaster Reverbs, AA768 SFRev1 and AA1069 SFRev2 (done so far: 5D7, 5E7, 6G7, 6G7-A, AB763, AA763, AC568; schematic only)
 - Vibrasonic
 - Pro
 - Super
