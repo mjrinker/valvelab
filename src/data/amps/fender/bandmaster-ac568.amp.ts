@@ -334,7 +334,7 @@ parts.push(
   p("resistor", "R71", 2000, 610, 90, { ref: "R71", value: "150", rating: "7W", role: "Lower 6L6GC cathode resistor: adds some cathode bias to the fixed bias." }),
   gnd("G51", 2000, 390),
   gnd("G52", 2000, 650),
-  p("capacitor", "C54", 2110, 370, 90, { ref: "C54", value: "25µF", rating: "25V", role: "Non-polarized cap between the two 6L6GC cathodes. The printed value is illegible: see the verification note." }),
+  p("capacitor", "C54", 2110, 370, 90, { ref: "C54", value: "5µF", rating: "25V", role: "Non-polarized cap between the two 6L6GC cathodes. Value read as 5µF 25V: see the verification note." }),
   nl("NK6a", 2110, 430, 90, "V6 K"),
   nl("NK6b", 2050, 570, 0, "V6 K"),
   p("resistor", "R59", 2090, 250, 0, { ref: "R59", value: "470", rating: "1W", role: "Screen-grid resistor." }),
@@ -606,7 +606,7 @@ const entry: AmpEntry = {
     "The 1968 silverface Bandmaster head: the AB763 preamp and opto vibrato with a reworked output stage. The two 6L6GCs get 150Ω cathode resistors on top of the fixed bias, 2000pF caps from their grids to ground, and a balance control in place of the bias control. 47K phase-inverter loads, silicon rectifier, choke-fed screens.",
   verification: "needs-review",
   verificationNote:
-    "Transcribed from Fender's Bandmaster-Amp AC568 schematic (the document's only page: no layout). Low-resolution scan. The value of the cap between the two 6L6GC cathodes is illegible: only a 25 can be made out, and it is entered as 25µF 25V non-polarized, which is a best reading to check. Also check: the wattage of the 150Ω cathode resistors, read as 7W; the first-stage and oscillator plate voltages, smudged and read as +285V; the lamp driver's cathode voltage, read as +19.0V; the 2000pF grid caps. The 1K, 4700 and 10K supply resistors have no wattage printed. The heater winding's center tap is drawn with nothing connected to it. As drawn, the lamp driver's grid connects to the phase-shift network one .01µF ahead of the oscillator's grid. The rectifiers have no type number printed. Only the 7025s have pin numbers on the drawing; the other pins are the tubes' standard ones, with the usual choice of triode halves.",
+    "Transcribed from Fender's Bandmaster-Amp AC568 schematic (the document's only page: no layout). Low-resolution scan. The value of the cap between the two 6L6GC cathodes is nearly illegible: a single smudged digit over 25, entered as 5µF 25V non-polarized, which is a best reading to check. Also check: the wattage of the 150Ω cathode resistors, read as 7W; the first-stage and oscillator plate voltages, smudged and read as +285V; the lamp driver's cathode voltage, read as +19.0V; the 2000pF grid caps. The 1K, 4700 and 10K supply resistors have no wattage printed. The heater winding's center tap is drawn with nothing connected to it. As drawn, the lamp driver's grid connects to the phase-shift network one .01µF ahead of the oscillator's grid. The rectifiers have no type number printed. Only the 7025s have pin numbers on the drawing; the other pins are the tubes' standard ones, with the usual choice of triode halves.",
   sources: [
     { file: "Amps1/Fender/Bandmaster/AC568 SF3.pdf", pages: "1", contains: ["schematic", "voltages", "notes"] },
   ],
