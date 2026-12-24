@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Schematic } from "@/lib/schematic/types";
 import type { Design } from "@/lib/designs";
 import { CATALOG_INDEX } from "@/data/catalog-client";
-import { catalogSchematic } from "@/app/actions/schematics";
+import { loadCatalogSchematic } from "@/lib/offline/catalog";
 import { useDesignStore } from "./AuthProvider";
 
 type Picked = { name: string; schematic: Schematic };
@@ -69,7 +69,7 @@ export default function InsertDialog({ onInsert, onClose }: { onInsert: (items: 
         if (d) picked.push({ name: d.name, schematic: d.schematic });
       }
       for (const slug of chosenAmps) {
-        const r = await catalogSchematic(slug);
+        const r = await loadCatalogSchematic(slug);
         if (r) picked.push(r);
         else throw new Error(`Couldn't load ${slug}`);
       }

@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import type { LiveAmp } from "@/data/catalog";
+import { getAmpSummary } from "@/data/catalog-client";
 import type { Design } from "@/lib/designs";
-import { offlineSupported, removeApp, saveApp, setKeepsAll, useOfflineApp } from "@/lib/offline/app";
+import { dropAmp, getAmpCopy, offlineSupported, putAmp, removeApp, saveApp, setKeepsAll, useOfflineApp } from "@/lib/offline/app";
 import { getCopy, onCopiesChange } from "@/lib/offline/copies";
 import { useOnline } from "@/lib/offline/net";
 import { clearCopies, setKept, storeFor } from "@/lib/offline/store";
@@ -27,6 +30,7 @@ export default function OfflinePanel() {
   if (!supported || loading) return null;
   const ready = !!app.build;
   const saving = app.status === "saving";
+  const amps = Object.keys(app.amps ?? {}).map((slug) => ({ slug, name: getAmpSummary(slug)?.name ?? slug })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 
   const all = async (on: boolean) => {
     if (!user) return;
@@ -36,7 +40,7 @@ export default function OfflinePanel() {
     if (on) await storeFor(user.id).list().catch(console.error);
   };
   const off = async () => {
-    if (!window.confirm(user ? "Remove the offline copies from this device? Your designs stay in your account." : "Stop offline use on this device? Your designs stay in this browser.")) return;
+    if (!window.confirm(user ? "Remove the offline copies from this device? Your designs stay in your account, and amps in the catalog." : "Stop offline use on this device? Your designs stay in this browser.")) return;
     await removeApp();
     if (user) await clearCopies(user.id, false).catch(console.error);
   };
@@ -52,14 +56,27 @@ export default function OfflinePanel() {
               ? FAILED
               : !ready
                 ? user
-                  ? "View, edit and listen to designs without a connection. Choose “Keep offline” on the ones you want, or keep them all."
-                  : "View, edit and listen to your designs without a connection."
+                  ? "View, edit and listen to designs without a connection. Choose “Keep offline” on the ones you want, or keep them all. Catalog amps have the same button on their pages."
+                  : "View, edit and listen to your designs without a connection. Catalog amps can be kept too: each has a button on its page."
                 : user
                   ? "is on. Changes you make offline go to your account when you’re back online."
                   : "is on. All the designs in this browser work without a connection."}
         </span>
         {ready && <span className="block text-xs text-stone-500">On an iPhone or iPad, add ValveLab to your Home Screen and turn this on there: Safari clears saved sites you haven’t opened for a while.</span>}
       </div>
+      {ready && (
+        <div className="order-last basis-full text-stone-600">
+          <strong className="text-stone-900">Catalog amps kept offline:</strong>{" "}
+          {amps.length
+            ? amps.map((a, i) => (
+                <span key={a.slug}>
+                  {i > 0 && ", "}
+                  <Link href={`/amps/${a.slug}`} className="underline">{a.name}</Link>
+                </span>
+              ))
+            : "none yet. Use “Keep offline” on an amp’s page."}
+        </div>
+      )}
       {user ? (
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={!!app.all} disabled={saving || (!online && !app.all)} onChange={(e) => all(e.target.checked)} />
@@ -120,11 +137,58 @@ export function KeepOffline({ design }: { design: Design }) {
     }
   };
   return (
-    <button
+    <KeepButton
+      on={on}
+      busy={busy}
+      disabled={!!app.all || (!online && !app.build)}
+      title={app.all ? "All your designs are kept offline" : undefined}
       onClick={toggle}
+    />
+  );
+}
+
+/** Keep a catalog amp on this device, signed in or not. */
+export function KeepAmpOffline({ live }: { live: LiveAmp }) {
+  const supported = useSupported();
+  const app = useOfflineApp();
+  const online = useOnline();
+  const [busy, setBusy] = useState(false);
+  const slug = live.amp.slug;
+  const kept = app.amps?.[slug];
+  const on = kept !== undefined && !!app.build;
+
+  // This page is newer than the copy: update it.
+  useEffect(() => {
+    if (kept === undefined || kept >= live.revision || !navigator.onLine) return;
+    putAmp(live).catch(console.error);
+  }, [kept, live]);
+
+  if (!supported) return null;
+  const toggle = async () => {
+    setBusy(true);
+    try {
+      if (on) await dropAmp(slug);
+      else if (app.build || (await saveApp())) {
+        await putAmp(live);
+        if (!(await getAmpCopy(slug))) throw new Error("The copy wasn't saved");
+      } else window.alert(FAILED);
+    } catch (e) {
+      console.error(e);
+      window.alert("Couldn’t save that amp on this device.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <KeepButton on={on} busy={busy} disabled={!online && !app.build} onClick={toggle} />;
+}
+
+function KeepButton({ on, busy, disabled, title, onClick }: { on: boolean; busy: boolean; disabled: boolean; title?: string; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
       aria-pressed={on}
-      disabled={busy || !!app.all || (!online && !app.build)}
-      title={app.all ? "All your designs are kept offline" : on ? "Kept on this device. Click to stop." : "Keep a copy on this device, to view, edit and listen to without a connection"}
+      disabled={busy || disabled}
+      title={title ? title : on ? "Kept on this device. Click to stop." : "Keep a copy on this device, to view, edit and listen to without a connection"}
       className={`rounded-md border px-3 py-1 text-sm disabled:opacity-60 ${on ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "border-stone-300"}`}
     >
       {busy ? "Saving…" : on ? "✓ Offline" : "Keep offline"}

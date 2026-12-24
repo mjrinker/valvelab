@@ -1,6 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { LiveAmp } from "@/data/catalog";
+import { getAmpCopy } from "@/lib/offline/app";
+import { copyWithMods } from "@/lib/schematic/mods";
+import AmpView from "./AmpView";
 import DesignsPage from "@/app/designs/page";
 import DesignViewer from "./DesignViewer";
 import EditorLoader from "./EditorLoader";
@@ -15,7 +19,22 @@ export default function OfflineShell() {
   const [url, setUrl] = useState<URL | null>(null);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- this page is prerendered without knowing the address
   useEffect(() => setUrl(new URL(window.location.href)), []);
-  if (!url) return <p className="text-stone-500">Loading…</p>;
+  // The catalog amp the address is about: null if it isn't on this device.
+  const [amp, setAmp] = useState<LiveAmp | null | undefined>(undefined);
+  const slug = url && (/^\/amps\/([^/]+)\/?$/.exec(url.pathname)?.[1] ?? (url.pathname === "/editor" ? url.searchParams.get("from") : null));
+  useEffect(() => {
+    if (!slug) return;
+    getAmpCopy(slug)
+      .catch((e) => (console.error(e), null))
+      .then(setAmp);
+  }, [slug]);
+  if (!url || (slug && amp === undefined)) return <p className="text-stone-500">Loading…</p>;
+
+  if (amp && url.pathname === "/editor") {
+    const mods = (url.searchParams.get("mods") ?? "").split(",").filter(Boolean).map(Number).filter((n) => Number.isInteger(n) && n >= 0);
+    return <FreshEditor initial={copyWithMods(amp.amp.schematic, amp.amp.mods, mods)} basedOn={amp.amp.slug} initialName={`My ${amp.amp.name}`} />;
+  }
+  if (amp) return <AmpView live={amp} />;
 
   const design = /^\/designs\/([^/]+)\/?$/.exec(url.pathname)?.[1];
   if (design) return <DesignViewer id={decodeURIComponent(design)} />;
@@ -27,7 +46,7 @@ export default function OfflineShell() {
     <div className="space-y-4">
       {!["/designs", "/offline"].includes(url.pathname) && (
         <p className="max-w-4xl rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          {url.pathname === "/" ? "The catalog needs" : "That page needs"} a connection. Your designs are here:
+          {url.pathname === "/" ? "The full catalog needs a connection." : slug ? "That amp isn’t kept on this device, so it needs a connection." : "That page needs a connection."} What you’ve kept offline is here:
         </p>
       )}
       <DesignsPage />

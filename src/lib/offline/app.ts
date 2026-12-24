@@ -1,6 +1,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { newerAmps } from "@/app/actions/schematics";
+import type { LiveAmp } from "@/data/catalog";
 
 /**
  * The app itself, saved on this device: the pages in PAGES and every script, style,
@@ -9,6 +11,8 @@ import { useSyncExternalStore } from "react";
  */
 const PAGE_CACHE = "valvelab-offline-pages";
 const FILE_CACHE = "valvelab-offline-files";
+/** Catalog amps kept on this device, as JSON under their page's address */
+const AMP_CACHE = "valvelab-offline-amps";
 /** "/offline" stands in for My designs, any one design, and the editor (see OfflineShell). */
 const PAGES = ["/offline", "/compare", "/tools/bias", "/safety", "/settings"];
 const EXTRAS = ["/amp-live-worklet.js", "/logo.png", "/icon-192.png", "/icon-512.png", "/manifest.webmanifest"];
@@ -20,6 +24,10 @@ interface Saved {
   build?: string;
   /** Keep every account design on this device */
   all?: boolean;
+  /** Catalog amps kept on this device: slug → revision */
+  amps?: Record<string, number>;
+  /** When those were last checked for corrections */
+  ampsChecked?: number;
 }
 export type AppStatus = "off" | "saving" | "ready" | "failed";
 interface State extends Saved {
@@ -147,8 +155,39 @@ export async function refreshApp() {
 }
 
 export async function removeApp() {
-  write({ build: undefined, all: undefined, status: "off" });
+  write({ build: undefined, all: undefined, amps: undefined, ampsChecked: undefined, status: "off" });
   const reg = await navigator.serviceWorker.getRegistration("/");
   await reg?.unregister();
-  await Promise.all([caches.delete(PAGE_CACHE), caches.delete(FILE_CACHE)]);
+  await Promise.all([caches.delete(PAGE_CACHE), caches.delete(FILE_CACHE), caches.delete(AMP_CACHE)]);
+}
+
+/* ---------- catalog amps ---------- */
+
+export async function putAmp(live: LiveAmp) {
+  const cache = await caches.open(AMP_CACHE);
+  await cache.put(`/amps/${live.amp.slug}`, new Response(JSON.stringify(live), { headers: { "Content-Type": "application/json" } }));
+  write({ amps: { ...read().amps, [live.amp.slug]: live.revision } });
+}
+
+export async function dropAmp(slug: string) {
+  const { [slug]: gone, ...amps } = read().amps ?? {};
+  void gone;
+  write({ amps });
+  await (await caches.open(AMP_CACHE)).delete(`/amps/${slug}`);
+}
+
+/** The copy of a catalog amp on this device, if it was kept. */
+export async function getAmpCopy(slug: string): Promise<LiveAmp | null> {
+  if (!("caches" in window)) return null;
+  const r = await caches.match(`/amps/${encodeURIComponent(slug)}`, { cacheName: AMP_CACHE });
+  return r ? ((await r.json()) as LiveAmp) : null;
+}
+
+/** Once a day, pick up corrections made to the amps kept here. */
+export async function refreshAmps() {
+  const { amps = {}, ampsChecked = 0 } = read();
+  if (!Object.keys(amps).length || !navigator.onLine || Date.now() - ampsChecked < 86_400_000) return;
+  const newer = await newerAmps(amps);
+  for (const live of newer) if (read().amps?.[live.amp.slug] !== undefined) await putAmp(live);
+  write({ ampsChecked: Date.now() });
 }

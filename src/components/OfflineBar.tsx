@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { offlineReady, refreshApp } from "@/lib/offline/app";
+import { offlineReady, refreshAmps, refreshApp } from "@/lib/offline/app";
 import { useOnline } from "@/lib/offline/net";
 import { syncAll } from "@/lib/offline/store";
 import { useAuth } from "./AuthProvider";
@@ -19,7 +19,9 @@ export default function OfflineBar() {
       setReady(offlineReady());
       return;
     }
-    void refreshApp();
+    void refreshApp()
+      .then(refreshAmps)
+      .catch((e) => console.error("Could not update the offline copies", e));
   }, [online]);
 
   useEffect(() => {
@@ -37,7 +39,7 @@ export default function OfflineBar() {
     <div role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-center text-sm text-amber-900">
       You’re offline.{" "}
       {ready
-        ? `Designs you’ve made available offline still work, and changes are saved on this device${id ? " until they can go to your account" : ""}.`
+        ? `Designs and amps you’ve made available offline still work, and design changes are saved on this device${id ? " until they can go to your account" : ""}.`
         : "Pages you haven’t opened yet won’t load until you’re back online."}
     </div>
   );

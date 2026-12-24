@@ -10,7 +10,7 @@ import { symbolFor } from "@/lib/schematic/symbols";
 import { localDesignStore, type Design } from "@/lib/designs";
 import { usePrefs } from "@/lib/prefs";
 import { CATALOG_INDEX } from "@/data/catalog-client";
-import { catalogSchematic } from "@/app/actions/schematics";
+import { loadCatalogSchematic } from "@/lib/offline/catalog";
 import { useDesignStore } from "./AuthProvider";
 import SchematicCanvas, { type Target } from "./SchematicCanvas";
 
@@ -33,7 +33,7 @@ function useSource(key: SourceKey, files: Named[]): Loaded {
     let active = true;
     (async (): Promise<Loaded> => {
       if (kind === "amp") {
-        const r = await catalogSchematic(id);
+        const r = await loadCatalogSchematic(id);
         return r ? { status: "ok", ...r } : { status: "missing" };
       }
       const d = (await store.get(id)) ?? (store.kind === "account" ? await localDesignStore.get(id) : undefined);

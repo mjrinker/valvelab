@@ -5,29 +5,37 @@
  */
 const PAGES = "valvelab-offline-pages";
 const FILES = "valvelab-offline-files";
+const AMPS = "valvelab-offline-amps";
 const SHELL = "/offline";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
 /** Pages the offline shell can show in full, so a slow network can be given up on */
-const inShell = (url) => /^\/designs(\/|$)/.test(url.pathname) || (url.pathname === "/editor" && !url.searchParams.has("from"));
+async function inShell(url) {
+  if (/^\/designs(\/|$)/.test(url.pathname)) return true;
+  const editor = url.pathname === "/editor";
+  const from = url.searchParams.get("from");
+  if (editor && !from) return true;
+  const amp = editor ? `/amps/${from}` : url.pathname;
+  return amp.startsWith("/amps/") && !!(await caches.match(amp, { cacheName: AMPS }));
+}
 
 async function cachedPage(url) {
   const pages = await caches.open(PAGES);
-  return (inShell(url) ? undefined : await pages.match(url.pathname)) ?? (await pages.match(SHELL));
+  return (await pages.match(url.pathname)) ?? (await pages.match(SHELL));
 }
 
 async function navigate(request, url) {
   const network = fetch(request);
+  network.catch(() => {}); // handled below
   try {
-    if (!inShell(url)) return await network;
+    if (!(await inShell(url))) return await network;
     let timer;
     const slow = new Promise((resolve) => (timer = setTimeout(resolve, 6000)));
     const first = await Promise.race([network, slow]);
     clearTimeout(timer);
     if (first) return first;
-    network.catch(() => {});
     return (await cachedPage(url)) ?? (await network);
   } catch (e) {
     const page = await cachedPage(url);
