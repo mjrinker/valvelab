@@ -7,7 +7,7 @@ Work for the nightly agent runs (1am–5am). Take items from the top. When one i
   - fender-champ-aa764, fender-vibro-champ-aa764, fender-vibro-champ-ab764
   - fender-concert-aa763, fender-concert-6g12, fender-concert-6g12a
   - fender-bassman-6g6a, fender-bassman-6g6b (very clear layout), fender-bassman-aa864, fender-bassman-aa165, fender-bassman-ab165, fender-bassman-aa371
-  - fender-bandmaster-5e7, fender-bandmaster-5d7 (very clear redrawn layout), fender-bandmaster-6g7
+  - fender-bandmaster-5e7, fender-bandmaster-5d7 (very clear redrawn layout), fender-bandmaster-6g7, fender-bandmaster-6g7a
   - fender-princeton-6g2, fender-princeton-aa964
   - fender-deluxe-6g3, fender-deluxe-reverb-ab763, fender-deluxe-ab763
   - fender-princeton-reverb-aa1164 (dense, blurry layout in BFRev1; the AA1164 SFRev2.pdf page 2 layout is much sharper), fender-tremolux-6g9 (rotated, low-res layout)
@@ -31,7 +31,7 @@ Work for the nightly agent runs (1am–5am). Take items from the top. When one i
 - Bassman: all documents in the folder done (5B6, 5E6, 5E6-A, 5F6, 5F6-A, 6G6, 6G6-A, 6G6-B, AA864, AA165, AB165, AA270 (no layout page), AA371; 6G6 onwards schematic only).
 
 ## Fender, wave 2
-- Bandmaster: continue from 6G7-A Blonde (done so far: 5D7, 5E7, 6G7; schematic only)
+- Bandmaster: continue from AB763 BF (done so far: 5D7, 5E7, 6G7, 6G7-A; schematic only)
 - Vibrasonic
 - Pro
 - Super
