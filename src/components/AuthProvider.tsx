@@ -2,6 +2,7 @@
 
 import { useSyncPrefs } from "@/lib/prefs";
 import { isNetworkError } from "@/lib/offline/net";
+import { forgetPresets, syncPresets, waitingPresets } from "@/lib/sim/saved";
 import { clearCopies, storeFor, syncPending } from "@/lib/offline/store";
 import { listCopies } from "@/lib/offline/copies";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
@@ -115,14 +116,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     if (user) {
       if (!navigator.onLine) return window.alert("You’re offline. Connect to the internet to sign out.");
-      await syncPending(user.id).catch(console.error);
+      await Promise.all([syncPending(user.id).catch(console.error), syncPresets(user.id)]);
       const waiting = (await listCopies(user.id).catch(() => [])).filter((c) => c.dirty);
-      if (waiting.length && !window.confirm(`These designs have changes that haven’t reached your account: ${waiting.map((c) => c.design.name).join(", ")}. Sign out and lose those changes?`)) return;
+      const names = [...waiting.map((c) => c.design.name), ...waitingPresets()];
+      if (names.length && !window.confirm(`These have changes that haven’t reached your account: ${names.join(", ")}. Sign out and lose those changes?`)) return;
     }
     const { error } = (await getSupabase()?.auth.signOut()) ?? {};
     if (error && isNetworkError(error)) return window.alert("Couldn’t sign out. Check your connection and try again.");
     // Whoever uses this device next shouldn't find them.
     if (user) await clearCopies(user.id, true).catch(console.error);
+    forgetPresets();
     remember(null);
     setUser(null);
   }, [user]);

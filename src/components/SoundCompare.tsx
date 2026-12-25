@@ -10,8 +10,10 @@ import { loudness, peakOf } from "@/lib/sim/dsp";
 import { cabName, DEFAULT_CAB, originalCab, type Cab } from "@/lib/sim/speakers";
 import { FS, LEVELS, session, wavUrl, type Clip, type Slot } from "@/lib/sim/session";
 import type { SimMessage, SimRequest } from "@/lib/sim/sim.worker";
+import { describeFit, fitPreset, makePreset, type SavedPreset } from "@/lib/sim/saved";
 import GuitarClip from "./GuitarClip";
 import Knob from "./Knob";
+import SavedSettings from "./SavedSettings";
 import SpeakerPicker from "./SpeakerPicker";
 import SwitchPlayer, { type Track } from "./SwitchPlayer";
 import { SourcePicker, useDesignList, useSources, type Loaded, type Named } from "./sources";
@@ -143,6 +145,22 @@ export default function SoundCompare() {
     for (const s of group) for (const r of rolesOf(slots.indexOf(s))) if (r.shared && !(r.key in values)) values[r.key] = valueOf(s, r);
     const cab = cabOf(group[0], sources[slots.indexOf(group[0])]);
     setSlots(slots.map((s) => (group.includes(s) ? { ...s, mirror: true, values: { ...s.values, ...values }, cab } : s)));
+  };
+
+  const load = (slot: Slot, i: number, { name, data }: SavedPreset) => {
+    const a = amps[i];
+    if (!a || "error" in a) return "";
+    const fit = fitPreset(data, a.roles, slot.key);
+    const all = Object.fromEntries(fit.set.map((x) => [x.role.key, x.value]));
+    const shared = Object.fromEntries(fit.set.filter((x) => x.role.shared).map((x) => [x.role.key, x.value]));
+    const input = fit.same && a.circuit.inputs.some((x) => x.id === data.input) ? data.input : slot.input;
+    // Mirrored amps follow in what they share, as if the knobs had been turned.
+    patchGroup(slot, (s) =>
+      s.uid === slot.uid
+        ? { values: { ...s.values, ...all }, cab: data.cab, input, matched: fit.same ? data.matched : s.matched }
+        : { values: { ...s.values, ...shared }, cab: data.cab },
+    );
+    return describeFit(name, fit);
   };
 
   const choose = (slot: Slot, key: string) =>
@@ -310,6 +328,8 @@ export default function SoundCompare() {
                 onValue={(x, v) => setValue(s, x, v)}
                 onCab={(cab) => patchGroup(s, () => ({ cab }))}
                 onPatch={(p) => patch(s.uid, p)}
+                onLoad={(p) => load(s, i, p)}
+                title={names[i]}
                 onRemove={slots.length > 2 ? () => remove(s.uid) : undefined}
               >
                 {run && "pct" in run && (
@@ -407,6 +427,8 @@ function AmpCard({
   onValue,
   onCab,
   onPatch,
+  onLoad,
+  title,
   onRemove,
   children,
 }: {
@@ -423,6 +445,9 @@ function AmpCard({
   onValue: (r: ControlRole, v: number | boolean) => void;
   onCab: (c: Cab) => void;
   onPatch: (p: Partial<Slot>) => void;
+  onLoad: (p: SavedPreset) => string;
+  /** The amp and its mods */
+  title: string;
   onRemove?: () => void;
   children: React.ReactNode;
 }) {
@@ -470,6 +495,12 @@ function AmpCard({
       {amp && "error" in amp && <p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-sm text-amber-900">This schematic can’t be simulated yet: {amp.error}</p>}
       {ok && (
         <>
+          <SavedSettings
+            key={slot.key}
+            suggest={title.slice(0, 190)}
+            make={() => makePreset(ok.roles, (r) => valueOf(slot, r), { source: slot.key.startsWith("file:") ? undefined : slot.key, amp: title, cab, input: ok.circuit.input.id, matched: slot.matched })}
+            onLoad={onLoad}
+          />
           {ok.circuit.inputs.length > 1 && (
             <label className="flex items-center gap-2 text-sm">
               <span className="w-28 shrink-0 text-stone-600">Input</span>

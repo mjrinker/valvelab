@@ -5,12 +5,14 @@ import Link from "next/link";
 import type { Schematic } from "@/lib/schematic/types";
 import { buildCircuit, toSpice, type SimSettings } from "@/lib/sim/netlist";
 import { peakOf } from "@/lib/sim/dsp";
-import { controlRoles } from "@/lib/sim/controls";
+import { controlRoles, type ControlRole } from "@/lib/sim/controls";
+import { describeFit, fitPreset, makePreset, type SavedPreset } from "@/lib/sim/saved";
 import { FS, LEVELS, session, wavUrl, type Clip } from "@/lib/sim/session";
 import { DEFAULT_CAB, originalCab, type Cab } from "@/lib/sim/speakers";
 import AmpLive from "./AmpLive";
 import GuitarClip from "./GuitarClip";
 import Knob from "./Knob";
+import SavedSettings from "./SavedSettings";
 import SpeakerPicker from "./SpeakerPicker";
 import type { SimMessage, SimRequest } from "@/lib/sim/sim.worker";
 
@@ -132,10 +134,24 @@ export default function AmpListen({
     setStatus({ s: "idle" });
   };
 
+  const rolesNow = () => controlRoles(schematic, c, input || c.input.id);
+  const valueOf = (r: ControlRole) => (r.control.kind === "pot" ? (knobs[r.control.id] ?? 5) : (switches[r.control.id] ?? true));
+  const load = ({ name: title, data }: SavedPreset) => {
+    const sameInput = !!compareKey && data.source === compareKey && c.inputs.some((i) => i.id === data.input) ? data.input : undefined;
+    const fit = fitPreset(data, controlRoles(schematic, c, sameInput ?? (input || c.input.id)), compareKey);
+    const at = (pot: boolean) => Object.fromEntries(fit.set.filter((x) => (x.role.control.kind === "pot") === pot).map((x) => [x.role.control.id, x.value]));
+    setKnobs((k) => ({ ...k, ...(at(true) as Record<string, number>) }));
+    setSwitches((k) => ({ ...k, ...(at(false) as Record<string, boolean>) }));
+    setCab(data.cab);
+    if (sameInput) setInput(sameInput);
+    if (fit.same) setMatched(!!data.matched);
+    return describeFit(title, fit);
+  };
+
   /** Takes this amp, as it's set now, to the comparison page. */
   const toCompare = () => {
     if (!compareKey) return;
-    const values = Object.fromEntries(controlRoles(schematic, c, input || c.input.id).map((r) => [r.key, r.control.kind === "pot" ? (knobs[r.control.id] ?? 5) : (switches[r.control.id] ?? true)]));
+    const values = Object.fromEntries(rolesNow().map((r) => [r.key, valueOf(r)]));
     session.slots = [
       { uid: 1, key: compareKey, mirror: false, values, cab, input: input || undefined, matched, mods: Object.fromEntries((mods ?? []).map((m) => [m, true])) },
       { uid: 2, key: "", mirror: false, values: {}, mods: {} },
@@ -163,6 +179,11 @@ export default function AmpListen({
 
         <fieldset disabled={playing} className="space-y-3 disabled:opacity-60">
           <h3 className="font-bold">2. Settings{playing ? " (fixed while playing live)" : ""}</h3>
+          <SavedSettings
+            suggest={[name, ...(mods ?? [])].join(" + ").slice(0, 190)}
+            make={() => makePreset(rolesNow(), valueOf, { source: compareKey, amp: [name, ...(mods ?? [])].join(" + "), cab, input: input || c.input.id, matched })}
+            onLoad={load}
+          />
           {c.inputs.length > 1 && (
             <label className="flex items-center gap-2 text-sm">
               <span className="w-28 text-stone-600">Input</span>
