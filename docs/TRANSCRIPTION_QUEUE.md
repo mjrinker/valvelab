@@ -10,6 +10,7 @@ Work for the nightly agent runs (1am–5am). Take items from the top. When one i
   - fender-bandmaster-5e7, fender-bandmaster-5d7 (very clear redrawn layout), fender-bandmaster-6g7, fender-bandmaster-6g7a, fender-bandmaster-ab763, fender-bandmaster-aa763, fender-bandmaster-reverb-aa1069
   - fender-princeton-6g2, fender-princeton-aa964
   - fender-deluxe-6g3, fender-deluxe-reverb-ab763, fender-deluxe-ab763
+  - fender-vibrasonic-5g13
   - fender-princeton-reverb-aa1164 (dense, blurry layout in BFRev1; the AA1164 SFRev2.pdf page 2 layout is much sharper), fender-tremolux-6g9 (rotated, low-res layout)
 - Older entries still marked `verification: "draft"`: change to `"needs-review"` (cosmetic; both mean the same).
 - **Mod circuit changes (backfill)**: give each existing entry's clear circuit mods a `patch` so they can be
