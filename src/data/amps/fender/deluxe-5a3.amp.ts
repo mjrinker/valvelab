@@ -157,7 +157,7 @@ const parts: Part[] = [
   nl("NB1a", 1310, 300, 180, "B+1"),
   gnd("G20", 1470, 330),
   gnd("G21", 1690, 350),
-  p("speaker", "SPK", 1720, 310, 0, { ref: "SPK", value: "Speaker", role: "Speaker, wired straight to the OT secondary (no speaker jacks on the 5B3 schematic)." }),
+  p("speaker", "SPK", 1720, 310, 0, { ref: "SPK", value: "Speaker", role: "Speaker, wired straight to the OT secondary (no speaker jacks on the schematic)." }),
   
   /* ---- Mains ---- */
   p("block", "AC", 80, 880, 0, {
@@ -377,15 +377,14 @@ const entry: AmpEntry = {
   family: "Deluxe",
   code: "5A3",
   years: "1951–1952",
-  era: "Wide-panel tweed",
+  era: "TV-front tweed",
   summary:
-    "The first wide-panel tweed Deluxe: three inputs on two channels, two volumes and a tone, a grid-leak biased 6SC7 preamp, a 6SL7 gain stage and paraphase inverter, and two cathode-biased 6V6s with no negative feedback.",
+    "The TV-front tweed Deluxe: three inputs on two channels, two volumes and a tone, a grid-leak biased 6SC7 preamp, a 6SL7 gain stage and paraphase inverter, and two cathode-biased 6V6s with no negative feedback.",
   verification: "needs-review",
   verificationNote:
     "Transcribed from a document marked \"This is not an original schematic\": a reconstruction, not a Fender drawing. It has no tube pin numbers: the 6SC7 and 6SL7 pins shown are the standard pinouts. The drawing gives no voltages and has no layout page. Fender doesn't mark resistor wattages: the ratings shown are recommendations. Check every value against the source before ordering parts.",
   sources: [
-    { file: "Amps1/Fender/Deluxe/5B3 TV2,WPTw1.pdf", pages: "1", contains: ["schematic"] },
-    { file: "Amps1/Fender/Deluxe/5B3 TV2,WPTw1.pdf", pages: "2", contains: ["voltages"] },
+    { file: "Amps1/Fender/Deluxe/5A3 TV1.pdf", pages: "1", contains: ["schematic"] },
   ],
   specs: {
     power: "≈ 15W",
