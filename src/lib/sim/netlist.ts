@@ -71,7 +71,7 @@ export interface SimCircuit {
   elements: Element[];
   supplies: SupplyDef[];
   /** Nodes driven by the input signal */
-  input: { node: string; ref: string; label: string };
+  input: { id: string; node: string; ref: string; label: string };
   inputs: { id: string; label: string }[];
   output: { plus: string; minus: string; ref: string };
   controls: SimControl[];
@@ -376,9 +376,13 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
 
   /* ---------- Input ---------- */
   const inputJacks = parts.filter((p) => (p.kind === "jack" || p.kind === "jacksw") && !removed.has(p.id) && !isOutputJack(p) && !NOT_INPUT.test(`${p.value ?? ""} ${panelLabel(p) ?? ""}`));
-  const jackLabel = (p: Part) => panelLabel(p) || p.value || p.ref || p.id;
+  const plainJackLabel = (p: Part) => panelLabel(p) || p.value || p.ref || p.id;
+  const jackLabel = (p: Part) => {
+    const l = plainJackLabel(p);
+    return p.ref && p.ref !== l && inputJacks.filter((q) => plainJackLabel(q) === l).length > 1 ? `${l} (${p.ref})` : l;
+  };
   const inputs = inputJacks.map((p) => ({ id: p.id, label: jackLabel(p) }));
-  const preferred = inputJacks.find((p) => p.id === settings.input) ?? inputJacks.find((p) => /\b(1|i|hi|high)\b/i.test(jackLabel(p))) ?? inputJacks[0];
+  const preferred = inputJacks.find((p) => p.id === settings.input) ?? inputJacks.find((p) => /\b(1|i|hi|high)\b/i.test(plainJackLabel(p))) ?? inputJacks[0];
   if (!preferred) throw new Error("This schematic has no input jack to plug into.");
 
   /* ---------- Elements ---------- */
@@ -628,7 +632,7 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
   }
 
   /* ---------- Input source ---------- */
-  const input = { node: pn(preferred, "T"), ref: pn(preferred, "S"), label: jackLabel(preferred) };
+  const input = { id: preferred.id, node: pn(preferred, "T"), ref: pn(preferred, "S"), label: jackLabel(preferred) };
 
   const blocks = parts.filter((p) => p.kind === "block" && !removed.has(p.id) && !tappedPot(p));
   if (blocks.length) warnings.push(`Not simulated: ${blocks.map((b) => b.value || b.ref || b.id).join(", ")}.`);

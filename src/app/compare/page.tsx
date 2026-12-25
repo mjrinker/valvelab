@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import CompareTabs from "@/components/CompareTabs";
 import CompareView from "@/components/CompareView";
 
 export const metadata: Metadata = {
@@ -10,6 +11,7 @@ export const metadata: Metadata = {
 export default function ComparePage() {
   return (
     <div className="space-y-4">
+      <CompareTabs on="schematics" />
       <div>
         <h1 className="text-3xl font-black tracking-tight">Compare schematics</h1>
         <p className="mt-1 max-w-3xl text-sm text-stone-600">

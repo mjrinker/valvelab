@@ -1,47 +1,24 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import type { Schematic } from "@/lib/schematic/types";
-import { buildCircuit, toSpice, type SimControl, type SimSettings } from "@/lib/sim/netlist";
-import { encodeWav, peakOf } from "@/lib/sim/dsp";
-import { testRiff } from "@/lib/sim/test-signal";
+import { buildCircuit, toSpice, type SimSettings } from "@/lib/sim/netlist";
+import { peakOf } from "@/lib/sim/dsp";
+import { controlRoles } from "@/lib/sim/controls";
+import { FS, LEVELS, session, wavUrl, type Clip } from "@/lib/sim/session";
 import { DEFAULT_CAB, originalCab, type Cab } from "@/lib/sim/speakers";
 import AmpLive from "./AmpLive";
+import GuitarClip from "./GuitarClip";
+import Knob from "./Knob";
 import SpeakerPicker from "./SpeakerPicker";
 import type { SimMessage, SimRequest } from "@/lib/sim/sim.worker";
 
-const FS = 48000;
-const MAX_SECONDS = 20;
-const LEVELS = [
-  { label: "Low (vintage single coils)", volts: 0.3 },
-  { label: "Medium", volts: 0.6 },
-  { label: "Hot (humbuckers)", volts: 1.2 },
-];
-
-type Clip = { samples: Float32Array; label: string; trimmed: boolean };
 type Status =
   | { s: "idle" }
   | { s: "rendering"; pct: number; started: number }
   | { s: "done"; url: string; key: string; cut: number; seconds: number; peakVolts: number; problems: string[]; warnings: string[]; supplies: { name: string; volts: number; target?: number }[] }
   | { s: "error"; message: string };
-
-/** Decodes any audio file the browser can play to mono at 48 kHz. */
-async function decode(buf: ArrayBuffer): Promise<Float32Array> {
-  const ctx = new AudioContext();
-  try {
-    const audio = await ctx.decodeAudioData(buf);
-    const off = new OfflineAudioContext(1, Math.ceil(audio.duration * FS), FS);
-    const src = off.createBufferSource();
-    src.buffer = audio;
-    src.connect(off.destination); // mixes the channels down to mono
-    src.start();
-    return (await off.startRendering()).getChannelData(0);
-  } finally {
-    void ctx.close();
-  }
-}
-
-const wavUrl = (x: Float32Array) => URL.createObjectURL(new Blob([encodeWav(x, FS)], { type: "audio/wav" }));
 
 /**
  * "Listen" tab: plays a guitar recording through the schematic, simulated part by
@@ -54,6 +31,8 @@ export default function AmpListen({
   slug,
   stockTubes,
   live = false,
+  compareKey,
+  mods,
 }: {
   schematic: Schematic;
   name: string;
@@ -63,6 +42,10 @@ export default function AmpListen({
   stockTubes?: string;
   /** Offer playing live (only for amps light enough to run in real time) */
   live?: boolean;
+  /** What the comparison page calls this: "amp:<slug>" or "design:<id>" */
+  compareKey?: string;
+  /** Titles of the catalog mods switched on */
+  mods?: string[];
 }) {
   const probe = useMemo(() => {
     try {
@@ -71,8 +54,7 @@ export default function AmpListen({
       return { error: e instanceof Error ? e.message : String(e) };
     }
   }, [schematic, stockTubes]);
-  const [clip, setClip] = useState<Clip | null>(null);
-  const [dryUrl, setDryUrl] = useState<string | null>(null);
+  const [clip, setClip] = useState<Clip | null>(session.clip);
   const [knobs, setKnobs] = useState<Record<string, number>>({});
   const [switches, setSwitches] = useState<Record<string, boolean>>({});
   const [input, setInput] = useState<string>("");
@@ -84,8 +66,7 @@ export default function AmpListen({
   const [even, setEven] = useState(false);
   const [matched, setMatched] = useState(false);
   const [status, setStatus] = useState<Status>({ s: "idle" });
-  const [recording, setRecording] = useState<MediaRecorder | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
   const worker = useRef<Worker | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -97,7 +78,6 @@ export default function AmpListen({
     const t = setInterval(() => setElapsed(Math.round((Date.now() - renderStart) / 1000)), 500);
     return () => clearInterval(t);
   }, [renderStart]);
-  useEffect(() => () => void (dryUrl && URL.revokeObjectURL(dryUrl)), [dryUrl]);
   useEffect(() => () => void (status.s === "done" && URL.revokeObjectURL(status.url)), [status]);
 
   if ("error" in probe) {
@@ -108,51 +88,9 @@ export default function AmpListen({
   /** What a render depends on, to tell when the one on screen is out of date */
   const key = JSON.stringify([settings, level, cabinet, quick, even]);
 
-  const takeClip = (samples: Float32Array, label: string) => {
-    const max = MAX_SECONDS * FS;
-    const trimmed = samples.length > max;
-    const s = trimmed ? samples.slice(0, max) : samples;
-    setClip({ samples: s, label, trimmed });
-    setDryUrl(wavUrl(s));
+  const takeClip = (x: Clip) => {
+    setClip(x);
     setStatus({ s: "idle" });
-    setLoadError(null);
-  };
-
-  const onFile = async (f: File | undefined) => {
-    if (!f) return;
-    try {
-      takeClip(await decode(await f.arrayBuffer()), f.name);
-    } catch {
-      setLoadError("Couldn’t read that file. Try a WAV, MP3 or M4A recording.");
-    }
-  };
-
-  const record = async () => {
-    if (recording) {
-      recording.stop();
-      return;
-    }
-    try {
-      // Effects meant for voice calls would change the guitar's sound, so switch them off.
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-      const rec = new MediaRecorder(stream);
-      const chunks: Blob[] = [];
-      rec.ondataavailable = (e) => chunks.push(e.data);
-      rec.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        setRecording(null);
-        try {
-          takeClip(await decode(await new Blob(chunks, { type: rec.mimeType }).arrayBuffer()), "Your recording");
-        } catch {
-          setLoadError("Couldn’t read the recording.");
-        }
-      };
-      rec.start();
-      setRecording(rec);
-      setTimeout(() => rec.state === "recording" && rec.stop(), MAX_SECONDS * 1000);
-    } catch {
-      setLoadError("No microphone or audio interface access. Check the browser’s permission for this site.");
-    }
   };
 
   const render = () => {
@@ -194,6 +132,17 @@ export default function AmpListen({
     setStatus({ s: "idle" });
   };
 
+  /** Takes this amp, as it's set now, to the comparison page. */
+  const toCompare = () => {
+    if (!compareKey) return;
+    const values = Object.fromEntries(controlRoles(schematic, c, input || c.input.id).map((r) => [r.key, r.control.kind === "pot" ? (knobs[r.control.id] ?? 5) : (switches[r.control.id] ?? true)]));
+    session.slots = [
+      { uid: 1, key: compareKey, mirror: false, values, cab, input: input || undefined, matched, mods: Object.fromEntries((mods ?? []).map((m) => [m, true])) },
+      { uid: 2, key: "", mirror: false, values: {}, mods: {} },
+    ];
+    Object.assign(session, { level, cabinet, quick, sent: true });
+  };
+
   const downloadSpice = () => {
     const text = toSpice(buildCircuit(schematic, settings), { title: name });
     const a = document.createElement("a");
@@ -210,44 +159,14 @@ export default function AmpListen({
   return (
     <div className="grid max-w-5xl gap-6 lg:grid-cols-[1fr_20rem]">
       <div className="space-y-5">
-        <section className="space-y-2">
-          <h3 className="font-bold">1. Guitar</h3>
-          <p className="text-sm text-stone-600">
-            Use a clean recording straight from the guitar (a DI track, no amp or effects), up to {MAX_SECONDS} seconds. With an audio interface such as a Line 6 UX2, plug
-            the guitar into its instrument input and record here or in your DAW.
-          </p>
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <label className="cursor-pointer rounded-md border border-stone-300 bg-white px-3 py-1.5 font-medium hover:border-stone-400">
-              Upload…
-              <input type="file" accept="audio/*,.wav" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} disabled={busy} />
-            </label>
-            <button onClick={record} disabled={busy} className={`rounded-md border px-3 py-1.5 font-medium ${recording ? "border-red-500 bg-red-50 text-red-700" : "border-stone-300 bg-white hover:border-stone-400"}`}>
-              {recording ? "■ Stop recording" : "● Record"}
-            </button>
-            <button onClick={() => takeClip(testRiff(FS), "Sample riff")} disabled={busy} className="rounded-md border border-stone-300 bg-white px-3 py-1.5 font-medium hover:border-stone-400">
-              Use a sample riff
-            </button>
-          </div>
-          {loadError && <p className="text-sm text-red-700">{loadError}</p>}
-          {clip && dryUrl && (
-            <div className="text-sm">
-              <div>
-                <strong>Your guitar, no amp</strong>{" "}
-                <span className="text-stone-500">
-                  {clip.label}, {(clip.samples.length / FS).toFixed(1)}s{clip.trimmed ? ` (first ${MAX_SECONDS}s)` : ""}. To hear the {name}, use step 3.
-                </span>
-              </div>
-              <audio controls src={dryUrl} className="mt-1 w-full" />
-            </div>
-          )}
-        </section>
+        <GuitarClip clip={clip} onClip={takeClip} busy={busy} recording={recording} onRecording={setRecording} hint={`To hear the ${name}, use step 3.`} />
 
         <fieldset disabled={playing} className="space-y-3 disabled:opacity-60">
           <h3 className="font-bold">2. Settings{playing ? " (fixed while playing live)" : ""}</h3>
           {c.inputs.length > 1 && (
             <label className="flex items-center gap-2 text-sm">
               <span className="w-28 text-stone-600">Input</span>
-              <select value={input || c.inputs.find((i) => i.label === c.input.label)?.id} onChange={(e) => setInput(e.target.value)} className="rounded border border-stone-300 bg-white px-2 py-1">
+              <select value={input || c.input.id} onChange={(e) => setInput(e.target.value)} className="rounded border border-stone-300 bg-white px-2 py-1">
                 {c.inputs.map((i) => (
                   <option key={i.id} value={i.id}>
                     {i.label}
@@ -269,7 +188,7 @@ export default function AmpListen({
           {pots.length > 0 && (
             <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
               {pots.map((p) => (
-                <Knob key={p.id} control={p} value={knobs[p.id] ?? 5} onChange={(v) => setKnobs((k) => ({ ...k, [p.id]: v }))} />
+                <Knob key={p.id} label={p.label} value={knobs[p.id] ?? 5} onChange={(v) => setKnobs((k) => ({ ...k, [p.id]: v }))} />
               ))}
             </div>
           )}
@@ -325,6 +244,15 @@ export default function AmpListen({
               </button>
             )}
             {!clip && !busy && <span className="text-sm text-stone-600">Load a recording in step 1 first (the sample riff is quickest).</span>}
+            {compareKey && (
+              <Link
+                href={`/compare/sound?amps=${encodeURIComponent(compareKey)}`}
+                onClick={toCompare}
+                className="rounded-md border border-stone-300 bg-white px-4 py-2 text-sm font-semibold hover:border-stone-400"
+              >
+                Compare with other amps
+              </Link>
+            )}
             <button onClick={downloadSpice} className="text-sm text-stone-500 underline hover:text-stone-800">
               Download the SPICE netlist
             </button>
@@ -377,7 +305,7 @@ export default function AmpListen({
         </section>
 
         {live && (
-          <AmpLive schematic={schematic} settings={settings} cabinet={cabinet} name={name} disabled={busy || !!recording} onActive={setPlaying} />
+          <AmpLive schematic={schematic} settings={settings} cabinet={cabinet} name={name} disabled={busy || recording} onActive={setPlaying} />
         )}
       </div>
       <aside className="space-y-2 rounded-lg border border-stone-200 bg-white p-4 text-sm text-stone-600">
@@ -400,17 +328,5 @@ export default function AmpListen({
         <p>Rendering takes from a fraction of a second to about a second per second of audio, depending on the amp.</p>
       </aside>
     </div>
-  );
-}
-
-function Knob({ control, value, onChange }: { control: SimControl; value: number; onChange: (v: number) => void }) {
-  return (
-    <label className="flex items-center gap-2 text-sm">
-      <span className="w-28 truncate text-stone-600" title={control.label}>
-        {control.label}
-      </span>
-      <input type="range" min={0} max={10} step={0.5} value={value} onChange={(e) => onChange(Number(e.target.value))} className="flex-1 accent-amber-600" />
-      <span className="w-8 text-right tabular-nums">{value}</span>
-    </label>
   );
 }

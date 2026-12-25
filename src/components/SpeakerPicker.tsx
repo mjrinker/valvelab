@@ -6,12 +6,12 @@ const SIZES = [...new Set(SPEAKERS.map((s) => s.size))];
 const same = (a: Cab, b: Cab) => a.back === b.back && [...a.speakers].sort().join() === [...b.speakers].sort().join();
 
 /** How many speakers, which one in each position, and an open or closed back. */
-export default function SpeakerPicker({ cab, original, onChange }: { cab: Cab; original: { cab: Cab; sure: boolean } | null; onChange: (c: Cab) => void }) {
+export default function SpeakerPicker({ cab, original, onChange, narrow = false }: { cab: Cab; original: { cab: Cab; sure: boolean } | null; onChange: (c: Cab) => void; narrow?: boolean }) {
   const setCount = (n: number) => onChange({ ...cab, speakers: Array.from({ length: n }, (_, i) => cab.speakers[i] ?? cab.speakers[cab.speakers.length - 1]) });
   const setOne = (i: number, id: string) => onChange({ ...cab, speakers: cab.speakers.map((s, k) => (k === i ? id : s)) });
   const box = "rounded border border-stone-300 bg-white px-2 py-1";
   return (
-    <div className="space-y-2 rounded-lg border border-stone-200 p-3 text-sm">
+    <div className={`space-y-2 text-sm ${narrow ? "pt-2" : "rounded-lg border border-stone-200 p-3"}`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <label className="flex items-center gap-2">
           <span className="font-semibold">Speakers</span>
@@ -31,7 +31,7 @@ export default function SpeakerPicker({ cab, original, onChange }: { cab: Cab; o
           </select>
         </label>
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className={`grid gap-2 ${narrow ? "" : "sm:grid-cols-2"}`}>
         {cab.speakers.map((id, i) => (
           <label key={i} className="flex min-w-0 items-center gap-2">
             <span className="w-4 shrink-0 text-right text-stone-500">{i + 1}</span>

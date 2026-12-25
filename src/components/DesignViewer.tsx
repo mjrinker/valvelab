@@ -61,7 +61,7 @@ export default function DesignViewer({ id }: { id: string }) {
       {tab === "Schematic" ? (
         <SchematicViewer schematic={d.schematic} editHref={`/editor?id=${d.id}`} editLabel="Edit" />
       ) : tab === "Listen" ? (
-        <AmpListen schematic={d.schematic} name={d.name} slug={d.basedOn} stockTubes={base?.powerTubes} />
+        <AmpListen schematic={d.schematic} name={d.name} slug={d.basedOn} stockTubes={base?.powerTubes} compareKey={`design:${d.id}`} />
       ) : (
         <div className="max-w-5xl">
           <BomTable schematic={d.schematic} />

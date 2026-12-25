@@ -130,6 +130,21 @@ export function peakOf(x: Float32Array): number {
   return p;
 }
 
+/** Average level, ignoring the low bass (which the ear hardly counts) and the silences. */
+export function loudness(x: Float32Array, fs: number): number {
+  const y = filter(x, [biquad("hp", 100, 0.7, fs)]);
+  const n = Math.round(fs * 0.05);
+  const blocks: number[] = [];
+  for (let i = 0; i + n <= y.length; i += n) {
+    let e = 0;
+    for (let k = i; k < i + n; k++) e += y[k] * y[k];
+    blocks.push(e / n);
+  }
+  const gate = Math.max(0, ...blocks) / 1000;
+  const loud = blocks.filter((e) => e > gate);
+  return loud.length ? Math.sqrt(loud.reduce((a, b) => a + b, 0) / loud.length) : 0;
+}
+
 /** Scales to a peak of -1 dBFS. */
 export function normalize(x: Float32Array): Float32Array {
   const p = peakOf(x);

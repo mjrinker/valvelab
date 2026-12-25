@@ -93,3 +93,12 @@ export type Verification = "needs-review" | "verified" | "draft";
 export function reviewStatus(v: Verification): "needs-review" | "verified" {
   return v === "verified" ? "verified" : "needs-review";
 }
+
+/** A catalog amp's stock circuit and what can be done to it, for the editor and comparing */
+export interface CatalogSchematic {
+  name: string;
+  schematic: Schematic;
+  stockTubes: string;
+  /** Its mods that can be switched on */
+  mods: SchematicMod[];
+}

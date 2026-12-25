@@ -14,7 +14,7 @@ const FILE_CACHE = "valvelab-offline-files";
 /** Catalog amps kept on this device, as JSON under their page's address */
 const AMP_CACHE = "valvelab-offline-amps";
 /** "/offline" stands in for My designs, any one design, and the editor (see OfflineShell). */
-const PAGES = ["/offline", "/compare", "/tools/bias", "/safety", "/settings"];
+const PAGES = ["/offline", "/compare", "/compare/sound", "/tools/bias", "/safety", "/settings"];
 const EXTRAS = ["/amp-live-worklet.js", "/logo.png", "/icon-192.png", "/icon-512.png", "/manifest.webmanifest"];
 const BUILD = process.env.NEXT_PUBLIC_BUILD || "local";
 const KEY = "valvelab.offline.v1";

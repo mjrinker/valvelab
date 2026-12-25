@@ -62,7 +62,7 @@ export default function AmpTabs({ amp, revision }: { amp: AmpEntry; revision: nu
           catalog={modded ? undefined : { amp, revision }}
         />
       )}
-      {tab === "Listen" && <AmpListen key={on.join(",")} schematic={modded ? withMods(amp.schematic, amp.mods, on) : amp.schematic} name={amp.name} slug={amp.slug} stockTubes={amp.specs.powerTubes} live={LIVE_AMPS.has(amp.slug)} />}
+      {tab === "Listen" && <AmpListen key={on.join(",")} schematic={modded ? withMods(amp.schematic, amp.mods, on) : amp.schematic} name={amp.name} slug={amp.slug} stockTubes={amp.specs.powerTubes} live={LIVE_AMPS.has(amp.slug)} compareKey={`amp:${amp.slug}`} mods={on.map((i) => amp.mods[i].title)} />}
       {tab === "Build guide" && <BuildGuide amp={amp} />}
       {tab === "Parts" && <Parts amp={amp} />}
       {tab === "Biasing" && (

@@ -1,84 +1,30 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { Part, Schematic } from "@/lib/schematic/types";
 import { compareSchematics, differences, type Comparison, type FieldChange, type PartChange, type PartOnly } from "@/lib/schematic/compare";
 import { bounds, splitRef } from "@/lib/schematic/geometry";
 import { displayRating, displayValue } from "@/lib/schematic/format";
 import { symbolFor } from "@/lib/schematic/symbols";
-import { localDesignStore, type Design } from "@/lib/designs";
 import { usePrefs } from "@/lib/prefs";
-import { CATALOG_INDEX } from "@/data/catalog-client";
-import { loadCatalogSchematic } from "@/lib/offline/catalog";
-import { useDesignStore } from "./AuthProvider";
 import SchematicCanvas, { type Target } from "./SchematicCanvas";
+import { SourcePicker, useDesignList, useSources, type Named, type SourceKey } from "./sources";
 
-type Named = { name: string; schematic: Schematic };
-/** "design:<id>", "amp:<slug>" or "file:<n>" (files live only in this page) */
-type SourceKey = string;
-type Loaded = { status: "none" | "loading" | "missing" | "error" } | ({ status: "ok" } & Named);
 type View = "both" | "a" | "b";
 /** The part picked in the list or on a drawing, by its id in each schematic */
 type Pick = { a?: string; b?: string; fromList?: boolean } | null;
 
 const COLORS = { added: "#16a34a", removed: "#dc2626", changed: "#d97706" };
 
-function useSource(key: SourceKey, files: Named[]): Loaded {
-  const { store, ready } = useDesignStore();
-  const [got, setGot] = useState<{ key: SourceKey; result: Loaded } | null>(null);
-  const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
-  useEffect(() => {
-    if (kind !== "amp" && (kind !== "design" || !ready)) return;
-    let active = true;
-    (async (): Promise<Loaded> => {
-      if (kind === "amp") {
-        const r = await loadCatalogSchematic(id);
-        return r ? { status: "ok", ...r } : { status: "missing" };
-      }
-      const d = (await store.get(id)) ?? (store.kind === "account" ? await localDesignStore.get(id) : undefined);
-      return d ? { status: "ok", name: d.name, schematic: d.schematic } : { status: "missing" };
-    })()
-      .catch((e): Loaded => {
-        console.error(e);
-        return { status: "error" };
-      })
-      .then((result) => active && setGot({ key, result }));
-    return () => {
-      active = false;
-    };
-  }, [key, kind, id, store, ready]);
-  const file = kind === "file" ? files[Number(id)] : undefined;
-  return useMemo<Loaded>(() => {
-    if (!key) return { status: "none" };
-    if (kind === "file") return file ? { status: "ok", ...file } : { status: "none" };
-    if (kind !== "amp" && kind !== "design") return { status: "missing" };
-    return got?.key === key ? got.result : { status: "loading" };
-  }, [key, kind, file, got]);
-}
-
 export default function CompareView() {
   const params = useSearchParams();
   const keyA = params.get("a") ?? "";
   const keyB = params.get("b") ?? "";
   const [files, setFiles] = useState<Named[]>([]);
-  const [designs, setDesigns] = useState<Design[]>([]);
-  const { store, ready } = useDesignStore();
+  const designs = useDesignList();
   const prefs = usePrefs();
-  const a = useSource(keyA, files);
-  const b = useSource(keyB, files);
-
-  useEffect(() => {
-    if (!ready) return;
-    let active = true;
-    store
-      .list()
-      .then((d) => active && setDesigns(d))
-      .catch((e) => console.error(e));
-    return () => {
-      active = false;
-    };
-  }, [store, ready]);
+  const [a, b] = useSources([keyA, keyB], files);
 
   const go = (x: SourceKey, y: SourceKey) => {
     const q = [x && `a=${encodeURIComponent(x)}`, y && `b=${encodeURIComponent(y)}`].filter(Boolean).join("&");
@@ -116,104 +62,6 @@ export default function CompareView() {
           current version.
         </p>
       )}
-    </div>
-  );
-}
-
-function SourcePicker({
-  label,
-  value,
-  onChange,
-  onFile,
-  designs,
-  files,
-  state,
-}: {
-  label: string;
-  value: SourceKey;
-  onChange: (k: SourceKey) => void;
-  onFile: (f: Named) => void;
-  designs: Design[];
-  files: Named[];
-  state: Loaded;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  const [bad, setBad] = useState<string | null>(null);
-  const makers = useMemo(() => {
-    const m = new Map<string, typeof CATALOG_INDEX>();
-    for (const x of CATALOG_INDEX) m.set(x.maker, [...(m.get(x.maker) ?? []), x]);
-    return [...m].sort(([x], [y]) => x.localeCompare(y));
-  }, []);
-  const read = async (f: File | undefined) => {
-    if (!f) return;
-    try {
-      const s = JSON.parse(await f.text()) as Schematic;
-      if (!Array.isArray(s.parts) || !Array.isArray(s.wires)) throw new Error("not a schematic");
-      setBad(null);
-      onFile({ name: f.name.replace(/\.(valvelab\.)?json$/i, ""), schematic: { ...s, annotations: s.annotations ?? [] } });
-    } catch {
-      setBad(`${f.name} isn't a valid schematic file.`);
-    }
-  };
-  const known =
-    !value ||
-    (value.startsWith("amp:") && CATALOG_INDEX.some((x) => `amp:${x.slug}` === value)) ||
-    designs.some((d) => `design:${d.id}` === value) ||
-    (value.startsWith("file:") && !!files[Number(value.slice(5))]);
-  const problem = bad ?? (state.status === "missing" ? "That schematic wasn't found." : state.status === "error" ? "Couldn't load that schematic. Please try again." : null);
-  return (
-    <div className="min-w-0">
-      <div className="mb-1 text-xs font-bold uppercase tracking-wide text-stone-500">{label}</div>
-      <div className="flex gap-2">
-        <select
-          aria-label={`${label} schematic`}
-          value={value.startsWith("file:") && !known ? "" : value}
-          onChange={(e) => {
-            setBad(null);
-            onChange(e.target.value);
-          }}
-          className="min-w-0 flex-1 rounded-md border border-stone-300 bg-white px-2 py-1.5 text-sm"
-        >
-          <option value="">Choose a schematic…</option>
-          {!known && !value.startsWith("file:") && <option value={value}>{state.status === "ok" ? state.name : "…"}</option>}
-          {files.length > 0 && (
-            <optgroup label="Files">
-              {files.map((f, i) => (
-                <option key={i} value={`file:${i}`}>{f.name}</option>
-              ))}
-            </optgroup>
-          )}
-          {designs.length > 0 && (
-            <optgroup label="My designs">
-              {designs.map((d) => (
-                <option key={d.id} value={`design:${d.id}`}>{d.folder ? `${d.folder} / ` : ""}{d.name}</option>
-              ))}
-            </optgroup>
-          )}
-          {makers.map(([maker, list]) => (
-            <optgroup key={maker} label={maker}>
-              {list.map((x) => (
-                <option key={x.slug} value={`amp:${x.slug}`}>{x.name}</option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-        <input
-          ref={input}
-          type="file"
-          accept=".json,application/json"
-          aria-label={`${label} file`}
-          hidden
-          onChange={(e) => {
-            read(e.target.files?.[0]);
-            e.target.value = "";
-          }}
-        />
-        <button onClick={() => input.current?.click()} className="shrink-0 rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium">
-          File…
-        </button>
-      </div>
-      {problem && <p className="mt-1 text-sm text-red-700">{problem}</p>}
     </div>
   );
 }
