@@ -32,7 +32,7 @@ Work for the nightly agent runs (1am–5am). Take items from the top. When one i
 - Bassman: all documents in the folder done (5B6, 5E6, 5E6-A, 5F6, 5F6-A, 6G6, 6G6-A, 6G6-B, AA864, AA165, AB165, AA270 (no layout page), AA371; 6G6 onwards schematic only).
 
 ## Fender, wave 2
-- Pro
+- Pro: done 5B5 (with 5A5 as its "5A5 version" mod); Woodie skipped (see below); continues from 5C5
 - Super
 - Twin
 
@@ -58,6 +58,7 @@ When the run reaches these, start here:
 - Deluxe 5E3-A NPTw2.pdf: third-party kit layout (Mission Tweedy), not Fender, no schematic.
 - Princeton "Woody Princeton Final Draft.jpg": 2020 hobbyist redraw that changes the circuit.
 - Concert AB763 BF2: layout only, no schematic.
+- Pro "Woodie.pdf": third-party tracing (Jeff Bober), not a Fender drawing. It names no model, is marked "prob. errors in phase-inv./drvr!", and its rectifier winding is drawn with a grounded center tap, which would short B+.
 - Deluxe 5B3 layout page: too low-resolution to trace.
 
 ## Known gaps in the formats (candidates for new symbols/fixtures)
