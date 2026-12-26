@@ -157,8 +157,9 @@ export function stockPowerTubes(text: string | undefined): { tube: string; count
 }
 
 /** Knob 0–10 → fraction of the track between ccw and the wiper. */
-function taper(pos: number, kind: "A" | "L"): number {
+function taper(pos: number, kind: "A" | "L" | "RA"): number {
   const x = Math.min(1, Math.max(0, pos / 10));
+  if (kind === "RA") return 1 - taper(10 - x * 10, "A");
   return kind === "L" ? x : (Math.pow(81, x) - 1) / 80;
 }
 
@@ -210,7 +211,8 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
 
   /* ---------- Transformers ---------- */
   const plateNets = new Set<string>();
-  for (const p of parts) if (p.kind === "triode" || p.kind === "pentode") plateNets.add(netOf(p, "P"));
+  // Not ground: an unused half with its plate grounded would make a transformer's grounded tap look driven.
+  for (const p of parts) if ((p.kind === "triode" || p.kind === "pentode") && !isGround(netOf(p, "P"))) plateNets.add(netOf(p, "P"));
   const powerPlates = new Set(parts.filter((p) => p.kind === "pentode").map((p) => netOf(p, "P")));
   const gridNets = new Set(parts.flatMap((p) => (p.kind === "triode" ? [netOf(p, "G")] : p.kind === "pentode" ? [netOf(p, "G1")] : [])));
   const speakerNets = new Set<string>();
@@ -456,7 +458,7 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
       case "pot": {
         const r = parseOhms(p.value ?? "");
         const total = r?.ohms ?? 1e6;
-        const tp = r?.taper ?? (/\blin(ear)?\b|-L\b/i.test(`${p.value} ${p.role}`) ? "L" : "A");
+        const tp = /-?\bRA\b|\d[KM]RA\b|\breverse (audio|log)/i.test(p.value ?? "") ? "RA" : r?.taper ?? (/\blin(ear)?\b|-L\b/i.test(`${p.value} ${p.role}`) ? "L" : "A");
         const pos = settings.knobs?.[p.id] ?? 5;
         controls.push({ id: p.id, kind: "pot", label, value: 5 });
         const t = taper(pos, tp);
