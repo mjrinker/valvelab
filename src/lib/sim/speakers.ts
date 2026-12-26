@@ -62,6 +62,7 @@ export const SPEAKERS: SpeakerModel[] = [
   { id: "v30", name: "Celestion Vintage 30", size: 12, fs: 75, qms: 9, qes: 0.6, le: 0.9, sens: 100, voice: [[400, 1, -1], [2300, 1.6, 7]], top: 5000, est: true },
   { id: "g12h", name: "Celestion G12H Anniversary", size: 12, fs: 85, qms: 9, qes: 0.8, le: 0.85, sens: 100, voice: [[450, 1, -1.5], [2700, 1.4, 5.5]], top: 5200, est: true },
   { id: "blue", name: "Celestion Alnico Blue", size: 12, fs: 75, qms: 8, qes: 0.8, le: 0.75, sens: 100, voice: [[1000, 1, 1], [2600, 1.3, 6.5]], top: 5600, est: true },
+  { id: "gold", name: "Celestion Alnico Gold", size: 12, fs: 75, qms: 8, qes: 0.85, le: 0.8, sens: 100, voice: [[900, 1, 1.5], [2500, 1.3, 5.5]], top: 5300, est: true },
   { id: "bluedog", name: "Weber Blue Dog (alnico)", size: 12, fs: 82, qms: 8, qes: 0.9, le: 0.8, sens: 98, voice: [[1000, 1, 1], [2500, 1.3, 5.5]], top: 5300, est: true },
 
   { id: "p15n", name: "Jensen P15N (alnico)", size: 15, fs: 67, qms: 7, qes: 1.28, le: 0.9, sens: 97, voice: [[400, 1, -1], [2000, 1.1, 3.5]], top: 4200, est: true },
