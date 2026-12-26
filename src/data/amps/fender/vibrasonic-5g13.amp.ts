@@ -3,602 +3,691 @@
  * Amps1/Fender/Vibrasonic/5G13 Brown1.pdf, voltages as printed.
  *
  * Fender drawings have no reference designators; ours are assigned here.
- * The drawing is laid out netlist-style: most connections go through net labels named after the node.
+ * Drawn in the arrangement of Fender's own schematic, wired part to part.
  * The document's layout page (page 2) is not transcribed yet: see verificationNote.
  */
 import type { Part, PartKind, Rotation, Schematic, Wire } from "@/lib/schematic/types";
 import type { AmpEntry } from "../../types";
 import { standardBiasing, standardBuildGuide, standardHardware } from "../../guides";
 
-const parts: Part[] = [];
-const wires: Wire[] = [];
-const byId = new Map<string, Part>();
 let wn = 0;
-let ln = 0;
+const p = (kind: PartKind, id: string, x: number, y: number, rot: Rotation, extra: Partial<Part> = {}): Part => ({ id, kind, x, y, rot, ...extra });
+const w = (a: string, b: string, via?: [number, number][]): Wire => ({ id: `w${++wn}`, a, b, ...(via && { via }) });
 
-const p = (kind: PartKind, id: string, x: number, y: number, rot: Rotation, extra: Partial<Part> = {}): Part => {
-  const part: Part = { id, kind, x, y, rot, ...extra };
-  parts.push(part);
-  byId.set(id, part);
-  return part;
-};
-const w = (a: string, b: string, extra: Partial<Wire> = {}) => wires.push({ id: `w${++wn}`, a, b, ...extra });
+const parts: Part[] = [
+  p("jacksw", "J1", 70, 340, 0, { ref: "J1", value: "Vibrato 1", role: "Vibrato input 1 (high gain): 68K to the grid, 1M to ground. Its switch grounds the input with no plug." }),
+  p("jacksw", "J2", 70, 240, 0, { ref: "J2", value: "Vibrato 2", role: "Vibrato input 2 (lower gain): 68K to the grid. With no plug its switch ties it to input 1." }),
+  p("resistor", "R1", 140, 400, 90, { ref: "R1", value: "1M", role: "Vibrato input 1 grid-leak to ground." }),
+  p("resistor", "R2", 200, 340, 0, { ref: "R2", value: "68K", role: "Vibrato input 1 grid resistor." }),
+  p("resistor", "R3", 200, 240, 0, { ref: "R3", value: "68K", role: "Vibrato input 2 grid resistor." }),
+  p("triode", "V1a", 340, 290, 0, { ref: "V1a", value: "7025", role: "Vibrato channel first gain stage. Its cathode is shared with the other channel's first stage (circled C on the drawing).", pinNums: { P: "1", G: "2", K: "3" }, voltages: { P: "+170V", K: "+1.4V" } }),
+  p("resistor", "R5", 340, 160, 90, { ref: "R5", value: "100K", role: "V1a plate load." }),
+  p("capacitor", "C2", 440, 220, 0, { ref: "C2", value: ".05µF", role: "Coupling cap to the tone stack." }),
+  p("capacitor", "C3", 570, 220, 0, { ref: "C3", value: "250 MMF", role: "Treble cap (printed 250 MM)." }),
+  p("resistor", "R6", 500, 290, 90, { ref: "R6", value: "100K", role: "Tone stack slope resistor." }),
+  p("pot", "VR1", 660, 290, 90, { ref: "VR1", value: "250K-L", role: "Treble control (vibrato channel, 250K linear)." }),
+  p("pot", "VR2", 500, 450, 90, { ref: "VR2", value: "250K-A", role: "Bass control (vibrato channel, 250K audio): bottom end grounded, wiper to the .01µF / 10K junction." }),
+  p("capacitor", "C4", 660, 410, 90, { ref: "C4", value: ".01µF", role: "Bass cap, from the top of the bass pot to its wiper." }),
+  p("resistor", "R7", 660, 510, 90, { ref: "R7", value: "10K", role: "From the bass pot's wiper to ground." }),
+  p("pot", "VR3", 800, 350, 90, { ref: "VR3", value: "500K-L", role: "Volume control (vibrato channel, 500K linear)." }),
+  p("capacitor", "C5", 860, 290, 0, { ref: "C5", value: "47 MMF", role: "Bright cap across the top of the volume pot and its wiper (printed 47 MM)." }),
+  p("triode", "V2a", 960, 350, 0, { ref: "V2a", value: "7025", role: "Vibrato channel second gain stage; its cathode is shared with the other channel's second stage (circled D on the drawing).", pinNums: { P: "1", G: "2", K: "3" }, voltages: { P: "+160V", K: "+1.1V" } }),
+  p("resistor", "R8", 960, 240, 270, { ref: "R8", value: "100K", role: "V2a plate load, upper part." }),
+  p("resistor", "R9", 960, 150, 270, { ref: "R9", value: "6800", role: "V2a plate load, lower part: the signal for the vibrato mixer is taken above it." }),
+  p("capacitor", "C7", 1030, 200, 0, { ref: "C7", value: ".05µF", role: "Coupling cap to the vibrato mixer's band-splitting network." }),
+  p("jacksw", "J3", 70, 1500, 0, { ref: "J3", value: "Normal 1", role: "Normal input 1 (high gain): 68K to the grid, 1M to ground. Its switch grounds the input with no plug." }),
+  p("jacksw", "J4", 70, 1400, 0, { ref: "J4", value: "Normal 2", role: "Normal input 2 (lower gain): 68K to the grid. With no plug its switch ties it to input 1." }),
+  p("resistor", "R21", 140, 1560, 90, { ref: "R21", value: "1M", role: "Normal input 1 grid-leak to ground." }),
+  p("resistor", "R22", 200, 1500, 0, { ref: "R22", value: "68K", role: "Normal input 1 grid resistor." }),
+  p("resistor", "R23", 200, 1400, 0, { ref: "R23", value: "68K", role: "Normal input 2 grid resistor." }),
+  p("triode", "V1b", 340, 1450, 0, { ref: "V1b", value: "7025", role: "Normal channel first gain stage. Its cathode is shared with the other channel's first stage (circled C on the drawing).", pinNums: { P: "6", G: "7", K: "8" }, voltages: { P: "+170V", K: "+1.4V" } }),
+  p("resistor", "R24", 340, 1560, 90, { ref: "R24", value: "820", role: "Shared cathode resistor for V1a and V1b (circled C)." }),
+  p("ecap", "C21", 260, 1560, 90, { ref: "C21", value: "25µF", role: "Cathode bypass (printed 25-25).", rating: "25V" }),
+  p("resistor", "R25", 340, 1320, 90, { ref: "R25", value: "100K", role: "V1b plate load." }),
+  p("capacitor", "C22", 440, 1380, 0, { ref: "C22", value: ".05µF", role: "Coupling cap to the tone stack." }),
+  p("capacitor", "C23", 570, 1380, 0, { ref: "C23", value: "250 MMF", role: "Treble cap (printed 250 MM)." }),
+  p("resistor", "R26", 500, 1450, 90, { ref: "R26", value: "100K", role: "Tone stack slope resistor." }),
+  p("pot", "VR4", 660, 1450, 90, { ref: "VR4", value: "250K-L", role: "Treble control (normal channel, 250K linear)." }),
+  p("pot", "VR5", 500, 1610, 90, { ref: "VR5", value: "250K-A", role: "Bass control (normal channel, 250K audio): bottom end grounded, wiper to the .01µF / 10K junction." }),
+  p("capacitor", "C24", 660, 1570, 90, { ref: "C24", value: ".01µF", role: "Bass cap, from the top of the bass pot to its wiper." }),
+  p("resistor", "R27", 660, 1670, 90, { ref: "R27", value: "10K", role: "From the bass pot's wiper to ground." }),
+  p("pot", "VR6", 800, 1510, 90, { ref: "VR6", value: "500K-L", role: "Volume control (normal channel, 500K linear)." }),
+  p("triode", "V2b", 960, 1510, 0, { ref: "V2b", value: "7025", role: "Normal channel second gain stage; its cathode is shared with the other channel's second stage (circled D on the drawing).", pinNums: { P: "6", G: "7", K: "8" }, voltages: { P: "+120V", K: "+1.1V" } }),
+  p("resistor", "R28", 960, 1400, 90, { ref: "R28", value: "220K", role: "V2b plate load." }),
+  p("capacitor", "C26", 1030, 1450, 0, { ref: "C26", value: ".05µF", role: "Normal channel output coupling cap." }),
+  p("resistor", "R29", 1120, 1450, 0, { ref: "R29", value: "1M", role: "Normal channel mixing resistor into the phase inverter input." }),
+  p("resistor", "R30", 960, 1620, 90, { ref: "R30", value: "820", role: "Shared cathode resistor for V2a and V2b (node D)." }),
+  p("ecap", "C27", 1040, 1620, 90, { ref: "C27", value: "25µF", role: "Bypass for the shared node-D cathode resistor.", rating: "25V" }),
+  p("jack", "J5", 70, 700, 0, { ref: "J5", value: "Vibrato pedal", role: "Vibrato pedal jack: the footswitch grounds the phase-shift line and stops the oscillator." }),
+  p("switch", "FS1", 140, 770, 90, { ref: "FS1", value: "Vibrato pedal", role: "Footswitch in the vibrato pedal (dashed on the drawing), across the pedal jack." }),
+  p("triode", "V3a", 460, 900, 0, { ref: "V3a", value: "7025", role: "Vibrato phase-shift oscillator.", pinNums: { P: "1", G: "2", K: "3" }, voltages: { P: "+130V", K: "+1.3V" } }),
+  p("capacitor", "C41", 250, 800, 90, { ref: "C41", value: ".01µF", role: "Phase-shift cap into the oscillator grid." }),
+  p("resistor", "R41", 250, 960, 90, { ref: "R41", value: "1M", role: "Oscillator grid resistor to ground." }),
+  p("resistor", "R42", 340, 790, 90, { ref: "R42", value: "1M", role: "Phase-shift resistor, returned to the oscillator cathode." }),
+  p("resistor", "R43", 460, 1020, 90, { ref: "R43", value: "4700", role: "Oscillator cathode resistor." }),
+  p("ecap", "C42", 540, 1020, 90, { ref: "C42", value: "25µF", role: "Oscillator cathode bypass.", rating: "25V" }),
+  p("capacitor", "C43", 420, 700, 0, { ref: "C43", value: ".01µF", role: "Phase-shift cap." }),
+  p("capacitor", "C44", 520, 780, 270, { ref: "C44", value: ".02µF", role: "Phase-shift cap from the oscillator plate." }),
+  p("pot", "VR7", 690, 700, 0, { ref: "VR7", value: "4M-RA", role: "Speed control (4M reverse audio), drawn as a variable resistor." }),
+  p("resistor", "R44", 800, 700, 0, { ref: "R44", value: "100K", role: "In series with the speed control to ground." }),
+  p("capacitor", "C45", 670, 910, 90, { ref: "C45", value: ".03µF", role: "Oscillator plate to ground: smooths the waveform." }),
+  p("resistor", "R45", 600, 790, 90, { ref: "R45", value: "470K", role: "Oscillator plate load." }),
+  p("triode", "V3b", 1410, 1130, 0, { ref: "V3b", value: "7025", role: "Inverts the oscillator signal for the other mixer grid.", pinNums: { P: "6", G: "7", K: "8" }, voltages: { P: "+180V", K: "+1.5V" } }),
+  p("resistor", "R46", 1410, 1240, 90, { ref: "R46", value: "1500", role: "V3b cathode resistor." }),
+  p("ecap", "C46", 1490, 1240, 90, { ref: "C46", value: "25µF", role: "V3b cathode bypass.", rating: "25V" }),
+  p("resistor", "R47", 1410, 1010, 90, { ref: "R47", value: "100K", role: "V3b plate load." }),
+  p("capacitor", "C47", 1320, 1070, 180, { ref: "C47", value: ".001µF", role: "From V3b's plate back to its grid." }),
+  p("capacitor", "C48", 1560, 1130, 90, { ref: "C48", value: ".25µF", role: "V3b plate to ground." }),
+  p("resistor", "R48", 750, 850, 0, { ref: "R48", value: "4.7M", role: "From the oscillator plate towards the intensity control." }),
+  p("capacitor", "C49", 830, 850, 0, { ref: "C49", value: ".005µF", role: "Couples the oscillator to the intensity control." }),
+  p("capacitor", "C50", 890, 910, 90, { ref: "C50", value: ".1µF", role: "Smooths the waveform ahead of the intensity control (printed .1-200).", rating: "200V" }),
+  p("pot", "VR8", 1040, 910, 90, { ref: "VR8", value: "10M-L", role: "Intensity control (10M linear)." }),
+  p("capacitor", "C51", 1120, 970, 90, { ref: "C51", value: ".05µF", role: "Smooths the waveform at the intensity wiper (printed .05-200).", rating: "200V" }),
+  p("resistor", "R49", 1190, 910, 0, { ref: "R49", value: "1M", role: "From the intensity wiper to the upper mixer grid." }),
+  p("resistor", "R50", 1250, 980, 90, { ref: "R50", value: "1M", role: "Upper mixer grid to the inverter's grid." }),
+  p("resistor", "R51", 1170, 1190, 90, { ref: "R51", value: "1M", role: "Inverter grid to ground." }),
+  p("capacitor", "C52", 1090, 1190, 90, { ref: "C52", value: ".05µF", role: "Inverter grid to ground (printed .05-200).", rating: "200V" }),
+  p("resistor", "R52", 1600, 1330, 180, { ref: "R52", value: "1M", role: "Lower mixer grid to the inverter's grid." }),
+  p("capacitor", "C53", 1650, 1070, 0, { ref: "C53", value: ".05µF", role: "Couples the inverted oscillator signal to the mixer." }),
+  p("resistor", "R53", 1730, 1070, 0, { ref: "R53", value: "1M", role: "Into the lower mixer grid." }),
+  p("resistor", "R54", 1940, 760, 90, { ref: "R54", value: "470K", role: "High-pass network for the upper mixer grid." }),
+  p("capacitor", "C54", 1940, 860, 90, { ref: "C54", value: ".01µF", role: "Channel signal to the upper mixer grid." }),
+  p("capacitor", "C55", 1990, 810, 0, { ref: "C55", value: ".005µF", role: "From the 470K / .01µF junction to ground." }),
+  p("resistor", "R55", 1860, 980, 90, { ref: "R55", value: "220K", role: "Low-pass network for the lower mixer grid." }),
+  p("resistor", "R56", 1930, 1050, 0, { ref: "R56", value: "220K", role: "Low-pass network to ground." }),
+  p("capacitor", "C56", 1860, 1120, 90, { ref: "C56", value: "250 MMF", role: "Channel signal to the lower mixer grid (printed 250 MM)." }),
+  p("triode", "V4a", 2070, 910, 0, { ref: "V4a", value: "7025", role: "Vibrato mixer, highs side: the oscillator varies this half's gain against the other half's.", pinNums: { P: "1", G: "2", K: "3" }, voltages: { P: "+320V", K: "+3.3V" } }),
+  p("triode", "V4b", 2070, 1190, 0, { ref: "V4b", value: "7025", role: "Vibrato mixer, lows side.", pinNums: { P: "6", G: "7", K: "8" }, voltages: { P: "+320V", K: "+3.3V" } }),
+  p("resistor", "R61", 2070, 800, 90, { ref: "R61", value: "100K", role: "Mixer plate load." }),
+  p("resistor", "R62", 2220, 1060, 90, { ref: "R62", value: "100K", role: "Mixer plate load." }),
+  p("resistor", "R63", 2280, 860, 0, { ref: "R63", value: "470K", role: "Mixes the upper mixer plate into the phase inverter input." }),
+  p("resistor", "R64", 2280, 1120, 0, { ref: "R64", value: "470K", role: "Mixes the lower mixer plate into the phase inverter input." }),
+  p("resistor", "R65", 2070, 1310, 90, { ref: "R65", value: "4700", role: "Shared cathode resistor for the mixer." }),
+  p("ecap", "C61", 2160, 1310, 90, { ref: "C61", value: "2µF", role: "Mixer cathode bypass (printed 2-25).", rating: "25V" }),
+  p("capacitor", "C62", 2460, 430, 0, { ref: "C62", value: ".001µF", role: "Coupling cap into the phase inverter." }),
+  p("triode", "V5a", 2640, 430, 0, { ref: "V5a", value: "7025", role: "Long-tail phase inverter, driven half.", pinNums: { P: "1", G: "2", K: "3" }, voltages: { P: "+315V", K: "+23V" } }),
+  p("triode", "V5b", 2640, 710, 0, { ref: "V5b", value: "7025", role: "Long-tail phase inverter, other half.", pinNums: { P: "6", G: "7", K: "8" }, voltages: { P: "+310V", K: "+23V" } }),
+  p("resistor", "R66", 2530, 500, 90, { ref: "R66", value: "1M", role: "PI grid resistor to the tail node." }),
+  p("resistor", "R67", 2530, 640, 270, { ref: "R67", value: "1M", role: "PI grid resistor to the tail node." }),
+  p("resistor", "R68", 2610, 570, 0, { ref: "R68", value: "820", role: "PI bias resistor: tail node to the cathodes." }),
+  p("resistor", "R69", 2470, 570, 180, { ref: "R69", value: "6800", role: "Tail resistor to the feedback node." }),
+  p("capacitor", "C63", 2470, 710, 180, { ref: "C63", value: ".1µF", role: "Couples the second PI grid to the feedback node (printed .1-200).", rating: "200V" }),
+  p("resistor", "R70", 2420, 900, 90, { ref: "R70", value: "1500", role: "Feedback node to ground." }),
+  p("resistor", "R71", 2700, 840, 0, { ref: "R71", value: "22K", role: "Negative feedback from the speaker output." }),
+  p("pot", "VR9", 2560, 900, 90, { ref: "VR9", value: "5K-L", role: "Presence control, a variable resistor in series with .1µF from the feedback node to ground." }),
+  p("capacitor", "C64", 2560, 1010, 90, { ref: "C64", value: ".1µF", role: "Presence cap.", rating: "200V" }),
+  p("resistor", "R72", 2870, 440, 270, { ref: "R72", value: "82K", role: "PI plate load, driven half.", rating: "5%" }),
+  p("resistor", "R73", 2870, 580, 90, { ref: "R73", value: "100K", role: "PI plate load, other half.", rating: "5%" }),
+  p("capacitor", "C65", 2790, 510, 90, { ref: "C65", value: "47 MMF", role: "Between the phase inverter plates (printed 47 MM)." }),
+  p("capacitor", "C66", 2980, 370, 0, { ref: "C66", value: ".05µF", role: "Coupling cap to the upper output tube." }),
+  p("capacitor", "C67", 2980, 650, 0, { ref: "C67", value: ".05µF", role: "Coupling cap to the lower output tube." }),
+  p("resistor", "R74", 3050, 440, 90, { ref: "R74", value: "220K", role: "Upper output tube's grid resistor, returned to the bias supply.", rating: "5%" }),
+  p("resistor", "R75", 3050, 580, 270, { ref: "R75", value: "220K", role: "Lower output tube's grid resistor, returned to the bias supply.", rating: "5%" }),
+  p("pentode", "V6", 3180, 370, 0, { ref: "V6", value: "6L6GC", role: "Push-pull output tube, fixed bias, cathode grounded.", pinNums: { P: "3", G1: "5", G2: "4", K: "8" }, voltages: { P: "+456V" } }),
+  p("pentode", "V7", 3180, 650, 0, { ref: "V7", value: "6L6GC", role: "Push-pull output tube, fixed bias, cathode grounded.", pinNums: { P: "3", G1: "5", G2: "4", K: "8" }, voltages: { P: "+456V" } }),
+  p("resistor", "R76", 3280, 360, 180, { ref: "R76", value: "470", role: "Screen resistor. The schematic prints 470K; the layout page says 470, which is used here.", rating: "1W" }),
+  p("resistor", "R77", 3280, 640, 180, { ref: "R77", value: "470", role: "Screen resistor. The schematic prints 470K; the layout page says 470, which is used here.", rating: "1W" }),
+  p("xfmr", "OT", 3570, 440, 0, { ref: "TR2", value: "Vibrasonic OT", role: "Output transformer (TR2; no part number on the drawing).", windings: [{ side: "L", pins: ["P1", "CT", "P2"], label: "Primary" }, { side: "R", pins: ["S1", "S2"], label: "Secondary" }] }),
+  p("jack", "J6", 3750, 350, 0, { ref: "J6", value: "Speaker", role: "Speaker jack." }),
+  p("speaker", "SPK1", 3930, 370, 0, { ref: "SPK1", value: "Speaker", role: "The amp's speaker, plugged into the speaker jack. No type or impedance on the drawing." }),
+  p("diode", "D1", 2030, 1470, 180, { ref: "D1", value: "Rectifier", role: "Bias rectifier for the negative supply, cathode to the bias tap on the HV winding." }),
+  p("ecap", "C68", 2100, 1530, 270, { ref: "C68", value: "8µF", role: "First bias filter cap, positive end to ground.", rating: "150V" }),
+  p("resistor", "R78", 2170, 1470, 0, { ref: "R78", value: "10K", role: "Bias supply series resistor." }),
+  p("ecap", "C69", 2250, 1530, 270, { ref: "C69", value: "8µF", role: "Second bias filter cap, positive end to ground.", rating: "150V" }),
+  p("resistor", "R79", 2340, 1530, 90, { ref: "R79", value: "56K", role: "Bias load resistor to ground." }),
+  p("block", "AC", 1350, 1700, 0, { ref: "AC", value: "2-prong plug", role: "Original 2-prong AC cord. Use a 3-prong cord or IEC inlet with earth bonded to the chassis in any build.", blockPins: [{ name: "L", side: "R", label: "line" }, { name: "N", side: "R", label: "neutral" }] }),
+  p("spdt", "GS", 1450, 1830, 0, { ref: "SW3", value: "Ground switch", role: "Ground (polarity) switch: puts the .05µF cap from either side of the mains to the chassis. Omit it with a grounded cord." }),
+  p("capacitor", "C70", 1350, 1830, 180, { ref: "C70", value: ".05µF", role: "Ground-switch \"death cap\": leave it out of a modern build with a grounded cord.", rating: "600V" }),
+  p("switch", "SW1", 1650, 1660, 0, { ref: "SW1", value: "AC switch", role: "Power switch." }),
+  p("fuse", "F1", 1650, 1740, 0, { ref: "F1", value: "3 AMP", role: "Mains fuse." }),
+  p("xfmr", "PT", 1860, 1700, 0, { ref: "TR1", value: "Vibrasonic PT", role: "Power transformer (TR1; no part number on the drawing): HV winding with grounded center tap and bias tap; 6.3V heater winding with grounded center tap.", windings: [{ side: "L", pins: ["P1", "P2"], label: "Primary" }, { side: "R", pins: ["HV1", "BT", "HVCT", "HV2"], label: "HV" }, { side: "R", pins: ["H1", "HCT", "H2"], label: "6.3V" }] }),
+  p("diode", "D2", 2020, 1630, 0, { ref: "D2", value: "Rectifier", role: "One of three series silicon rectifiers on the upper end of the HV winding." }),
+  p("diode", "D3", 2090, 1630, 0, { ref: "D3", value: "Rectifier", role: "One of three series silicon rectifiers on the upper end of the HV winding." }),
+  p("diode", "D4", 2160, 1630, 0, { ref: "D4", value: "Rectifier", role: "One of three series silicon rectifiers on the upper end of the HV winding." }),
+  p("diode", "D5", 2020, 1690, 0, { ref: "D5", value: "Rectifier", role: "One of three series silicon rectifiers on the lower end of the HV winding." }),
+  p("diode", "D6", 2090, 1690, 0, { ref: "D6", value: "Rectifier", role: "One of three series silicon rectifiers on the lower end of the HV winding." }),
+  p("diode", "D7", 2160, 1690, 0, { ref: "D7", value: "Rectifier", role: "One of three series silicon rectifiers on the lower end of the HV winding." }),
+  p("lamp", "PL1", 2010, 1770, 90, { ref: "PL1", value: "Pilot light", role: "Pilot light on the 6.3V winding." }),
+  p("ecap", "C71", 2300, 1690, 90, { ref: "C71", value: "20µF", role: "First filter cap (one of two in parallel, ahead of the standby switch).", rating: "600V" }),
+  p("ecap", "C72", 2390, 1690, 90, { ref: "C72", value: "20µF", role: "First filter cap (second of the pair).", rating: "600V" }),
+  p("switch", "SW2", 2470, 1630, 0, { ref: "SW2", value: "Standby", role: "Standby switch between the rectifier and the rest of the supply." }),
+  p("choke", "CH", 2600, 1630, 0, { ref: "CH", value: "Choke", role: "Filter choke (no part number on the drawing)." }),
+  p("ecap", "C73", 2680, 1690, 90, { ref: "C73", value: "20µF", role: "Screen supply filter cap.", rating: "600V" }),
+  p("resistor", "R80", 2770, 1630, 0, { ref: "R80", value: "4700", role: "Dropping resistor to the phase inverter supply.", rating: "1W" }),
+  p("ecap", "C74", 2850, 1690, 90, { ref: "C74", value: "20µF", role: "Phase inverter supply filter cap.", rating: "600V" }),
+  p("resistor", "R81", 2920, 1630, 0, { ref: "R81", value: "56K", role: "Dropping resistor to the preamp supply.", rating: "1W" }),
+  p("ecap", "C75", 3000, 1690, 90, { ref: "C75", value: "20µF", role: "Preamp supply filter cap.", rating: "600V" }),
+  p("resistor", "R82", 2790, 1840, 0, { ref: "R82", value: "56K", role: "Dropping resistor to the vibrato mixer supply.", rating: "1W" }),
+  p("ecap", "C76", 2870, 1900, 90, { ref: "C76", value: "20µF", role: "Vibrato mixer supply filter cap.", rating: "600V" }),
+  p("resistor", "R83", 2940, 1840, 0, { ref: "R83", value: "56K", role: "Dropping resistor to the vibrato oscillator supply.", rating: "1W" }),
+  p("ecap", "C77", 3020, 1900, 90, { ref: "C77", value: "20µF", role: "Vibrato oscillator supply filter cap.", rating: "600V" }),
 
-/* pin offsets (rot 0) for the symbols used with auto-placed labels */
-const OFF: Record<string, Record<string, [number, number]>> = {
-  resistor: { "1": [-30, 0], "2": [30, 0] },
-  capacitor: { "1": [-30, 0], "2": [30, 0] },
-  ecap: { "+": [-30, 0], "-": [30, 0] },
-  pot: { cw: [-30, 0], ccw: [30, 0], w: [0, -20] },
-  diode: { a: [-30, 0], k: [30, 0] },
-  triode: { P: [0, -40], G: [-40, 0], K: [0, 40] },
-  pentode: { P: [0, -40], G1: [-40, 0], G2: [40, -10], K: [0, 40] },
-  rectifier: { P1: [-20, -40], P2: [20, -40], F1: [-10, 40], F2: [10, 40] },
-  jack: { T: [30, 0], S: [30, 20] },
-  jacksw: { T: [30, 0], S: [30, 20], SW: [30, -20] },
-  switch: { "1": [-30, 0], "2": [30, 0] },
-  fuse: { "1": [-30, 0], "2": [30, 0] },
-  lamp: { "1": [-30, 0], "2": [30, 0] },
-  choke: { "1": [-30, 0], "2": [30, 0] },
-  spdt: { C: [-30, 0], A: [30, -10], B: [30, 10] },
-};
-const rotv = (dx: number, dy: number, rot: Rotation): [number, number] =>
-  rot === 90 ? [-dy, dx] : rot === 180 ? [-dx, -dy] : rot === 270 ? [dy, -dx] : [dx, dy];
+  /* Connection dots, grounds and supply labels */
+  p("ground", "GND_1", 100, 280, 0),
+  p("junction", "J_1", 140, 340, 0),
+  p("ground", "GND_2", 140, 450, 0),
+  p("junction", "J_2", 100, 380, 0),
+  p("ground", "GND_3", 100, 400, 0),
+  p("junction", "J_3", 270, 290, 0),
+  p("junction", "J_4", 340, 220, 0),
+  p("netlabel", "NL_1", 340, 110, 270, { label: "B+4", voltages: { net: "+250V" } }),
+  p("junction", "J_5", 500, 220, 0),
+  p("junction", "J_6", 500, 360, 0),
+  p("junction", "J_7", 660, 360, 0),
+  p("junction", "J_8", 660, 450, 0),
+  p("ground", "GND_4", 500, 500, 0),
+  p("ground", "GND_5", 660, 560, 0),
+  p("junction", "J_9", 800, 290, 0),
+  p("ground", "GND_6", 800, 400, 0),
+  p("ground", "GND_7", 100, 1440, 0),
+  p("junction", "J_10", 140, 1500, 0),
+  p("ground", "GND_8", 140, 1610, 0),
+  p("junction", "J_11", 100, 1540, 0),
+  p("ground", "GND_9", 100, 1560, 0),
+  p("junction", "J_12", 270, 1450, 0),
+  p("junction", "J_13", 340, 1380, 0),
+  p("netlabel", "NL_2", 340, 1270, 270, { label: "B+4", voltages: { net: "+250V" } }),
+  p("junction", "J_14", 500, 1380, 0),
+  p("junction", "J_15", 500, 1520, 0),
+  p("junction", "J_16", 660, 1520, 0),
+  p("junction", "J_17", 660, 1610, 0),
+  p("ground", "GND_10", 500, 1660, 0),
+  p("ground", "GND_11", 660, 1720, 0),
+  p("junction", "J_18", 800, 1450, 0),
+  p("ground", "GND_12", 800, 1560, 0),
+  p("netlabel", "NL_3", 340, 350, 90, { label: "C" }),
+  p("junction", "J_19", 900, 350, 0),
+  p("junction", "J_20", 960, 200, 0),
+  p("netlabel", "NL_4", 960, 100, 270, { label: "B+4", voltages: { net: "+250V" } }),
+  p("netlabel", "NL_5", 960, 410, 90, { label: "D" }),
+  p("junction", "J_21", 340, 1510, 0),
+  p("netlabel", "NL_6", 365, 1510, 0, { label: "C" }),
+  p("ground", "GND_13", 340, 1610, 0),
+  p("ground", "GND_14", 260, 1610, 0),
+  p("junction", "J_22", 960, 1450, 0),
+  p("netlabel", "NL_7", 960, 1350, 270, { label: "B+4", voltages: { net: "+250V" } }),
+  p("netlabel", "NL_8", 1170, 1450, 0, { label: "MIX" }),
+  p("junction", "J_23", 960, 1570, 0),
+  p("netlabel", "NL_9", 920, 1570, 180, { label: "D" }),
+  p("ground", "GND_15", 960, 1670, 0),
+  p("ground", "GND_16", 1040, 1670, 0),
+  p("junction", "J_24", 140, 700, 0),
+  p("junction", "J_25", 250, 700, 0),
+  p("junction", "J_26", 340, 700, 0),
+  p("ground", "GND_17", 100, 740, 0),
+  p("ground", "GND_18", 140, 820, 0),
+  p("junction", "J_27", 250, 900, 0),
+  p("ground", "GND_19", 250, 1010, 0),
+  p("junction", "J_28", 460, 970, 0),
+  p("ground", "GND_20", 460, 1070, 0),
+  p("ground", "GND_21", 540, 1070, 0),
+  p("junction", "J_29", 520, 700, 0),
+  p("junction", "J_30", 520, 850, 0),
+  p("junction", "J_31", 600, 850, 0),
+  p("junction", "J_32", 670, 850, 0),
+  p("netlabel", "NL_10", 600, 745, 270, { label: "B+6", voltages: { net: "+275V" } }),
+  p("ground", "GND_22", 670, 960, 0),
+  p("junction", "J_33", 740, 700, 0),
+  p("ground", "GND_23", 850, 720, 0),
+  p("junction", "J_34", 890, 850, 0),
+  p("ground", "GND_24", 890, 960, 0),
+  p("ground", "GND_25", 1040, 960, 0),
+  p("junction", "J_35", 1120, 910, 0),
+  p("ground", "GND_26", 1120, 1020, 0),
+  p("junction", "J_36", 1250, 910, 0),
+  p("junction", "J_37", 1940, 910, 0),
+  p("junction", "J_38", 1250, 1070, 0),
+  p("junction", "J_39", 1250, 1130, 0),
+  p("junction", "J_40", 1170, 1130, 0),
+  p("ground", "GND_27", 1170, 1240, 0),
+  p("ground", "GND_28", 1090, 1240, 0),
+  p("junction", "J_41", 1410, 1070, 0),
+  p("netlabel", "NL_11", 1410, 965, 270, { label: "B+6", voltages: { net: "+275V" } }),
+  p("junction", "J_42", 1560, 1070, 0),
+  p("ground", "GND_29", 1560, 1180, 0),
+  p("junction", "J_43", 1410, 1190, 0),
+  p("ground", "GND_30", 1410, 1290, 0),
+  p("ground", "GND_31", 1490, 1290, 0),
+  p("junction", "J_44", 1790, 1190, 0),
+  p("junction", "J_45", 1860, 1190, 0),
+  p("junction", "J_46", 1860, 720, 0),
+  p("junction", "J_47", 1940, 810, 0),
+  p("ground", "GND_32", 2030, 830, 0),
+  p("junction", "J_48", 1860, 1050, 0),
+  p("ground", "GND_33", 1980, 1070, 0),
+  p("junction", "J_49", 2070, 860, 0),
+  p("netlabel", "NL_12", 2070, 750, 270, { label: "B+5", voltages: { net: "+350V" } }),
+  p("junction", "J_50", 2220, 1120, 0),
+  p("netlabel", "NL_13", 2220, 1010, 270, { label: "B+5", voltages: { net: "+350V" } }),
+  p("junction", "J_51", 2160, 1260, 0),
+  p("junction", "J_52", 2070, 1260, 0),
+  p("ground", "GND_34", 2070, 1360, 0),
+  p("ground", "GND_35", 2160, 1360, 0),
+  p("junction", "J_53", 2350, 860, 0),
+  p("junction", "J_54", 2350, 700, 0),
+  p("netlabel", "NL_14", 2320, 700, 180, { label: "MIX" }),
+  p("junction", "J_55", 2530, 430, 0),
+  p("junction", "J_56", 2530, 570, 0),
+  p("junction", "J_57", 2530, 710, 0),
+  p("junction", "J_58", 2730, 570, 0),
+  p("junction", "J_59", 2420, 710, 0),
+  p("junction", "J_60", 2420, 840, 0),
+  p("ground", "GND_36", 2420, 950, 0),
+  p("junction", "J_61", 2560, 840, 0),
+  p("junction", "J_62", 2560, 950, 0),
+  p("ground", "GND_37", 2560, 1060, 0),
+  p("junction", "J_63", 2790, 370, 0),
+  p("junction", "J_64", 2870, 370, 0),
+  p("junction", "J_65", 2790, 650, 0),
+  p("junction", "J_66", 2870, 650, 0),
+  p("junction", "J_67", 2870, 510, 0),
+  p("netlabel", "NL_15", 2895, 510, 0, { label: "B+3", voltages: { net: "+430V" } }),
+  p("junction", "J_68", 3050, 370, 0),
+  p("junction", "J_69", 3050, 650, 0),
+  p("junction", "J_70", 3050, 510, 0),
+  p("netlabel", "NL_16", 3075, 510, 0, { label: "BIAS", voltages: { net: "-55V" } }),
+  p("ground", "GND_38", 3180, 430, 0),
+  p("ground", "GND_39", 3180, 710, 0),
+  p("junction", "J_71", 3330, 500, 0),
+  p("netlabel", "NL_17", 3355, 500, 0, { label: "B+2", voltages: { net: "+458V" } }),
+  p("netlabel", "NL_18", 3470, 440, 180, { label: "B+1", voltages: { net: "+460V" } }),
+  p("ground", "GND_40", 3640, 480, 0),
+  p("junction", "J_72", 3690, 430, 0),
+  p("junction", "J_73", 3830, 350, 0),
+  p("junction", "J_74", 3870, 370, 0),
+  p("junction", "J_75", 3870, 390, 0),
+  p("ground", "GND_41", 3870, 420, 0),
+  p("junction", "J_76", 1500, 1660, 0),
+  p("junction", "J_77", 1540, 1740, 0),
+  p("ground", "GND_42", 1300, 1850, 0),
+  p("junction", "J_78", 2230, 1630, 0),
+  p("junction", "J_79", 2300, 1630, 0),
+  p("junction", "J_80", 2390, 1630, 0),
+  p("ground", "GND_43", 1930, 1670, 0),
+  p("junction", "J_81", 2100, 1470, 0),
+  p("ground", "GND_44", 2100, 1580, 0),
+  p("junction", "J_82", 2250, 1470, 0),
+  p("junction", "J_83", 2340, 1470, 0),
+  p("netlabel", "NL_19", 2370, 1470, 0, { label: "BIAS", voltages: { net: "-55V" } }),
+  p("ground", "GND_45", 2250, 1580, 0),
+  p("ground", "BIASGND", 2340, 1580, 0),
+  p("ground", "GND_46", 1930, 1740, 0),
+  p("ground", "GND_47", 2300, 1740, 0),
+  p("ground", "GND_48", 2390, 1740, 0),
+  p("junction", "J_84", 2530, 1630, 0),
+  p("netlabel", "NL_20", 2530, 1600, 270, { label: "B+1", voltages: { net: "+460V" } }),
+  p("junction", "J_85", 2640, 1630, 0),
+  p("junction", "J_86", 2680, 1630, 0),
+  p("netlabel", "NL_21", 2680, 1600, 270, { label: "B+2", voltages: { net: "+458V" } }),
+  p("ground", "GND_49", 2680, 1740, 0),
+  p("junction", "J_87", 2850, 1630, 0),
+  p("netlabel", "NL_22", 2850, 1600, 270, { label: "B+3", voltages: { net: "+430V" } }),
+  p("ground", "GND_50", 2850, 1740, 0),
+  p("junction", "J_88", 3000, 1630, 0),
+  p("netlabel", "NL_23", 3030, 1630, 0, { label: "B+4", voltages: { net: "+250V" } }),
+  p("ground", "GND_51", 3000, 1740, 0),
+  p("junction", "J_89", 2870, 1840, 0),
+  p("netlabel", "NL_24", 2870, 1810, 270, { label: "B+5", voltages: { net: "+350V" } }),
+  p("ground", "GND_52", 2870, 1950, 0),
+  p("junction", "J_90", 3020, 1840, 0),
+  p("netlabel", "NL_25", 3050, 1840, 0, { label: "B+6", voltages: { net: "+275V" } }),
+  p("ground", "GND_53", 3020, 1950, 0),
+];
 
-/** pin position and outward direction */
-function pinAt(ref: string): { x: number; y: number; dx: number; dy: number } {
-  const [id, pin] = ref.split(".");
-  const part = byId.get(id)!;
-  const [ox, oy] = rotv(...OFF[part.kind][pin], part.rot);
-  const horiz = Math.abs(ox) >= Math.abs(oy);
-  return { x: part.x + ox, y: part.y + oy, dx: horiz ? Math.sign(ox) : 0, dy: horiz ? 0 : Math.sign(oy) };
-}
-/** net label just outside a pin */
-function L(ref: string, label: string, voltage?: string, dist = 20, nid?: string) {
-  const a = pinAt(ref);
-  const rot: Rotation = a.dx > 0 ? 0 : a.dx < 0 ? 180 : a.dy > 0 ? 90 : 270;
-  const id = nid ?? `N${++ln}`;
-  p("netlabel", id, a.x + a.dx * dist, a.y + a.dy * dist, rot, { label, voltages: voltage ? { net: voltage } : undefined });
-  w(ref, `${id}.n`);
-}
-/** ground just outside a pin */
-function G(ref: string, dist = 20) {
-  const a = pinAt(ref);
-  const id = `G${++ln}`;
-  p("ground", id, a.x + a.dx * dist, a.y + a.dy * dist, 0);
-  w(ref, `${id}.g`);
-}
-
-
-/* ================= Vibrato channel ================= */
-p("jacksw", "J1", 60, 160, 0, { ref: "J1", value: "Vibrato 1", role: "Vibrato input 1 (high gain): 68K to the grid, 1M to ground. Its switch grounds the input with no plug." });
-p("jacksw", "J2", 60, 300, 0, { ref: "J2", value: "Vibrato 2", role: "Vibrato input 2 (lower gain): 68K to the grid. With no plug its switch ties it to input 1." });
-L("J1.T", "V in1");
-G("J1.S");
-G("J1.SW");
-L("J2.T", "V in2");
-L("J2.SW", "V in1");
-G("J2.S");
-p("resistor", "R1", 200, 220, 90, { ref: "R1", value: "1M", role: "Vibrato input 1 grid-leak to ground." });
-L("R1.1", "V in1");
-G("R1.2");
-p("resistor", "R2", 300, 120, 0, { ref: "R2", value: "68K", role: "Vibrato input 1 grid resistor." });
-L("R2.1", "V in1");
-L("R2.2", "V1a G");
-p("resistor", "R3", 300, 300, 0, { ref: "R3", value: "68K", role: "Vibrato input 2 grid resistor." });
-L("R3.1", "V in2");
-L("R3.2", "V1a G");
-p("triode", "V1a", 470, 200, 0, { ref: "V1a", value: "7025", role: "Vibrato channel first gain stage. Its cathode is shared with the other channel's first stage (circled C on the drawing).", pinNums: { P: "1", G: "2", K: "3" }, voltages: { P: "+170V", K: "+1.4V" } });
-L("V1a.G", "V1a G");
-L("V1a.P", "V1a P");
-L("V1a.K", "K1K");
-p("resistor", "R5", 730, 200, 90, { ref: "R5", value: "100K", role: "V1a plate load." });
-L("R5.1", "B+4", "+250V");
-L("R5.2", "V1a P");
-p("capacitor", "C2", 840, 120, 0, { ref: "C2", value: ".05µF", role: "Coupling cap to the tone stack." });
-L("C2.1", "V1a P");
-L("C2.2", "V t");
-p("capacitor", "C3", 1000, 120, 0, { ref: "C3", value: "250 MMF", role: "Treble cap (printed 250 MM)." });
-L("C3.1", "V t");
-L("C3.2", "V tr");
-p("resistor", "R6", 1000, 280, 0, { ref: "R6", value: "100K", role: "Tone stack slope resistor." });
-L("R6.1", "V t");
-L("R6.2", "V m");
-p("pot", "VR1", 1160, 120, 0, { ref: "VR1", value: "250K-L", role: "Treble control (vibrato channel, 250K linear)." });
-L("VR1.cw", "V tr");
-L("VR1.ccw", "V m");
-L("VR1.w", "V vol");
-p("pot", "VR2", 1160, 280, 0, { ref: "VR2", value: "250K-A", role: "Bass control (vibrato channel, 250K audio): bottom end grounded, wiper to the .01µF / 10K junction." });
-L("VR2.cw", "V m");
-G("VR2.ccw");
-L("VR2.w", "V n");
-p("capacitor", "C4", 1290, 280, 90, { ref: "C4", value: ".01µF", role: "Bass cap, from the top of the bass pot to its wiper." });
-L("C4.1", "V m");
-L("C4.2", "V n");
-p("resistor", "R7", 1370, 280, 90, { ref: "R7", value: "10K", role: "From the bass pot's wiper to ground." });
-L("R7.1", "V n");
-G("R7.2");
-p("pot", "VR3", 1330, 120, 0, { ref: "VR3", value: "500K-L", role: "Volume control (vibrato channel, 500K linear)." });
-L("VR3.cw", "V vol");
-G("VR3.ccw");
-L("VR3.w", "V2a G");
-p("capacitor", "C5", 1470, 90, 0, { ref: "C5", value: "47 MMF", role: "Bright cap across the top of the volume pot and its wiper (printed 47 MM)." });
-L("C5.1", "V vol");
-L("C5.2", "V2a G");
-p("triode", "V2a", 1560, 220, 0, { ref: "V2a", value: "7025", role: "Vibrato channel second gain stage; its cathode is shared with the other channel's second stage (circled D on the drawing).", pinNums: { P: "1", G: "2", K: "3" }, voltages: { P: "+160V", K: "+1.1V" } });
-L("V2a.G", "V2a G");
-L("V2a.P", "V2a P");
-L("V2a.K", "K2K");
-p("resistor", "R8", 1660, 220, 90, { ref: "R8", value: "100K", role: "V2a plate load, upper part." });
-L("R8.1", "V2a P");
-L("R8.2", "V tap2");
-p("resistor", "R9", 1740, 220, 90, { ref: "R9", value: "6800", role: "V2a plate load, lower part: the signal for the vibrato mixer is taken above it." });
-L("R9.1", "V tap2");
-L("R9.2", "B+4", "+250V");
-p("capacitor", "C7", 1740, 90, 0, { ref: "C7", value: ".05µF", role: "Coupling cap to the vibrato mixer's band-splitting network." });
-L("C7.1", "V tap2");
-L("C7.2", "SIG");
-
-/* ================= Normal channel ================= */
-p("jacksw", "J3", 60, 500, 0, { ref: "J3", value: "Normal 1", role: "Normal input 1 (high gain): 68K to the grid, 1M to ground. Its switch grounds the input with no plug." });
-p("jacksw", "J4", 60, 640, 0, { ref: "J4", value: "Normal 2", role: "Normal input 2 (lower gain): 68K to the grid. With no plug its switch ties it to input 1." });
-L("J3.T", "N in1");
-G("J3.S");
-G("J3.SW");
-L("J4.T", "N in2");
-L("J4.SW", "N in1");
-G("J4.S");
-p("resistor", "R21", 200, 560, 90, { ref: "R21", value: "1M", role: "Normal input 1 grid-leak to ground." });
-L("R21.1", "N in1");
-G("R21.2");
-p("resistor", "R22", 300, 460, 0, { ref: "R22", value: "68K", role: "Normal input 1 grid resistor." });
-L("R22.1", "N in1");
-L("R22.2", "V1b G");
-p("resistor", "R23", 300, 640, 0, { ref: "R23", value: "68K", role: "Normal input 2 grid resistor." });
-L("R23.1", "N in2");
-L("R23.2", "V1b G");
-p("triode", "V1b", 470, 540, 0, { ref: "V1b", value: "7025", role: "Normal channel first gain stage. Its cathode is shared with the other channel's first stage (circled C on the drawing).", pinNums: { P: "6", G: "7", K: "8" }, voltages: { P: "+170V", K: "+1.4V" } });
-L("V1b.G", "V1b G");
-L("V1b.P", "V1b P");
-L("V1b.K", "K1K");
-p("resistor", "R24", 580, 620, 90, { ref: "R24", value: "820", role: "Shared cathode resistor for V1a and V1b (circled C)." });
-L("R24.1", "K1K");
-G("R24.2");
-p("ecap", "C21", 650, 620, 90, { ref: "C21", value: "25µF", role: "Cathode bypass (printed 25-25).", rating: "25V" });
-L("C21.+", "K1K");
-G("C21.-");
-p("resistor", "R25", 730, 540, 90, { ref: "R25", value: "100K", role: "V1b plate load." });
-L("R25.1", "B+4", "+250V");
-L("R25.2", "V1b P");
-p("capacitor", "C22", 840, 460, 0, { ref: "C22", value: ".05µF", role: "Coupling cap to the tone stack." });
-L("C22.1", "V1b P");
-L("C22.2", "N t");
-p("capacitor", "C23", 1000, 460, 0, { ref: "C23", value: "250 MMF", role: "Treble cap (printed 250 MM)." });
-L("C23.1", "N t");
-L("C23.2", "N tr");
-p("resistor", "R26", 1000, 620, 0, { ref: "R26", value: "100K", role: "Tone stack slope resistor." });
-L("R26.1", "N t");
-L("R26.2", "N m");
-p("pot", "VR4", 1160, 460, 0, { ref: "VR4", value: "250K-L", role: "Treble control (normal channel, 250K linear)." });
-L("VR4.cw", "N tr");
-L("VR4.ccw", "N m");
-L("VR4.w", "N vol");
-p("pot", "VR5", 1160, 620, 0, { ref: "VR5", value: "250K-A", role: "Bass control (normal channel, 250K audio): bottom end grounded, wiper to the .01µF / 10K junction." });
-L("VR5.cw", "N m");
-G("VR5.ccw");
-L("VR5.w", "N n");
-p("capacitor", "C24", 1290, 620, 90, { ref: "C24", value: ".01µF", role: "Bass cap, from the top of the bass pot to its wiper." });
-L("C24.1", "N m");
-L("C24.2", "N n");
-p("resistor", "R27", 1370, 620, 90, { ref: "R27", value: "10K", role: "From the bass pot's wiper to ground." });
-L("R27.1", "N n");
-G("R27.2");
-p("pot", "VR6", 1330, 460, 0, { ref: "VR6", value: "500K-L", role: "Volume control (normal channel, 500K linear)." });
-L("VR6.cw", "N vol");
-G("VR6.ccw");
-L("VR6.w", "V2b G");
-p("triode", "V2b", 1560, 560, 0, { ref: "V2b", value: "7025", role: "Normal channel second gain stage; its cathode is shared with the other channel's second stage (circled D on the drawing).", pinNums: { P: "6", G: "7", K: "8" }, voltages: { P: "+120V", K: "+1.1V" } });
-L("V2b.G", "V2b G");
-L("V2b.P", "V2b P");
-L("V2b.K", "K2K");
-p("resistor", "R28", 1660, 560, 90, { ref: "R28", value: "220K", role: "V2b plate load." });
-L("R28.1", "B+4", "+250V");
-L("R28.2", "V2b P");
-p("capacitor", "C26", 1760, 480, 0, { ref: "C26", value: ".05µF", role: "Normal channel output coupling cap." });
-L("C26.1", "V2b P");
-L("C26.2", "N out");
-p("resistor", "R29", 1760, 640, 0, { ref: "R29", value: "1M", role: "Normal channel mixing resistor into the phase inverter input." });
-L("R29.1", "N out");
-L("R29.2", "MIX");
-p("resistor", "R30", 1560, 740, 90, { ref: "R30", value: "820", role: "Shared cathode resistor for V2a and V2b (node D)." });
-L("R30.1", "K2K");
-G("R30.2");
-p("ecap", "C27", 1630, 740, 90, { ref: "C27", value: "25µF", role: "Bypass for the shared node-D cathode resistor.", rating: "25V" });
-L("C27.+", "K2K");
-G("C27.-");
-
-/* ================= Vibrato oscillator ================= */
-p("jack", "J5", 60, 960, 0, { ref: "J5", value: "Vibrato pedal", role: "Vibrato pedal jack: the footswitch grounds the phase-shift line and stops the oscillator." });
-L("J5.T", "OSC a");
-G("J5.S");
-p("switch", "FS1", 80, 1100, 0, { ref: "FS1", value: "Vibrato pedal", role: "Footswitch in the vibrato pedal (dashed on the drawing), across the pedal jack." });
-L("FS1.1", "OSC a");
-G("FS1.2");
-p("triode", "V3a", 300, 1020, 0, { ref: "V3a", value: "7025", role: "Vibrato phase-shift oscillator.", pinNums: { P: "1", G: "2", K: "3" }, voltages: { P: "+130V", K: "+1.3V" } });
-L("V3a.G", "OSC g");
-L("V3a.P", "OSC P");
-L("V3a.K", "V3a K");
-p("capacitor", "C41", 430, 1020, 90, { ref: "C41", value: ".01µF", role: "Phase-shift cap into the oscillator grid." });
-L("C41.1", "OSC a");
-L("C41.2", "OSC g");
-p("resistor", "R41", 520, 1020, 90, { ref: "R41", value: "1M", role: "Oscillator grid resistor to ground." });
-L("R41.1", "OSC g");
-G("R41.2");
-p("resistor", "R42", 610, 1020, 90, { ref: "R42", value: "1M", role: "Phase-shift resistor, returned to the oscillator cathode." });
-L("R42.1", "OSC a");
-L("R42.2", "V3a K");
-p("resistor", "R43", 700, 1020, 90, { ref: "R43", value: "4700", role: "Oscillator cathode resistor." });
-L("R43.1", "V3a K");
-G("R43.2");
-p("ecap", "C42", 790, 1020, 90, { ref: "C42", value: "25µF", role: "Oscillator cathode bypass.", rating: "25V" });
-L("C42.+", "V3a K");
-G("C42.-");
-p("capacitor", "C43", 880, 1020, 90, { ref: "C43", value: ".01µF", role: "Phase-shift cap." });
-L("C43.1", "OSC a");
-L("C43.2", "OSC b");
-p("capacitor", "C44", 970, 1020, 90, { ref: "C44", value: ".02µF", role: "Phase-shift cap from the oscillator plate." });
-L("C44.1", "OSC P");
-L("C44.2", "OSC b");
-p("pot", "VR7", 1120, 1020, 0, { ref: "VR7", value: "4M-RA", role: "Speed control (4M reverse audio), drawn as a variable resistor." });
-L("VR7.cw", "OSC b");
-L("VR7.ccw", "SPD");
-L("VR7.w", "SPD");
-p("resistor", "R44", 1240, 1020, 90, { ref: "R44", value: "100K", role: "In series with the speed control to ground." });
-L("R44.1", "SPD");
-G("R44.2");
-p("capacitor", "C45", 1330, 1020, 90, { ref: "C45", value: ".03µF", role: "Oscillator plate to ground: smooths the waveform." });
-L("C45.1", "OSC P");
-G("C45.2");
-p("resistor", "R45", 1420, 1020, 90, { ref: "R45", value: "470K", role: "Oscillator plate load." });
-L("R45.1", "B+6", "+275V");
-L("R45.2", "OSC P");
-p("triode", "V3b", 300, 1240, 0, { ref: "V3b", value: "7025", role: "Inverts the oscillator signal for the other mixer grid.", pinNums: { P: "6", G: "7", K: "8" }, voltages: { P: "+180V", K: "+1.5V" } });
-L("V3b.G", "INV G");
-L("V3b.P", "INV P");
-L("V3b.K", "V3b K");
-p("resistor", "R46", 430, 1240, 90, { ref: "R46", value: "1500", role: "V3b cathode resistor." });
-L("R46.1", "V3b K");
-G("R46.2");
-p("ecap", "C46", 520, 1240, 90, { ref: "C46", value: "25µF", role: "V3b cathode bypass.", rating: "25V" });
-L("C46.+", "V3b K");
-G("C46.-");
-p("resistor", "R47", 610, 1240, 90, { ref: "R47", value: "100K", role: "V3b plate load." });
-L("R47.1", "B+6", "+275V");
-L("R47.2", "INV P");
-p("capacitor", "C47", 700, 1240, 90, { ref: "C47", value: ".001µF", role: "From V3b's plate back to its grid." });
-L("C47.1", "INV P");
-L("C47.2", "INV G");
-p("capacitor", "C48", 790, 1240, 90, { ref: "C48", value: ".25µF", role: "V3b plate to ground." });
-L("C48.1", "INV P");
-G("C48.2");
-p("resistor", "R48", 880, 1240, 90, { ref: "R48", value: "4.7M", role: "From the oscillator plate towards the intensity control." });
-L("R48.1", "OSC P");
-L("R48.2", "LFO a");
-p("capacitor", "C49", 970, 1240, 90, { ref: "C49", value: ".005µF", role: "Couples the oscillator to the intensity control." });
-L("C49.1", "LFO a");
-L("C49.2", "LFO b");
-p("capacitor", "C50", 1060, 1240, 90, { ref: "C50", value: ".1µF", role: "Smooths the waveform ahead of the intensity control (printed .1-200).", rating: "200V" });
-L("C50.1", "LFO b");
-G("C50.2");
-p("pot", "VR8", 1220, 1240, 0, { ref: "VR8", value: "10M-L", role: "Intensity control (10M linear)." });
-L("VR8.cw", "LFO b");
-G("VR8.ccw");
-L("VR8.w", "INT");
-p("capacitor", "C51", 1340, 1240, 90, { ref: "C51", value: ".05µF", role: "Smooths the waveform at the intensity wiper (printed .05-200).", rating: "200V" });
-L("C51.1", "INT");
-G("C51.2");
-
-/* ================= Mixer grid networks ================= */
-p("resistor", "R49", 130, 1460, 90, { ref: "R49", value: "1M", role: "From the intensity wiper to the upper mixer grid." });
-L("R49.1", "INT");
-L("R49.2", "MA G");
-p("resistor", "R50", 230, 1460, 90, { ref: "R50", value: "1M", role: "Upper mixer grid to the inverter's grid." });
-L("R50.1", "MA G");
-L("R50.2", "INV G");
-p("resistor", "R51", 330, 1460, 90, { ref: "R51", value: "1M", role: "Inverter grid to ground." });
-L("R51.1", "INV G");
-G("R51.2");
-p("capacitor", "C52", 430, 1460, 90, { ref: "C52", value: ".05µF", role: "Inverter grid to ground (printed .05-200).", rating: "200V" });
-L("C52.1", "INV G");
-G("C52.2");
-p("resistor", "R52", 530, 1460, 90, { ref: "R52", value: "1M", role: "Lower mixer grid to the inverter's grid." });
-L("R52.1", "MB G");
-L("R52.2", "INV G");
-p("capacitor", "C53", 630, 1460, 90, { ref: "C53", value: ".05µF", role: "Couples the inverted oscillator signal to the mixer." });
-L("C53.1", "INV P");
-L("C53.2", "LF2");
-p("resistor", "R53", 730, 1460, 90, { ref: "R53", value: "1M", role: "Into the lower mixer grid." });
-L("R53.1", "LF2");
-L("R53.2", "MB G");
-p("resistor", "R54", 830, 1460, 90, { ref: "R54", value: "470K", role: "High-pass network for the upper mixer grid." });
-L("R54.1", "SIG");
-L("R54.2", "HP");
-p("capacitor", "C54", 930, 1460, 90, { ref: "C54", value: ".01µF", role: "Channel signal to the upper mixer grid." });
-L("C54.1", "HP");
-L("C54.2", "MA G");
-p("capacitor", "C55", 1030, 1460, 90, { ref: "C55", value: ".005µF", role: "From the 470K / .01µF junction to ground." });
-L("C55.1", "HP");
-G("C55.2");
-p("resistor", "R55", 1130, 1460, 90, { ref: "R55", value: "220K", role: "Low-pass network for the lower mixer grid." });
-L("R55.1", "SIG");
-L("R55.2", "LP");
-p("resistor", "R56", 1230, 1460, 90, { ref: "R56", value: "220K", role: "Low-pass network to ground." });
-L("R56.1", "LP");
-G("R56.2");
-p("capacitor", "C56", 1330, 1460, 90, { ref: "C56", value: "250 MMF", role: "Channel signal to the lower mixer grid (printed 250 MM)." });
-L("C56.1", "LP");
-L("C56.2", "MB G");
-
-/* ================= Vibrato mixer ================= */
-p("triode", "V4a", 2060, 220, 0, { ref: "V4a", value: "7025", role: "Vibrato mixer, highs side: the oscillator varies this half's gain against the other half's.", pinNums: { P: "1", G: "2", K: "3" }, voltages: { P: "+320V", K: "+3.3V" } });
-L("V4a.G", "MA G");
-L("V4a.P", "MA P");
-L("V4a.K", "MX K");
-p("triode", "V4b", 2060, 480, 0, { ref: "V4b", value: "7025", role: "Vibrato mixer, lows side.", pinNums: { P: "6", G: "7", K: "8" }, voltages: { P: "+320V", K: "+3.3V" } });
-L("V4b.G", "MB G");
-L("V4b.P", "MB P");
-L("V4b.K", "MX K");
-p("resistor", "R61", 2160, 220, 90, { ref: "R61", value: "100K", role: "Mixer plate load." });
-L("R61.1", "B+5", "+350V");
-L("R61.2", "MA P");
-p("resistor", "R62", 2160, 480, 90, { ref: "R62", value: "100K", role: "Mixer plate load." });
-L("R62.1", "B+5", "+350V");
-L("R62.2", "MB P");
-p("resistor", "R63", 2250, 220, 90, { ref: "R63", value: "470K", role: "Mixes the upper mixer plate into the phase inverter input." });
-L("R63.1", "MA P");
-L("R63.2", "MIX");
-p("resistor", "R64", 2250, 480, 90, { ref: "R64", value: "470K", role: "Mixes the lower mixer plate into the phase inverter input." });
-L("R64.1", "MB P");
-L("R64.2", "MIX");
-p("resistor", "R65", 2060, 680, 90, { ref: "R65", value: "4700", role: "Shared cathode resistor for the mixer." });
-L("R65.1", "MX K");
-G("R65.2");
-p("ecap", "C61", 2150, 680, 90, { ref: "C61", value: "2µF", role: "Mixer cathode bypass (printed 2-25).", rating: "25V" });
-L("C61.+", "MX K");
-G("C61.-");
-
-/* ================= Phase inverter ================= */
-p("capacitor", "C62", 2440, 200, 0, { ref: "C62", value: ".001µF", role: "Coupling cap into the phase inverter." });
-L("C62.1", "MIX");
-L("C62.2", "PI G1");
-p("triode", "V5a", 2620, 200, 0, { ref: "V5a", value: "7025", role: "Long-tail phase inverter, driven half.", pinNums: { P: "1", G: "2", K: "3" }, voltages: { P: "+315V", K: "+23V" } });
-L("V5a.G", "PI G1");
-L("V5a.P", "PI P1");
-L("V5a.K", "PI K");
-p("triode", "V5b", 2620, 440, 0, { ref: "V5b", value: "7025", role: "Long-tail phase inverter, other half.", pinNums: { P: "6", G: "7", K: "8" }, voltages: { P: "+310V", K: "+23V" } });
-L("V5b.G", "PI G2");
-L("V5b.P", "PI P2");
-L("V5b.K", "PI K");
-p("resistor", "R66", 2460, 320, 90, { ref: "R66", value: "1M", role: "PI grid resistor to the tail node." });
-L("R66.1", "PI G1");
-L("R66.2", "PI T");
-p("resistor", "R67", 2460, 540, 90, { ref: "R67", value: "1M", role: "PI grid resistor to the tail node." });
-L("R67.1", "PI G2");
-L("R67.2", "PI T");
-p("resistor", "R68", 2560, 640, 0, { ref: "R68", value: "820", role: "PI bias resistor: tail node to the cathodes." });
-L("R68.1", "PI T");
-L("R68.2", "PI K");
-p("resistor", "R69", 2380, 720, 0, { ref: "R69", value: "6800", role: "Tail resistor to the feedback node." });
-L("R69.1", "PI T");
-L("R69.2", "FB");
-p("capacitor", "C63", 2360, 440, 90, { ref: "C63", value: ".1µF", role: "Couples the second PI grid to the feedback node (printed .1-200).", rating: "200V" });
-L("C63.1", "PI G2");
-L("C63.2", "FB");
-p("resistor", "R70", 2560, 800, 90, { ref: "R70", value: "1500", role: "Feedback node to ground." });
-L("R70.1", "FB");
-G("R70.2");
-p("resistor", "R71", 2720, 720, 0, { ref: "R71", value: "22K", role: "Negative feedback from the speaker output." });
-L("R71.1", "FB");
-L("R71.2", "SPKR");
-p("pot", "VR9", 2700, 840, 0, { ref: "VR9", value: "5K-L", role: "Presence control, a variable resistor in series with .1µF from the feedback node to ground." });
-L("VR9.cw", "FB");
-L("VR9.ccw", "PRES");
-L("VR9.w", "PRES");
-p("capacitor", "C64", 2840, 860, 90, { ref: "C64", value: ".1µF", role: "Presence cap.", rating: "200V" });
-L("C64.1", "PRES");
-G("C64.2");
-p("resistor", "R72", 2740, 120, 90, { ref: "R72", value: "82K", role: "PI plate load, driven half.", rating: "5%" });
-L("R72.1", "B+3", "+430V");
-L("R72.2", "PI P1");
-p("resistor", "R73", 2740, 360, 90, { ref: "R73", value: "100K", role: "PI plate load, other half.", rating: "5%" });
-L("R73.1", "B+3", "+430V");
-L("R73.2", "PI P2");
-p("capacitor", "C65", 2740, 560, 90, { ref: "C65", value: "47 MMF", role: "Between the phase inverter plates (printed 47 MM)." });
-L("C65.1", "PI P1");
-L("C65.2", "PI P2");
-p("capacitor", "C66", 2860, 200, 0, { ref: "C66", value: ".05µF", role: "Coupling cap to the upper output tube." });
-L("C66.1", "PI P1");
-L("C66.2", "OG1");
-p("capacitor", "C67", 2860, 440, 0, { ref: "C67", value: ".05µF", role: "Coupling cap to the lower output tube." });
-L("C67.1", "PI P2");
-L("C67.2", "OG2");
-p("resistor", "R74", 2980, 300, 90, { ref: "R74", value: "220K", role: "Upper output tube's grid resistor, returned to the bias supply.", rating: "5%" });
-L("R74.1", "OG1");
-L("R74.2", "BIAS", "-55V");
-p("resistor", "R75", 2980, 540, 90, { ref: "R75", value: "220K", role: "Lower output tube's grid resistor, returned to the bias supply.", rating: "5%" });
-L("R75.1", "OG2");
-L("R75.2", "BIAS", "-55V");
-
-/* ================= Output stage ================= */
-p("pentode", "V6", 3160, 200, 0, { ref: "V6", value: "6L6GC", role: "Push-pull output tube, fixed bias, cathode grounded.", pinNums: { P: "3", G1: "5", G2: "4", K: "8" }, voltages: { P: "+456V" } });
-L("V6.G1", "OG1");
-L("V6.P", "OT P1");
-G("V6.K");
-L("V6.G2", "V6 G2");
-p("pentode", "V7", 3160, 440, 0, { ref: "V7", value: "6L6GC", role: "Push-pull output tube, fixed bias, cathode grounded.", pinNums: { P: "3", G1: "5", G2: "4", K: "8" }, voltages: { P: "+456V" } });
-L("V7.G1", "OG2");
-L("V7.P", "OT P2");
-G("V7.K");
-L("V7.G2", "V7 G2");
-p("resistor", "R76", 3330, 130, 90, { ref: "R76", value: "470", role: "Screen resistor. The schematic prints 470K; the layout page says 470, which is used here.", rating: "1W" });
-L("R76.1", "B+2", "+458V");
-L("R76.2", "V6 G2");
-p("resistor", "R77", 3330, 390, 90, { ref: "R77", value: "470", role: "Screen resistor. The schematic prints 470K; the layout page says 470, which is used here.", rating: "1W" });
-L("R77.1", "B+2", "+458V");
-L("R77.2", "V7 G2");
-p("xfmr", "OT", 3520, 320, 0, {
-  ref: "TR2", value: "Vibrasonic OT", role: "Output transformer (TR2; no part number on the drawing).",
-  windings: [
-    { side: "L", pins: ["P1", "CT", "P2"], label: "Primary" },
-    { side: "R", pins: ["S1", "S2"], label: "Secondary" },
-  ],
-});
-p("netlabel", "NB1", 3450, 300, 180, { label: "OT P1" });
-w("OT.P1", "NB1.n");
-p("netlabel", "NB2", 3450, 320, 180, { label: "B+1" });
-w("OT.CT", "NB2.n");
-p("netlabel", "NB3", 3450, 340, 180, { label: "OT P2" });
-w("OT.P2", "NB3.n");
-p("netlabel", "NB4", 3590, 310, 0, { label: "SPKR" });
-w("OT.S1", "NB4.n");
-p("ground", "GB5", 3590, 330, 0);
-w("OT.S2", "GB5.g");
-p("jack", "J6", 3680, 180, 0, { ref: "J6", value: "Speaker", role: "Speaker jack." });
-L("J6.T", "SPKR");
-G("J6.S");
-p("speaker", "SPK1", 3900, 180, 0, { ref: "SPK1", value: "Speaker", role: "The amp's speaker, plugged into the speaker jack. No type or impedance on the drawing." });
-p("netlabel", "NB6", 3850, 160, 180, { label: "SPKR" });
-w("SPK1.+", "NB6.n");
-p("ground", "GB7", 3850, 200, 0);
-w("SPK1.-", "GB7.g");
-
-/* ================= Bias supply ================= */
-p("diode", "D1", 1920, 1240, 90, { ref: "D1", value: "Rectifier", role: "Bias rectifier for the negative supply, cathode to the bias tap on the HV winding." });
-L("D1.a", "BIAS raw");
-L("D1.k", "BIAS AC");
-p("ecap", "C68", 2010, 1240, 270, { ref: "C68", value: "8µF", role: "First bias filter cap, positive end to ground.", rating: "150V" });
-G("C68.+");
-L("C68.-", "BIAS raw");
-p("resistor", "R78", 2110, 1240, 90, { ref: "R78", value: "10K", role: "Bias supply series resistor." });
-L("R78.1", "BIAS raw");
-L("R78.2", "BIAS", "-55V");
-p("ecap", "C69", 2200, 1240, 270, { ref: "C69", value: "8µF", role: "Second bias filter cap, positive end to ground.", rating: "150V" });
-G("C69.+");
-L("C69.-", "BIAS");
-p("resistor", "R79", 2300, 1240, 90, { ref: "R79", value: "56K", role: "Bias load resistor to ground." });
-L("R79.1", "BIAS", "-55V");
-p("ground", "BIASGND", 2300, 1290, 0);
-w("R79.2", "BIASGND.g");
-
-/* ================= Mains and power supply ================= */
-p("block", "AC", 2460, 1240, 0, { ref: "AC", value: "2-prong plug", role: "Original 2-prong AC cord. Use a 3-prong cord or IEC inlet with earth bonded to the chassis in any build.", blockPins: [{ name: "L", side: "R", label: "line" }, { name: "N", side: "R", label: "neutral" }] });
-p("netlabel", "NB14", 2580, 1230, 0, { label: "AC L" });
-w("AC.L", "NB14.n");
-p("netlabel", "NB15", 2580, 1250, 0, { label: "AC N" });
-w("AC.N", "NB15.n");
-p("spdt", "GS", 2440, 1420, 0, { ref: "SW3", value: "Ground switch", role: "Ground (polarity) switch: puts the .05µF cap from either side of the mains to the chassis. Omit it with a grounded cord." });
-L("GS.A", "AC L");
-L("GS.B", "AC N");
-L("GS.C", "GS");
-p("capacitor", "C70", 2440, 1540, 0, { ref: "C70", value: ".05µF", role: "Ground-switch \"death cap\": leave it out of a modern build with a grounded cord.", rating: "600V" });
-L("C70.1", "GS");
-G("C70.2");
-p("switch", "SW1", 2700, 1240, 0, { ref: "SW1", value: "AC switch", role: "Power switch." });
-L("SW1.1", "AC L");
-L("SW1.2", "PRI1");
-p("fuse", "F1", 2700, 1400, 0, { ref: "F1", value: "3 AMP", role: "Mains fuse." });
-L("F1.1", "AC N");
-L("F1.2", "PRI2");
-p("xfmr", "PT", 2920, 1400, 0, {
-  ref: "TR1", value: "Vibrasonic PT", role: "Power transformer (TR1; no part number on the drawing): HV winding with grounded center tap and bias tap; 6.3V heater winding with grounded center tap.",
-  windings: [
-    { side: "L", pins: ["P1", "P2"], label: "Primary" },
-    { side: "R", pins: ["HV1", "BT", "HVCT", "HV2"], label: "HV" },
-    { side: "R", pins: ["H1", "HCT", "H2"], label: "6.3V" },
-  ],
-});
-p("netlabel", "NB16", 2850, 1390, 180, { label: "PRI1" });
-w("PT.P1", "NB16.n");
-p("netlabel", "NB17", 2850, 1410, 180, { label: "PRI2" });
-w("PT.P2", "NB17.n");
-p("netlabel", "NB18", 2990, 1330, 0, { label: "HV1" });
-w("PT.HV1", "NB18.n");
-p("netlabel", "NB19", 2990, 1350, 0, { label: "BIAS AC" });
-w("PT.BT", "NB19.n");
-p("ground", "GB20", 3000, 1370, 0);
-w("PT.HVCT", "GB20.g");
-p("netlabel", "NB21", 2990, 1390, 0, { label: "HV2" });
-w("PT.HV2", "NB21.n");
-p("netlabel", "NB22", 2990, 1420, 0, { label: "H1" });
-w("PT.H1", "NB22.n");
-p("ground", "GB23", 3000, 1440, 0);
-w("PT.HCT", "GB23.g");
-p("netlabel", "NB24", 2990, 1460, 0, { label: "H2" });
-w("PT.H2", "NB24.n");
-p("diode", "D2", 3160, 1240, 0, { ref: "D2", value: "Rectifier", role: "One of three series silicon rectifiers on the upper end of the HV winding." });
-p("diode", "D3", 3230, 1240, 0, { ref: "D3", value: "Rectifier", role: "One of three series silicon rectifiers on the upper end of the HV winding." });
-p("diode", "D4", 3300, 1240, 0, { ref: "D4", value: "Rectifier", role: "One of three series silicon rectifiers on the upper end of the HV winding." });
-p("diode", "D5", 3160, 1360, 0, { ref: "D5", value: "Rectifier", role: "One of three series silicon rectifiers on the lower end of the HV winding." });
-p("diode", "D6", 3230, 1360, 0, { ref: "D6", value: "Rectifier", role: "One of three series silicon rectifiers on the lower end of the HV winding." });
-p("diode", "D7", 3300, 1360, 0, { ref: "D7", value: "Rectifier", role: "One of three series silicon rectifiers on the lower end of the HV winding." });
-L("D2.a", "HV1");
-w("D2.k", "D3.a");
-w("D3.k", "D4.a");
-L("D4.k", "B+0");
-L("D5.a", "HV2");
-w("D5.k", "D6.a");
-w("D6.k", "D7.a");
-L("D7.k", "B+0");
-p("lamp", "PL1", 3200, 1500, 0, { ref: "PL1", value: "Pilot light", role: "Pilot light on the 6.3V winding." });
-L("PL1.1", "H1");
-L("PL1.2", "H2");
-p("ecap", "C71", 3460, 1300, 90, { ref: "C71", value: "20µF", role: "First filter cap (one of two in parallel, ahead of the standby switch).", rating: "600V" });
-L("C71.+", "B+0");
-G("C71.-");
-p("ecap", "C72", 3550, 1300, 90, { ref: "C72", value: "20µF", role: "First filter cap (second of the pair).", rating: "600V" });
-L("C72.+", "B+0");
-G("C72.-");
-p("switch", "SW2", 3500, 1460, 0, { ref: "SW2", value: "Standby", role: "Standby switch between the rectifier and the rest of the supply." });
-L("SW2.1", "B+0");
-L("SW2.2", "B+1");
-p("choke", "CH", 3700, 1460, 0, { ref: "CH", value: "Choke", role: "Filter choke (no part number on the drawing)." });
-L("CH.1", "B+1", "+460V");
-L("CH.2", "B+2", "+458V");
-p("ecap", "C73", 3650, 1300, 90, { ref: "C73", value: "20µF", role: "Screen supply filter cap.", rating: "600V" });
-L("C73.+", "B+2", "+458V");
-G("C73.-");
-p("resistor", "R80", 3900, 1460, 0, { ref: "R80", value: "4700", role: "Dropping resistor to the phase inverter supply.", rating: "1W" });
-L("R80.1", "B+2", "+458V");
-L("R80.2", "B+3", "+430V");
-p("ecap", "C74", 3760, 1300, 90, { ref: "C74", value: "20µF", role: "Phase inverter supply filter cap.", rating: "600V" });
-L("C74.+", "B+3", "+430V");
-G("C74.-");
-p("resistor", "R81", 4100, 1460, 0, { ref: "R81", value: "56K", role: "Dropping resistor to the preamp supply.", rating: "1W" });
-L("R81.1", "B+3", "+430V");
-L("R81.2", "B+4", "+250V");
-p("ecap", "C75", 3870, 1300, 90, { ref: "C75", value: "20µF", role: "Preamp supply filter cap.", rating: "600V" });
-L("C75.+", "B+4", "+250V");
-G("C75.-");
-p("resistor", "R82", 3700, 1580, 0, { ref: "R82", value: "56K", role: "Dropping resistor to the vibrato mixer supply.", rating: "1W" });
-L("R82.1", "B+2", "+458V");
-L("R82.2", "B+5", "+350V");
-p("ecap", "C76", 3980, 1300, 90, { ref: "C76", value: "20µF", role: "Vibrato mixer supply filter cap.", rating: "600V" });
-L("C76.+", "B+5", "+350V");
-G("C76.-");
-p("resistor", "R83", 3900, 1580, 0, { ref: "R83", value: "56K", role: "Dropping resistor to the vibrato oscillator supply.", rating: "1W" });
-L("R83.1", "B+5", "+350V");
-L("R83.2", "B+6", "+275V");
-p("ecap", "C77", 4090, 1300, 90, { ref: "C77", value: "20µF", role: "Vibrato oscillator supply filter cap.", rating: "600V" });
-L("C77.+", "B+6", "+275V");
-G("C77.-");
+const wires: Wire[] = [
+  w("J2.T", "R3.1"),
+  w("J2.S", "GND_1.g"),
+  w("J2.SW", "J_1.j", [[140, 220]]),
+  w("J1.T", "J_1.j"),
+  w("J_1.j", "R2.1"),
+  w("J_1.j", "R1.1"),
+  w("R1.2", "GND_2.g"),
+  w("J1.SW", "J_2.j", [[120, 320], [120, 380]]),
+  w("J_2.j", "GND_3.g"),
+  w("J1.S", "J_2.j"),
+  w("R3.2", "J_3.j", [[270, 240]]),
+  w("J_3.j", "V1a.G"),
+  w("R2.2", "J_3.j", [[270, 340]]),
+  w("V1a.P", "J_4.j"),
+  w("J_4.j", "R5.2"),
+  w("R5.1", "NL_1.n"),
+  w("J_4.j", "C2.1"),
+  w("C2.2", "J_5.j"),
+  w("J_5.j", "C3.1"),
+  w("J_5.j", "R6.1"),
+  w("C3.2", "VR1.cw", [[660, 220]]),
+  w("R6.2", "J_6.j"),
+  w("J_6.j", "J_7.j"),
+  w("J_7.j", "VR1.ccw"),
+  w("J_6.j", "VR2.cw"),
+  w("J_7.j", "C4.1"),
+  w("VR2.w", "J_8.j"),
+  w("J_8.j", "C4.2"),
+  w("J_8.j", "R7.1"),
+  w("VR2.ccw", "GND_4.g"),
+  w("R7.2", "GND_5.g"),
+  w("VR1.w", "J_9.j"),
+  w("J_9.j", "VR3.cw"),
+  w("VR3.ccw", "GND_6.g"),
+  w("J4.T", "R23.1"),
+  w("J4.S", "GND_7.g"),
+  w("J4.SW", "J_10.j", [[140, 1380]]),
+  w("J3.T", "J_10.j"),
+  w("J_10.j", "R22.1"),
+  w("J_10.j", "R21.1"),
+  w("R21.2", "GND_8.g"),
+  w("J3.SW", "J_11.j", [[120, 1480], [120, 1540]]),
+  w("J_11.j", "GND_9.g"),
+  w("J3.S", "J_11.j"),
+  w("R23.2", "J_12.j", [[270, 1400]]),
+  w("J_12.j", "V1b.G"),
+  w("R22.2", "J_12.j", [[270, 1500]]),
+  w("V1b.P", "J_13.j"),
+  w("J_13.j", "R25.2"),
+  w("R25.1", "NL_2.n"),
+  w("J_13.j", "C22.1"),
+  w("C22.2", "J_14.j"),
+  w("J_14.j", "C23.1"),
+  w("J_14.j", "R26.1"),
+  w("C23.2", "VR4.cw", [[660, 1380]]),
+  w("R26.2", "J_15.j"),
+  w("J_15.j", "J_16.j"),
+  w("J_16.j", "VR4.ccw"),
+  w("J_15.j", "VR5.cw"),
+  w("J_16.j", "C24.1"),
+  w("VR5.w", "J_17.j"),
+  w("J_17.j", "C24.2"),
+  w("J_17.j", "R27.1"),
+  w("VR5.ccw", "GND_10.g"),
+  w("R27.2", "GND_11.g"),
+  w("VR4.w", "J_18.j"),
+  w("J_18.j", "VR6.cw"),
+  w("VR6.ccw", "GND_12.g"),
+  w("V1a.K", "NL_3.n"),
+  w("J_9.j", "C5.1"),
+  w("C5.2", "J_19.j", [[900, 290]]),
+  w("VR3.w", "J_19.j"),
+  w("J_19.j", "V2a.G"),
+  w("VR6.w", "V2b.G"),
+  w("V2a.P", "R8.1"),
+  w("R8.2", "J_20.j"),
+  w("J_20.j", "R9.1"),
+  w("J_20.j", "C7.1"),
+  w("R9.2", "NL_4.n"),
+  w("V2a.K", "NL_5.n"),
+  w("V1b.K", "J_21.j"),
+  w("J_21.j", "R24.1"),
+  w("J_21.j", "C21.+", [[260, 1510]]),
+  w("J_21.j", "NL_6.n"),
+  w("R24.2", "GND_13.g"),
+  w("C21.-", "GND_14.g"),
+  w("V2b.P", "J_22.j"),
+  w("J_22.j", "R28.2"),
+  w("R28.1", "NL_7.n"),
+  w("J_22.j", "C26.1"),
+  w("C26.2", "R29.1"),
+  w("R29.2", "NL_8.n"),
+  w("V2b.K", "J_23.j"),
+  w("J_23.j", "R30.1"),
+  w("J_23.j", "C27.+", [[1040, 1570]]),
+  w("NL_9.n", "J_23.j"),
+  w("R30.2", "GND_15.g"),
+  w("C27.-", "GND_16.g"),
+  w("J5.T", "J_24.j"),
+  w("J_24.j", "J_25.j"),
+  w("J_25.j", "J_26.j"),
+  w("J_26.j", "C43.1"),
+  w("J5.S", "GND_17.g"),
+  w("J_24.j", "FS1.1"),
+  w("FS1.2", "GND_18.g"),
+  w("J_25.j", "C41.1"),
+  w("C41.2", "J_27.j"),
+  w("J_27.j", "V3a.G"),
+  w("J_27.j", "R41.1"),
+  w("R41.2", "GND_19.g"),
+  w("J_26.j", "R42.1"),
+  w("R42.2", "J_28.j", [[340, 970]]),
+  w("J_28.j", "V3a.K"),
+  w("J_28.j", "R43.1"),
+  w("J_28.j", "C42.+", [[540, 970]]),
+  w("R43.2", "GND_20.g"),
+  w("C42.-", "GND_21.g"),
+  w("C43.2", "J_29.j"),
+  w("J_29.j", "VR7.cw"),
+  w("J_29.j", "C44.2"),
+  w("C44.1", "J_30.j"),
+  w("V3a.P", "J_30.j", [[460, 850]]),
+  w("J_30.j", "J_31.j"),
+  w("J_31.j", "J_32.j"),
+  w("J_32.j", "R48.1"),
+  w("J_31.j", "R45.2"),
+  w("R45.1", "NL_10.n"),
+  w("J_32.j", "C45.1"),
+  w("C45.2", "GND_22.g"),
+  w("VR7.w", "J_33.j", [[690, 670], [740, 670]]),
+  w("J_33.j", "R44.1"),
+  w("VR7.ccw", "J_33.j"),
+  w("R44.2", "GND_23.g", [[850, 700]]),
+  w("R48.2", "C49.1"),
+  w("C49.2", "J_34.j"),
+  w("J_34.j", "VR8.cw", [[1040, 850]]),
+  w("J_34.j", "C50.1"),
+  w("C50.2", "GND_24.g"),
+  w("VR8.ccw", "GND_25.g"),
+  w("VR8.w", "J_35.j"),
+  w("J_35.j", "R49.1"),
+  w("J_35.j", "C51.1"),
+  w("C51.2", "GND_26.g"),
+  w("R49.2", "J_36.j"),
+  w("J_36.j", "J_37.j"),
+  w("J_37.j", "V4a.G"),
+  w("J_36.j", "R50.1"),
+  w("R50.2", "J_38.j"),
+  w("J_38.j", "J_39.j"),
+  w("J_39.j", "V3b.G"),
+  w("C47.2", "J_38.j"),
+  w("J_39.j", "J_40.j"),
+  w("J_40.j", "C52.1", [[1090, 1130]]),
+  w("J_40.j", "R51.1"),
+  w("R51.2", "GND_27.g"),
+  w("C52.2", "GND_28.g"),
+  w("V3b.P", "J_41.j"),
+  w("J_41.j", "R47.2"),
+  w("R47.1", "NL_11.n"),
+  w("C47.1", "J_41.j"),
+  w("J_41.j", "J_42.j"),
+  w("J_42.j", "C53.1"),
+  w("J_42.j", "C48.1"),
+  w("C48.2", "GND_29.g"),
+  w("V3b.K", "J_43.j"),
+  w("J_43.j", "R46.1"),
+  w("J_43.j", "C46.+", [[1490, 1190]]),
+  w("R46.2", "GND_30.g"),
+  w("C46.-", "GND_31.g"),
+  w("C53.2", "R53.1"),
+  w("R53.2", "J_44.j", [[1790, 1070]]),
+  w("J_44.j", "J_45.j"),
+  w("J_45.j", "V4b.G"),
+  w("J_44.j", "R52.1", [[1790, 1330]]),
+  w("R52.2", "J_39.j", [[1250, 1330]]),
+  w("C7.2", "J_46.j", [[1860, 200]]),
+  w("J_46.j", "R55.1"),
+  w("J_46.j", "R54.1", [[1940, 720]]),
+  w("R54.2", "J_47.j"),
+  w("J_47.j", "C54.1"),
+  w("J_47.j", "C55.1"),
+  w("C55.2", "GND_32.g", [[2030, 810]]),
+  w("C54.2", "J_37.j"),
+  w("R55.2", "J_48.j"),
+  w("J_48.j", "C56.1"),
+  w("C56.2", "J_45.j"),
+  w("J_48.j", "R56.1"),
+  w("R56.2", "GND_33.g", [[1980, 1050]]),
+  w("V4a.P", "J_49.j"),
+  w("J_49.j", "R61.2"),
+  w("R61.1", "NL_12.n"),
+  w("J_49.j", "R63.1"),
+  w("V4b.P", "J_50.j", [[2070, 1120]]),
+  w("J_50.j", "R64.1"),
+  w("J_50.j", "R62.2"),
+  w("R62.1", "NL_13.n"),
+  w("V4a.K", "J_51.j", [[2070, 970], [2160, 970]]),
+  w("J_51.j", "J_52.j"),
+  w("J_52.j", "V4b.K"),
+  w("J_52.j", "R65.1"),
+  w("J_51.j", "C61.+"),
+  w("R65.2", "GND_34.g"),
+  w("C61.-", "GND_35.g"),
+  w("R64.2", "J_53.j", [[2350, 1120]]),
+  w("J_53.j", "R63.2"),
+  w("J_53.j", "J_54.j"),
+  w("J_54.j", "C62.1", [[2350, 430]]),
+  w("J_54.j", "NL_14.n"),
+  w("C62.2", "J_55.j"),
+  w("J_55.j", "V5a.G"),
+  w("J_55.j", "R66.1"),
+  w("R66.2", "J_56.j"),
+  w("J_56.j", "R67.2"),
+  w("R67.1", "J_57.j"),
+  w("J_57.j", "V5b.G"),
+  w("J_56.j", "R68.1"),
+  w("R68.2", "J_58.j"),
+  w("V5a.K", "J_58.j", [[2640, 500], [2730, 500]]),
+  w("J_58.j", "V5b.K", [[2730, 780], [2640, 780]]),
+  w("R69.1", "J_56.j"),
+  w("C63.1", "J_57.j"),
+  w("R69.2", "J_59.j", [[2420, 570]]),
+  w("J_59.j", "C63.2"),
+  w("J_59.j", "J_60.j"),
+  w("J_60.j", "R70.1"),
+  w("R70.2", "GND_36.g"),
+  w("J_60.j", "J_61.j"),
+  w("J_61.j", "VR9.cw"),
+  w("J_61.j", "R71.1"),
+  w("VR9.w", "J_62.j", [[2600, 900], [2600, 950]]),
+  w("J_62.j", "C64.1"),
+  w("VR9.ccw", "J_62.j"),
+  w("C64.2", "GND_37.g"),
+  w("V5a.P", "J_63.j", [[2640, 370]]),
+  w("J_63.j", "J_64.j"),
+  w("J_64.j", "C66.1"),
+  w("V5b.P", "J_65.j", [[2640, 650]]),
+  w("J_65.j", "J_66.j"),
+  w("J_66.j", "C67.1"),
+  w("J_63.j", "C65.1"),
+  w("C65.2", "J_65.j"),
+  w("J_64.j", "R72.2"),
+  w("R72.1", "J_67.j"),
+  w("J_67.j", "R73.1"),
+  w("R73.2", "J_66.j"),
+  w("J_67.j", "NL_15.n"),
+  w("C66.2", "J_68.j"),
+  w("J_68.j", "V6.G1"),
+  w("C67.2", "J_69.j"),
+  w("J_69.j", "V7.G1"),
+  w("J_68.j", "R74.1"),
+  w("R74.2", "J_70.j"),
+  w("J_70.j", "R75.2"),
+  w("R75.1", "J_69.j"),
+  w("J_70.j", "NL_16.n"),
+  w("V6.K", "GND_38.g"),
+  w("V7.K", "GND_39.g"),
+  w("V6.G2", "R76.2"),
+  w("V7.G2", "R77.2"),
+  w("R76.1", "J_71.j", [[3330, 360]]),
+  w("J_71.j", "R77.1", [[3330, 640]]),
+  w("J_71.j", "NL_17.n"),
+  w("V6.P", "OT.P1", [[3180, 300], [3490, 300], [3490, 420]]),
+  w("V7.P", "OT.P2", [[3180, 580], [3490, 580], [3490, 460]]),
+  w("OT.CT", "NL_18.n"),
+  w("OT.S2", "GND_40.g", [[3640, 450]]),
+  w("OT.S1", "J_72.j"),
+  w("J_72.j", "R71.2", [[3690, 840]]),
+  w("J_72.j", "J_73.j", [[3690, 290], [3830, 290]]),
+  w("J6.T", "J_73.j"),
+  w("J_73.j", "SPK1.+"),
+  w("J6.S", "J_74.j"),
+  w("SPK1.-", "J_75.j"),
+  w("J_74.j", "J_75.j"),
+  w("J_75.j", "GND_41.g"),
+  w("AC.L", "J_76.j", [[1450, 1690], [1450, 1660]]),
+  w("J_76.j", "SW1.1"),
+  w("AC.N", "J_77.j", [[1450, 1710], [1450, 1740]]),
+  w("J_77.j", "F1.1"),
+  w("J_76.j", "GS.A", [[1500, 1820]]),
+  w("J_77.j", "GS.B", [[1540, 1840]]),
+  w("GS.C", "C70.1"),
+  w("C70.2", "GND_42.g", [[1300, 1830]]),
+  w("SW1.2", "PT.P1", [[1750, 1660], [1750, 1690]]),
+  w("F1.2", "PT.P2", [[1750, 1740], [1750, 1710]]),
+  w("PT.HV1", "D2.a"),
+  w("D2.k", "D3.a"),
+  w("D3.k", "D4.a"),
+  w("D4.k", "J_78.j"),
+  w("J_78.j", "J_79.j"),
+  w("J_79.j", "J_80.j"),
+  w("J_80.j", "SW2.1"),
+  w("PT.HV2", "D5.a"),
+  w("D5.k", "D6.a"),
+  w("D6.k", "D7.a"),
+  w("D7.k", "J_78.j", [[2230, 1690]]),
+  w("PT.HVCT", "GND_43.g"),
+  w("PT.BT", "D1.k", [[1960, 1650], [1960, 1470]]),
+  w("D1.a", "J_81.j"),
+  w("J_81.j", "R78.1"),
+  w("J_81.j", "C68.-"),
+  w("C68.+", "GND_44.g"),
+  w("R78.2", "J_82.j"),
+  w("J_82.j", "J_83.j"),
+  w("J_83.j", "NL_19.n"),
+  w("J_82.j", "C69.-"),
+  w("C69.+", "GND_45.g"),
+  w("J_83.j", "R79.1"),
+  w("R79.2", "BIASGND.g"),
+  w("PT.H1", "PL1.1", [[2010, 1720]]),
+  w("PT.HCT", "GND_46.g"),
+  w("PT.H2", "PL1.2", [[1960, 1760], [1960, 1810], [2010, 1810]]),
+  w("J_79.j", "C71.+"),
+  w("C71.-", "GND_47.g"),
+  w("J_80.j", "C72.+"),
+  w("C72.-", "GND_48.g"),
+  w("SW2.2", "J_84.j"),
+  w("J_84.j", "CH.1"),
+  w("J_84.j", "NL_20.n"),
+  w("CH.2", "J_85.j"),
+  w("J_85.j", "J_86.j"),
+  w("J_86.j", "R80.1"),
+  w("J_86.j", "NL_21.n"),
+  w("J_86.j", "C73.+"),
+  w("C73.-", "GND_49.g"),
+  w("R80.2", "J_87.j"),
+  w("J_87.j", "R81.1"),
+  w("J_87.j", "NL_22.n"),
+  w("J_87.j", "C74.+"),
+  w("C74.-", "GND_50.g"),
+  w("R81.2", "J_88.j"),
+  w("J_88.j", "NL_23.n"),
+  w("J_88.j", "C75.+"),
+  w("C75.-", "GND_51.g"),
+  w("J_85.j", "R82.1", [[2640, 1840]]),
+  w("R82.2", "J_89.j"),
+  w("J_89.j", "R83.1"),
+  w("J_89.j", "NL_24.n"),
+  w("J_89.j", "C76.+"),
+  w("C76.-", "GND_52.g"),
+  w("R83.2", "J_90.j"),
+  w("J_90.j", "NL_25.n"),
+  w("J_90.j", "C77.+"),
+  w("C77.-", "GND_53.g"),
+];
 
 const schematic: Schematic = {
   title: "Fender Vibrasonic 5G13",
   parts,
   wires,
   annotations: [
-    { id: "a1", x: 40, y: 0, width: 900, text: "Voltages as printed by Fender: read to ground with an electronic voltmeter, ±20%. All resistors 1/2W and all caps at least 400V unless marked. Nodes on the drawing: circled A = B+4, B = B+2, C = shared first-stage cathodes, D = shared second-stage cathodes; B+4, B+5, B+6 and phase inverter cathode voltages come from the layout page." },
-    { id: "a2", x: 2820, y: 1640, width: 600, text: "6.3V heater winding (center tap grounded): to all heaters and the pilot light. 7025: pins 4+5 to one side, pin 9 to the other; 6L6GC: pins 2 and 7." },
+    { id: "a1", x: 1160, y: 290, width: 640, text: "Voltages as printed by Fender: read to ground with an electronic voltmeter, ±20%. All resistors 1/2W and all caps at least 400V unless marked. Nodes on the drawing: circled A = B+4, B = B+2, C = shared first-stage cathodes, D = shared second-stage cathodes; B+4, B+5, B+6 and phase inverter cathode voltages come from the layout page." },
+    { id: "a2", x: 1790, y: 1870, width: 560, text: "6.3V heater winding (center tap grounded): to all heaters and the pilot light. 7025: pins 4+5 to one side, pin 9 to the other; 6L6GC: pins 2 and 7." },
   ],
 };
 
@@ -671,11 +760,11 @@ const entry: AmpEntry = {
         removeParts: ["BIASGND"],
         changeParts: [{ id: "R79", set: { value: "39K" } }],
         addParts: [
-          { id: "mod-VR1", kind: "pot", x: 2300, y: 1360, rot: 90, ref: "VR10", value: "25K", role: "Bias adjust trim pot, wired as a variable resistor." },
-          { id: "mod-G1", kind: "ground", x: 2300, y: 1420, rot: 0 },
+          { id: "mod-VR1", kind: "pot", x: 2400, y: 1570, rot: 0, ref: "VR10", value: "25K", role: "Bias adjust trim pot, wired as a variable resistor." },
+          { id: "mod-G1", kind: "ground", x: 2450, y: 1570, rot: 0 },
         ],
         addWires: [
-          { id: "mod-w1", a: "R79.2", b: "mod-VR1.cw" },
+          { id: "mod-w1", a: "R79.2", b: "mod-VR1.cw", route: "vh" },
           { id: "mod-w2", a: "mod-VR1.ccw", b: "mod-G1.g" },
           { id: "mod-w3", a: "mod-VR1.w", b: "mod-VR1.ccw", route: "hv" },
         ],
