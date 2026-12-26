@@ -11,7 +11,7 @@ Work for the nightly agent runs (1am–5am). Take items from the top. When one i
   - fender-princeton-6g2, fender-princeton-aa964
   - fender-deluxe-6g3, fender-deluxe-reverb-ab763, fender-deluxe-ab763
   - fender-vibrasonic-5g13, fender-vibrasonic-6g13a
-  - fender-pro-5c5, fender-pro-5d5, fender-pro-5e5, fender-pro-5e5a, fender-pro-6g5, fender-pro-6g5a, fender-pro-aa763 (all clear layouts)
+  - fender-pro-5c5, fender-pro-5d5, fender-pro-5e5, fender-pro-5e5a, fender-pro-6g5, fender-pro-6g5a, fender-pro-aa763, fender-pro-ab763 (all clear layouts)
   - fender-princeton-reverb-aa1164 (dense, blurry layout in BFRev1; the AA1164 SFRev2.pdf page 2 layout is much sharper), fender-tremolux-6g9 (rotated, low-res layout)
 - Older entries still marked `verification: "draft"`: change to `"needs-review"` (cosmetic; both mean the same).
 - **Mod circuit changes (backfill)**: give each existing entry's clear circuit mods a `patch` so they can be
@@ -33,7 +33,7 @@ Work for the nightly agent runs (1am–5am). Take items from the top. When one i
 - Bassman: all documents in the folder done (5B6, 5E6, 5E6-A, 5F6, 5F6-A, 6G6, 6G6-A, 6G6-B, AA864, AA165, AB165, AA270 (no layout page), AA371; 6G6 onwards schematic only).
 
 ## Fender, wave 2
-- Pro: done 5B5 (with 5A5 as its "5A5 version" mod), 5C5, 5D5, 5E5, 5E5-A, 6G5, 6G5-A, AA763; Woodie skipped (see below); continues from AB763
+- Pro: done 5B5 (with 5A5 as its "5A5 version" mod), 5C5, 5D5, 5E5, 5E5-A, 6G5, 6G5-A, AA763, AB763; Woodie skipped (see below); continues from AA165
 - Super
 - Twin
 
