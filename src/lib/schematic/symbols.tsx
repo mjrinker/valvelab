@@ -100,7 +100,7 @@ export const SYMBOLS: Record<PartKind, SymbolDef> = {
         : rot === 90
           ? { x: -14, y: -4, anchor: "end" }
           : rot === 180
-            ? { x: 0, y: -26, anchor: "middle" }
+            ? { x: 0, y: -38, anchor: "middle" }
             : { x: 14, y: -4, anchor: "start" },
     defaults: { ref: "VR", value: "1M audio" },
   },
@@ -248,7 +248,7 @@ export const SYMBOLS: Record<PartKind, SymbolDef> = {
         </>
       );
     },
-    label: (rot) => (rot === 0 || rot === 180 ? { x: 0, y: -18, anchor: "middle" } : { x: 16, y: -4, anchor: "start" }),
+    label: (rot) => (rot === 0 || rot === 180 ? { x: 0, y: -28, anchor: "middle" } : { x: 16, y: -4, anchor: "start" }),
     defaults: { ref: "L", value: "4H", rating: "100mA" },
   },
   jack: {

@@ -4,7 +4,8 @@
  *   npm run validate -- fender-champ # just matching slugs
  *
  * ERRORS (exit 1): broken references, duplicate ids/slugs, missing required data,
- *   wiring-layout mismatches against the schematic, missing source files.
+ *   wiring-layout mismatches against the schematic, missing source files,
+ *   schematics whose parts are mostly joined by labels instead of wires.
  * WARNINGS: things that make a drawing misleading (wires crossing unrelated pins,
  *   stacked parts, dangling net labels, unconnected pins).
  *
@@ -104,6 +105,32 @@ for (const amp of AMPS as AmpEntry[]) {
     const labels = new Map<string, number>();
     for (const p of s.parts) if (p.kind === "netlabel") labels.set(p.label ?? "", (labels.get(p.label ?? "") ?? 0) + 1);
     for (const [l, n] of labels) if (n === 1) warns.push(`net label "${l}" appears only once (connects to nothing else)`);
+
+    // readability: parts must be wired to each other, not each left on its own with a label on every pin
+    const next = new Map<string, string[]>();
+    for (const w of s.wires) {
+      const [a, b] = [splitRef(w.a)[0], splitRef(w.b)[0]];
+      next.set(a, [...(next.get(a) ?? []), b]);
+      next.set(b, [...(next.get(b) ?? []), a]);
+    }
+    const kindOf = new Map(s.parts.map((p) => [p.id, p.kind]));
+    const real = s.parts.filter((p) => !VIRTUAL.has(p.kind));
+    const alone = real.filter((p) => {
+      const visited = new Set([p.id]);
+      const queue = [p.id];
+      for (let id = queue.pop(); id !== undefined; id = queue.pop())
+        for (const n of next.get(id) ?? []) {
+          if (visited.has(n)) continue;
+          visited.add(n);
+          if (!VIRTUAL.has(kindOf.get(n) ?? "")) return false;
+          if (kindOf.get(n) === "junction") queue.push(n);
+        }
+      return true;
+    });
+    if (real.length > 15 && alone.length / real.length > 0.15)
+      errs.push(
+        `unreadable schematic: ${alone.length} of ${real.length} parts connect only through labels (${alone.slice(0, 8).map((p) => p.ref ?? p.id).join(", ")}…). Wire parts to each other as the source draws them`,
+      );
 
     // stacked parts
     const seen = new Map<string, string>();
