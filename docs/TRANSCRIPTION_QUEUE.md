@@ -53,8 +53,13 @@ Already done (usage tests): Harvard 5F10 and 6G10, Bronco, Musicmaster Bass, Stu
 - JCM: done 2204 JCM800 50W (two CAD sheets, no layout; the 4104 file is an identical copy, listed as a source), 2203 JCM800 100W (two CAD sheets, no layout; the 4103 file is an identical copy, listed as a source), 1987 JCM800 Lead (two CAD sheets, no layout), 1959 JCM800 Super Lead (two CAD sheets, no layout), 4010 JCM800 combo (two CAD sheets, no layout), 1959a JCM800 SuperLead (really Marshall's 1981 JCM 800 Lead Series sheets: two preamps and two power stages, so four entries: 1987-1981, 1959-1981, 2204-1981 and 2203-1981; no layout), 1986 JCM800 Bass (one page, no layout), 1992 JCM800 Super Bass (one page, no layout), 4001 JCM800 Studio 15 (page 2, the 1988 CAD sheet, with the voltages of page 1, the 1986 sheet; no layout), 4140 JCM800 Club and Country (one page, also covers the 4145; faint scan, two cap values unreadable; no layout). Folder finished.
 - Major: done 1967 Lead 200 and 1978 Bass 200 (one sheet each, no layout), and 200W (an earlier circuit with hand-written service notes, marshall-major-200w; no layout). Folder finished. 2000 series: done 2000 Lead (the 1986 issue, pages 2 and 4; pages 1 and 3, the 1981 issue, are its "1981 issue" mod; no layout), 2001 Bass (same two issues, same treatment; no layout). Folder finished. Artiste: done 2040 Artiste 50W (one hand-drawn sheet, no layout). Folder finished.
 
+## Vox
+- AC folder (`Amps1/Vox/AC`): done AC4 (drawing OS/051; no layout); to do AC10 (with AC10B and the AC10 [layout]), AC15 (three sheets: AC15, [1959], [1960]).
+- Still to do in the AC folder: AC30, AC30 [power-amp], AC30 Bass, AC30TB [preamp], AC30TB Dallas, AC30TB Mod, AC30TB [1978], AC30TB [1986], AC30TB [1989], AC50 [1965], AC50 [1976], AC100 [1965], AC120.
+- Still to do in `Amps1/Vox/Random`: Berkley [preamp], Berkley [power-amp], Cambridge Reverb, Pacemaker (check first whether they are solid-state).
+
 ## Then, in order
-The rest of Marshall, Vox, Weber, Gibson, then everything else in Amps2–Amps9.
+The rest of Vox, Weber, Gibson, then everything else in Amps2–Amps9.
 
 ## Bargain-bin brands (Supro, Silvertone, Danelectro, Valco and the like)
 When the run reaches these, start here:
