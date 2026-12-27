@@ -58,8 +58,8 @@ Already done (usage tests): Harvard 5F10 and 6G10, Bronco, Musicmaster Bass, Stu
 - `Amps1/Vox/Random`: done Cambridge Reverb (page 2 only shows the panels and tube positions, so no layout), Pacemaker, Berkley [preamp] with Berkley [power-amp] (one entry, vox-berkeley). Folder finished.
 
 ## Weber
-- Weber Original folder (`Amps1/Weber/Weber Original`): each amp has one schematic and one layout JPG. The layouts are clean digital drawings, good for later; none is transcribed yet, so every entry is schematic only. Done: Java.
-- Still to do in Weber Original: Halle, Heather, Lauren, Lenora 6G3, Maggie, Natalie, Smokin' Joe I, Smokin' Joe II, 5F2H, 5E7M, Add-a-Verb, ML200 (schematic only), ReVibe 5H15, Tore Vibe 5H15T (layout only, no schematic).
+- Weber Original folder (`Amps1/Weber/Weber Original`): each amp has one schematic and one layout JPG. The layouts are clean digital drawings, good for later; none is transcribed yet, so every entry is schematic only. Done: Java, Halle.
+- Still to do in Weber Original: Heather, Lauren, Lenora 6G3, Maggie, Natalie, Smokin' Joe I, Smokin' Joe II, 5F2H, 5E7M, Add-a-Verb, ML200 (schematic only), ReVibe 5H15, Tore Vibe 5H15T (layout only, no schematic).
 - Then `Classic 50s American`, `Classic 60s American` and `Classic 60s British` (one folder per kit, same two JPGs each), not started.
 
 ## Then, in order
