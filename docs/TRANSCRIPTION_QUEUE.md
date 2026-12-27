@@ -54,8 +54,8 @@ Already done (usage tests): Harvard 5F10 and 6G10, Bronco, Musicmaster Bass, Stu
 - Major: done 1967 Lead 200 and 1978 Bass 200 (one sheet each, no layout), and 200W (an earlier circuit with hand-written service notes, marshall-major-200w; no layout). Folder finished. 2000 series: done 2000 Lead (the 1986 issue, pages 2 and 4; pages 1 and 3, the 1981 issue, are its "1981 issue" mod; no layout), 2001 Bass (same two issues, same treatment; no layout). Folder finished. Artiste: done 2040 Artiste 50W (one hand-drawn sheet, no layout). Folder finished.
 
 ## Vox
-- AC folder (`Amps1/Vox/AC`): done AC4 (drawing OS/051; no layout); AC10 (drawing OS/008; the US sheet AC10B, V-1-3, is its "US version" mod; AC10 [layout] is only the US sheet's tube placement drawing, so no layout); AC15 [1959] (drawing OS/005), AC15 [1960] (drawing OA/031, checked against AC15, the US sheet V-1-5 of the same circuit); AC30 (drawing OS/065; AC30 Bass, drawing OS/057, and AC30TB Mod, the top boost unit OS/010, are its mods); AC30TB [preamp] with AC30 [power-amp] (two redraws that make one amp); AC30TB Dallas; AC30TB [1978]; AC30TB [1986]; AC30TB [1989]; AC50 [1965] (drawing OS/072).
-- Still to do in the AC folder: AC50 [1976], AC100 [1965], AC120.
+- AC folder (`Amps1/Vox/AC`): done AC4 (drawing OS/051; no layout); AC10 (drawing OS/008; the US sheet AC10B, V-1-3, is its "US version" mod; AC10 [layout] is only the US sheet's tube placement drawing, so no layout); AC15 [1959] (drawing OS/005), AC15 [1960] (drawing OA/031, checked against AC15, the US sheet V-1-5 of the same circuit); AC30 (drawing OS/065; AC30 Bass, drawing OS/057, and AC30TB Mod, the top boost unit OS/010, are its mods); AC30TB [preamp] with AC30 [power-amp] (two redraws that make one amp); AC30TB Dallas; AC30TB [1978]; AC30TB [1986]; AC30TB [1989]; AC50 [1965] (drawing OS/072), AC50 [1976].
+- Still to do in the AC folder: AC100 [1965], AC120.
 - Still to do in `Amps1/Vox/Random`: Berkley [preamp], Berkley [power-amp], Cambridge Reverb, Pacemaker (check first whether they are solid-state).
 
 ## Then, in order
