@@ -54,7 +54,7 @@ Already done (usage tests): Harvard 5F10 and 6G10, Bronco, Musicmaster Bass, Stu
 - Major: done 1967 Lead 200 and 1978 Bass 200 (one sheet each, no layout), and 200W (an earlier circuit with hand-written service notes, marshall-major-200w; no layout). Folder finished. 2000 series: done 2000 Lead (the 1986 issue, pages 2 and 4; pages 1 and 3, the 1981 issue, are its "1981 issue" mod; no layout), 2001 Bass (same two issues, same treatment; no layout). Folder finished. Artiste: done 2040 Artiste 50W (one hand-drawn sheet, no layout). Folder finished.
 
 ## Vox
-- AC folder (`Amps1/Vox/AC`): done AC4 (drawing OS/051; no layout); AC10 (drawing OS/008; the US sheet AC10B, V-1-3, is its "US version" mod; AC10 [layout] is only the US sheet's tube placement drawing, so no layout); AC15 [1959] (drawing OS/005; no layout); to do AC15 [1960] and AC15 (the US sheet V-1-5).
+- AC folder (`Amps1/Vox/AC`): done AC4 (drawing OS/051; no layout); AC10 (drawing OS/008; the US sheet AC10B, V-1-3, is its "US version" mod; AC10 [layout] is only the US sheet's tube placement drawing, so no layout); AC15 [1959] (drawing OS/005), AC15 [1960] (drawing OA/031, checked against AC15, the US sheet V-1-5 of the same circuit).
 - Still to do in the AC folder: AC30, AC30 [power-amp], AC30 Bass, AC30TB [preamp], AC30TB Dallas, AC30TB Mod, AC30TB [1978], AC30TB [1986], AC30TB [1989], AC50 [1965], AC50 [1976], AC100 [1965], AC120.
 - Still to do in `Amps1/Vox/Random`: Berkley [preamp], Berkley [power-amp], Cambridge Reverb, Pacemaker (check first whether they are solid-state).
 
