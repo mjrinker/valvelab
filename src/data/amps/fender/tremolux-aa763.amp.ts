@@ -72,7 +72,6 @@ function channel(c: string, name: string, n: number, oy: number, v: { pa: string
     nl(`${c}NB2`, 900, oy - 50, 270, "B+4", "+300V"),
     p("capacitor", `${c}C6`, 970, oy + 80, 0, { ref: C(6), value: v.cout, role: "Output coupling cap to the mixing resistor." }),
     p("resistor", `${c}R9`, 1060, oy + 80, 0, { ref: R(9), value: "220K", rating: "1/2W", role: "Mixing resistor into the phase inverter." }),
-    nl(`${c}NMIX`, 1120, oy + 80, 0, "MIX"),
     nl(`${c}NVK`, 900, oy + 190, 90, "VK", "+1.5V"),
   );
   wires.push(
@@ -121,12 +120,11 @@ function channel(c: string, name: string, n: number, oy: number, v: { pa: string
     w(`${c}Vb.P`, `${c}R8.2`),
     w(`${c}R8.1`, `${c}NB2.n`),
     w(`${c}Vb.P`, `${c}C6.1`, { route: "hv" }),
-    w(`${c}R9.2`, `${c}NMIX.n`),
   );
   if (c === "v") {
     // the intensity control is fed from between the coupling cap and the mixing resistor
-    parts.push(jn("vJI", 1020, oy + 80), nl("vNI", 1020, oy + 130, 90, "VSIG"));
-    wires.push(w("vC6.2", "vJI.j"), w("vJI.j", "vR9.1"), w("vJI.j", "vNI.n"));
+    parts.push(jn("vJI", 1020, oy + 80));
+    wires.push(w("vC6.2", "vJI.j"), w("vJI.j", "vR9.1"));
   } else {
     wires.push(w(`${c}C6.2`, `${c}R9.1`));
   }
@@ -203,9 +201,8 @@ parts.push(
   }),
   p("resistor", "R48", 960, 1500, 90, { ref: "R48", value: "100K", rating: "1/2W", role: "Neon lamp series resistor." }),
   nl("NB2e", 1000, 1530, 0, "B+2", "+410V"),
-  gnd("G46", 1120, 1350),
-  p("pot", "VR41", 1200, 1450, 90, { ref: "VR41", value: "50K-RA", role: "Intensity control: top to the vibrato channel's output coupling cap (ahead of its 220K mixing resistor), bottom to ground, wiper to the LDR." }),
-  nl("NVSIG", 1200, 1380, 270, "VSIG"),
+  gnd("G46", 1160, 1340),
+  p("pot", "VR41", 1200, 1450, 270, { mirror: true, ref: "VR41", value: "50K-RA", role: "Intensity control: top to the vibrato channel's output coupling cap (ahead of its 220K mixing resistor), bottom to ground, wiper to the LDR." }),
   gnd("G47", 1200, 1500),
 );
 wires.push(
@@ -250,15 +247,16 @@ wires.push(
   w("JN.j", "OPTO.neon+", { via: [[960, 1360], [960, 1390]] }),
   w("OPTO.neon-", "R48.1", { via: [[960, 1410]] }),
   w("R48.2", "NB2e.n"),
-  w("OPTO.LDR1", "G46.g", { via: [[1120, 1390]] }),
-  w("OPTO.LDR2", "VR41.w", { via: [[1180, 1410], [1180, 1430], [1220, 1430], [1220, 1450]] }),
-  w("VR41.cw", "NVSIG.n"),
+  w("OPTO.LDR1", "G46.g", { via: [[1130, 1390], [1130, 1340]] }),
+  w("OPTO.LDR2", "VR41.w", { via: [[1150, 1410], [1150, 1450]] }),
+  // from ahead of the vibrato channel's mixing resistor down to the top of the intensity control
+  w("vJI.j", "VR41.cw", { via: [[1020, 1160], [1200, 1160]] }),
   w("VR41.ccw", "G47.g"),
 );
 
 /* ---- Phase inverter (12AT7, V4) ---- */
 parts.push(
-  nl("NMIX4", 1250, 300, 180, "MIX"),
+  jn("JMIX", 1150, 300),
   p("capacitor", "C50", 1340, 300, 0, { ref: "C50", value: "500pF", role: "Coupling cap into the phase inverter." }),
   jn("JGu", 1400, 300),
   p("resistor", "R50", 1400, 380, 90, { ref: "R50", value: "1M", rating: "1/2W", role: "Phase-inverter grid resistor." }),
@@ -274,7 +272,6 @@ parts.push(
   p("resistor", "R54", 1270, 620, 90, { ref: "R54", value: "100", rating: "1/2W", role: "Bottom of the tail; the negative feedback is injected here." }),
   gnd("G50", 1270, 670),
   jn("JF2", 1270, 560),
-  nl("NFB1", 1270, 380, 270, "FB"),
   p("capacitor", "C51", 1330, 560, 0, { ref: "C51", value: ".1µF", rating: "200V", role: "AC-grounds the lower grid to the tail." }),
   jn("JPu", 1600, 260),
   p("resistor", "R55", 1600, 200, 90, { ref: "R55", value: "100K", rating: "1/2W 5%", role: "Phase-inverter plate load." }),
@@ -284,7 +281,9 @@ parts.push(
   nl("NB3b", 1640, 400, 270, "B+3", "+340V"),
 );
 wires.push(
-  w("NMIX4.n", "C50.1"),
+  w("vR9.2", "JMIX.j", { via: [[1150, 280]] }),
+  w("nR9.2", "JMIX.j", { via: [[1150, 830]] }),
+  w("JMIX.j", "C50.1"),
   w("C50.2", "JGu.j"),
   w("JGu.j", "V4a.G"),
   w("JGu.j", "R50.1"),
@@ -301,7 +300,6 @@ wires.push(
   w("JF.j", "JF2.j"),
   w("JF2.j", "R54.1"),
   w("R54.2", "G50.g"),
-  w("JF.j", "NFB1.n"),
   w("JGl.j", "C51.2"),
   w("C51.1", "JF2.j"),
   w("V4a.P", "JPu.j", { route: "vh" }),
@@ -341,20 +339,17 @@ parts.push(
   }),
   nl("NB1a", 2160, 440, 180, "B+1", "+415V"),
   jn("JSP", 2340, 340),
-  nl("NFB2", 2340, 230, 270, "FB"),
-  nl("NSP", 2400, 340, 0, "SPKR"),
   p("jacksw", "J5", 2500, 260, 0, { ref: "J5", value: "Speaker", role: "Main speaker jack; its switch shorts the output with no plug in, as drawn." }),
-  nl("NSP1", 2600, 260, 0, "SPKR"),
+  jn("JSP1", 2600, 260),
+  jn("JSP2", 2600, 340),
   gnd("G54", 2530, 310),
   gnd("G55", 2650, 220),
   p("jack", "J4", 2500, 400, 0, { ref: "J4", value: "Ext. spkr", role: "Extension speaker jack, in parallel with the main jack." }),
-  nl("NSP2", 2600, 400, 0, "SPKR"),
   gnd("G56", 2530, 450),
-  p("speaker", "SPK1", 2820, 260, 0, { ref: "SPK1", value: "Speaker", role: "One of the two speakers, wired in parallel on one plug." }),
-  nl("NSP3", 2760, 240, 180, "SPKR"),
-  gnd("G57", 2760, 280),
+  p("speaker", "SPK1", 2820, 280, 0, { ref: "SPK1", value: "Speaker", role: "One of the two speakers, wired in parallel on one plug." }),
+  gnd("G57", 2760, 300),
   p("speaker", "SPK2", 2820, 400, 0, { ref: "SPK2", value: "Speaker", role: "One of the two speakers, wired in parallel on one plug." }),
-  nl("NSP4", 2760, 380, 180, "SPKR"),
+  jn("JSP3", 2700, 260),
   gnd("G58", 2760, 420),
   p("resistor", "R67", 2340, 280, 90, { ref: "R67", value: "820", rating: "1/2W", role: "Negative feedback resistor from the speaker output to the phase-inverter tail." }),
   jn("JSG", 2340, 420),
@@ -383,18 +378,20 @@ wires.push(
   w("OT.CT", "NB1a.n"),
   w("OT.S1", "JSP.j", { route: "hv" }),
   w("JSP.j", "R67.2"),
-  w("R67.1", "NFB2.n"),
-  w("JSP.j", "NSP.n"),
+  w("R67.1", "JF.j", { via: [[2340, 90], [1270, 90]] }),
+  w("JSP.j", "JSP2.j"),
+  w("JSP2.j", "JSP1.j"),
   w("OT.S2", "JSG.j", { route: "hv" }),
   w("JSG.j", "G53.g"),
-  w("J5.T", "NSP1.n"),
+  w("J5.T", "JSP1.j"),
   w("J5.S", "G54.g"),
   w("J5.SW", "G55.g", { via: [[2530, 210], [2650, 210]] }),
-  w("J4.T", "NSP2.n"),
+  w("J4.T", "JSP2.j", { via: [[2600, 400]] }),
   w("J4.S", "G56.g"),
-  w("SPK1.+", "NSP3.n"),
+  w("JSP1.j", "JSP3.j"),
+  w("JSP3.j", "SPK1.+"),
   w("SPK1.-", "G57.g"),
-  w("SPK2.+", "NSP4.n"),
+  w("JSP3.j", "SPK2.+", { via: [[2700, 380]] }),
   w("SPK2.-", "G58.g"),
 );
 
