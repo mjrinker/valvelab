@@ -34,7 +34,7 @@ Work for the nightly agent runs (1am–5am). Take items from the top. When one i
 
 ## Fender, wave 2
 - Pro: done 5B5 (with 5A5 as its "5A5 version" mod), 5C5, 5D5, 5E5, 5E5-A, 6G5, 6G5-A, AA763, AB763, Pro Reverb AA165, Pro Reverb AB668 (schematic only, no layout page), Pro Reverb AA1069; Woodie skipped (see below). Folder finished.
-- Super
+- Super: done 5B4 (traced from its layout, which is transcribed too); continues from 5C4
 - Twin
 
 ## Fender, wave 3
