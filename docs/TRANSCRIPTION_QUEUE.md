@@ -48,7 +48,7 @@ Already done (usage tests): Harvard 5F10 and 6G10, Bronco, Musicmaster Bass, Stu
 ## Marshall
 - JTM: done 1987 JTM45 [first] (a relabeled 5F6-A sheet; one page, no layout), 1961 JTM45 Lead and 1987T JTM45 Trem (byte-identical files, so one entry: marshall-jtm45-1961; no layout), 1959T JTM100 Trem (no layout). Folder finished.
 - 18-watt: done 1974 18W Trem (third-party redraw; schematic only). Its [layout] file is a hobbyist's clone layout: used as a cross-check and listed as a source, not transcribed. Folder finished.
-- 20-watt: to do 2022T 20W Trem Lead, 2019 20W.
+- 20-watt: done 2022T 20W Trem Lead (the sheet itself is the plain 2022 Lead, no tremolo; no layout). To do: 2019 20W.
 - JMP: to do 1987 JMP50 (3 pages), 1930 JMP10, 1959 JMP100 SuperLead, 1959 JMP50 Lead, 1959T JMP100 LeadTrem, 1986 JMP50 Bass, 1987T JMP50 Trem, 1989 JMP50 Organ, 1992 JMP100 SuperBass, 2046 JMP25 Specialist, 2060 JMP5 Mercury, 2099 JMP100 Bass, 2150 JMP100 Powercell, 2195 JMP100 Bass, 2199 JMP30 MasterLead, 2203 JMP100 MstrVol, 2204 JMP50 MstrVol, 4150 JMP100 Club&Country Bass.
 - JCM: to do 1959 and 1959a JCM800 SuperLead 100W, 1986 JCM800 Bass 50W, 1987 JCM800 Lead 50W, 1992 JCM800 SuperBass 100W, 2203 JCM800 100W, 2204 JCM800 50W, 4001 JCM800 Studio-15, 4010 JCM800 50W, 4103 JCM800 100W, 4104 JCM800 50W, 4140 JCM800 100W Club&Country.
 - Major: to do 1967 Lead 200, 1978 Bass 200, 200W. 2000 series: to do 2000 Lead, 2001 Bass. Artiste: to do 2040 Artiste 50W.
