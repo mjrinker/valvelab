@@ -55,7 +55,7 @@ Already done (usage tests): Harvard 5F10 and 6G10, Bronco, Musicmaster Bass, Stu
 
 ## Vox
 - AC folder (`Amps1/Vox/AC`): done AC4 (drawing OS/051; no layout); AC10 (drawing OS/008; the US sheet AC10B, V-1-3, is its "US version" mod; AC10 [layout] is only the US sheet's tube placement drawing, so no layout); AC15 [1959] (drawing OS/005), AC15 [1960] (drawing OA/031, checked against AC15, the US sheet V-1-5 of the same circuit); AC30 (drawing OS/065; AC30 Bass, drawing OS/057, and AC30TB Mod, the top boost unit OS/010, are its mods); AC30TB [preamp] with AC30 [power-amp] (two redraws that make one amp); AC30TB Dallas; AC30TB [1978]; AC30TB [1986]; AC30TB [1989]; AC50 [1965] (drawing OS/072), AC50 [1976]; AC100 [1965] (drawing OS/036); AC120 (many values unreadable). The AC folder is finished.
-- `Amps1/Vox/Random`: done Cambridge Reverb (page 2 only shows the panels and tube positions, so no layout), Pacemaker. Still to do: Berkley [preamp] with Berkley [power-amp] (tube amp).
+- `Amps1/Vox/Random`: done Cambridge Reverb (page 2 only shows the panels and tube positions, so no layout), Pacemaker, Berkley [preamp] with Berkley [power-amp] (one entry, vox-berkeley). Folder finished.
 
 ## Then, in order
 The rest of Vox, Weber, Gibson, then everything else in Amps2–Amps9.
