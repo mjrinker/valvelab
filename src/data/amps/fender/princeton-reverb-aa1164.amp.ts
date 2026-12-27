@@ -198,7 +198,7 @@ const parts: Part[] = [
       { side: "R", pins: ["H1", "HCT", "H2"], label: "6.3V" },
     ],
   }),
-  gnd("G14", 450, 1130),
+  p("ground", "G14", 440, 1120, 270),
   p("rectifier", "V3", 560, 1050, 0, { ref: "V3", value: "5U4GB", role: "Full-wave rectifier; B+ is taken from the filament (pin 8).", pinNums: { P1: "4", P2: "6", F1: "2", F2: "8" } }),
   gnd("G15", 450, 1240),
   p("lamp", "PL1", 480, 1300, 90, { ref: "PL1", value: "Pilot light", role: "Pilot light across the 6.3V heater winding (named on the drawing: \"to all 6.3V heaters & pilot light\")." }),

@@ -195,7 +195,7 @@ const parts: Part[] = [
       { side: "R", pins: ["F1", "F2"], label: "5V" },
     ],
   }),
-  gnd("G26", 495, 815),
+  p("ground", "G26", 480, 810, 270),
   p("rectifier", "V6", 680, 800, 270, { ref: "V6", value: "5U4GA", role: "Full-wave rectifier, in parallel with V7; B+ is taken from the filament.", pinNums: { P1: "6", P2: "4", F1: "8", F2: "2" } }),
   p("rectifier", "V7", 680, 900, 270, { ref: "V7", value: "5U4GA", role: "Second full-wave rectifier in parallel with V6.", pinNums: { P1: "6", P2: "4", F1: "8", F2: "2" } }),
   nl("NR1", 490, 960, 0, "B+0"),
@@ -213,7 +213,7 @@ const parts: Part[] = [
   gnd("G28", 710, 720),
   nl("NBIAS2", 650, 610, 270, "BIAS", "-42V"),
   p("lamp", "PL1", 540, 900, 90, { ref: "PL1", value: "Pilot lite", role: "Pilot light on the 6.3V winding." }),
-  gnd("G29", 515, 910),
+  p("ground", "G29", 480, 880, 270),
 
   /* ---- Standby and filter string ---- */
   nl("NR7", 850, 790, 180, "B+0"),
@@ -397,7 +397,7 @@ const wires: Wire[] = [
   w("PT.HV2", "V6.P1"),
   w("V6.P2", "V7.P2", { via: [[620, 780], [620, 880]] }),
   w("V6.P1", "V7.P1", { via: [[600, 820], [600, 920]] }),
-  w("PT.HVCT", "G26.g", { via: [[495, 810]] }),
+  w("PT.HVCT", "G26.g"),
   w("PT.F1", "NR1.n", { via: [[480, 930], [480, 960]] }),
   w("PT.F2", "NR2.n", { via: [[470, 980]] }),
   w("V6.F1", "NR3.n"),
@@ -416,7 +416,7 @@ const wires: Wire[] = [
   // heaters
   w("PT.H1", "PL1.1"),
   w("PT.H2", "PL1.2", { via: [[510, 900], [510, 940], [540, 940]] }),
-  w("PT.HCT", "G29.g", { via: [[515, 880]] }),
+  w("PT.HCT", "G29.g"),
   // standby + filters
   w("NR7.n", "JSB.j"),
   w("JSB.j", "C16.1"),
