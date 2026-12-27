@@ -12,6 +12,7 @@ Work for the nightly agent runs (1am–5am). Take items from the top. When one i
   - fender-deluxe-6g3, fender-deluxe-reverb-ab763, fender-deluxe-ab763
   - fender-vibrasonic-5g13, fender-vibrasonic-6g13a
   - fender-pro-5c5, fender-pro-5d5, fender-pro-5e5, fender-pro-5e5a, fender-pro-6g5, fender-pro-6g5a, fender-pro-aa763, fender-pro-ab763, fender-pro-reverb-aa165, fender-pro-reverb-aa1069 (all clear layouts)
+  - fender-super-5c4 (very clear layout)
   - fender-princeton-reverb-aa1164 (dense, blurry layout in BFRev1; the AA1164 SFRev2.pdf page 2 layout is much sharper), fender-tremolux-6g9 (rotated, low-res layout)
 - Older entries still marked `verification: "draft"`: change to `"needs-review"` (cosmetic; both mean the same).
 - **Mod circuit changes (backfill)**: give each existing entry's clear circuit mods a `patch` so they can be
@@ -34,7 +35,7 @@ Work for the nightly agent runs (1am–5am). Take items from the top. When one i
 
 ## Fender, wave 2
 - Pro: done 5B5 (with 5A5 as its "5A5 version" mod), 5C5, 5D5, 5E5, 5E5-A, 6G5, 6G5-A, AA763, AB763, Pro Reverb AA165, Pro Reverb AB668 (schematic only, no layout page), Pro Reverb AA1069; Woodie skipped (see below). Folder finished.
-- Super: done 5B4 (traced from its layout, which is transcribed too); continues from 5C4
+- Super: done 5B4 (traced from its layout, which is transcribed too), 5C4; continues from 5D4
 - Twin
 
 ## Fender, wave 3
