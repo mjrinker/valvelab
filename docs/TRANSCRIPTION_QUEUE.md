@@ -45,8 +45,16 @@ Already done (usage tests): Harvard 5F10 and 6G10, Bronco, Musicmaster Bass, Stu
 - Misc: done Reverb Unit 6G15 (schematic only; its very clear layout page is not transcribed), Tone-Master (drawing 041254 rev. B; no layout page), Bantam Bass CFA7003 (schematic only; layout page not transcribed), Quadreverb 100 (drawing 010182 rev. C; schematic only, no layout page), Quadreverb 100 MstrVol (same pages as Twin 100WMstrVol SFRev3, listed as a source of twin-reverb-100w-mv; layout page not transcribed), Quadreverb 135 (drawing 013694; schematic only, no layout page), 30 (drawing 017452; no layout page), 75 (drawing 017419, two states; no layout page), 140 (drawing 016651; no layout page), 300PS (no drawing number on the sheet; no layout page), 400PS Bass (drawing 029049 rev. D; no layout page)
 - Amps2 "Fender AB763 Mods" documents → `mods` on the matching entries
 
+## Marshall
+- JTM: done 1987 JTM45 [first] (a relabeled 5F6-A sheet; one page, no layout). To do: 1961 JTM45 Lead, 1987T JTM45 Trem (byte-identical file to 1961 JTM45 Lead: same entry), 1959T JTM100 Trem.
+- 18-watt: to do 1974 18W Trem (its [layout] file is a separate document).
+- 20-watt: to do 2022T 20W Trem Lead, 2019 20W.
+- JMP: to do 1987 JMP50 (3 pages), 1930 JMP10, 1959 JMP100 SuperLead, 1959 JMP50 Lead, 1959T JMP100 LeadTrem, 1986 JMP50 Bass, 1987T JMP50 Trem, 1989 JMP50 Organ, 1992 JMP100 SuperBass, 2046 JMP25 Specialist, 2060 JMP5 Mercury, 2099 JMP100 Bass, 2150 JMP100 Powercell, 2195 JMP100 Bass, 2199 JMP30 MasterLead, 2203 JMP100 MstrVol, 2204 JMP50 MstrVol, 4150 JMP100 Club&Country Bass.
+- JCM: to do 1959 and 1959a JCM800 SuperLead 100W, 1986 JCM800 Bass 50W, 1987 JCM800 Lead 50W, 1992 JCM800 SuperBass 100W, 2203 JCM800 100W, 2204 JCM800 50W, 4001 JCM800 Studio-15, 4010 JCM800 50W, 4103 JCM800 100W, 4104 JCM800 50W, 4140 JCM800 100W Club&Country.
+- Major: to do 1967 Lead 200, 1978 Bass 200, 200W. 2000 series: to do 2000 Lead, 2001 Bass. Artiste: to do 2040 Artiste 50W.
+
 ## Then, in order
-Marshall, Vox, Weber, Gibson, then everything else in Amps2–Amps9.
+The rest of Marshall, Vox, Weber, Gibson, then everything else in Amps2–Amps9.
 
 ## Bargain-bin brands (Supro, Silvertone, Danelectro, Valco and the like)
 When the run reaches these, start here:
