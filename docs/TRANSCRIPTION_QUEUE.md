@@ -35,7 +35,7 @@ Work for the nightly agent runs (1am–5am). Take items from the top. When one i
 
 ## Fender, wave 2
 - Pro: done 5B5 (with 5A5 as its "5A5 version" mod), 5C5, 5D5, 5E5, 5E5-A, 6G5, 6G5-A, AA763, AB763, Pro Reverb AA165, Pro Reverb AB668 (schematic only, no layout page), Pro Reverb AA1069; Woodie skipped (see below). Folder finished.
-- Super: done 5B4 (traced from its layout, which is transcribed too), 5C4, 5D4, 5E4-A, 5F4 (two identical copies), 6G4, 6G4-A (schematic only; its layout page is not transcribed), Super Reverb AA763 (schematic only; layout page not transcribed), Super Reverb AB763 (schematic only; layout pages 3-4 not transcribed), Super Reverb AB568 (schematic only; layout page not transcribed), Super Reverb AA1069 (schematic only; layout page not transcribed), Super Reverb AA270 (schematic only; layout page not transcribed), Super Six Reverb, Super Twin (012380); continues from SuperTwinBFRev
+- Super: done 5B4 (traced from its layout, which is transcribed too), 5C4, 5D4, 5E4-A, 5F4 (two identical copies), 6G4, 6G4-A (schematic only; its layout page is not transcribed), Super Reverb AA763 (schematic only; layout page not transcribed), Super Reverb AB763 (schematic only; layout pages 3-4 not transcribed), Super Reverb AB568 (schematic only; layout page not transcribed), Super Reverb AA1069 (schematic only; layout page not transcribed), Super Reverb AA270 (schematic only; layout page not transcribed), Super Six Reverb, Super Twin (012380), Super Twin Reverb (013606). Folder finished except the layout pages noted
 - Twin
 
 ## Fender, wave 3
