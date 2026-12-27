@@ -41,7 +41,7 @@ Work for the nightly agent runs (1am–5am). Take items from the top. When one i
 ## Fender, wave 3
 Already done (usage tests): Harvard 5F10 and 6G10, Bronco, Musicmaster Bass, Studio Bass, Vibrolux 5E11 and 5F11, Tremolux 6G9. Check `ls src/data/amps/fender` before starting a document.
 - Tremolux + Vibroverb: done Tremolux 5E9-A (schematic only; layout page not transcribed), Tremolux 5G9 (schematic only; layout page not transcribed), Tremolux 6G9-A (schematic only; layout page not transcribed), Tremolux 6G9-B (schematic only; layout page not transcribed), Tremolux AA763 (schematic only; layout page not transcribed), Tremolux AB763 (schematic only; layout page not transcribed), Vibroverb 6G16 (schematic only; layout page not transcribed), Vibroverb AA763 (schematic only; layout page not transcribed), Vibroverb AB763 (schematic only; layout page not transcribed)
-- Showman + Vibrolux: done Vibrolux 6G11 (schematic only; layout page not transcribed)
+- Showman + Vibrolux: done Vibrolux 6G11 (schematic only; layout page not transcribed), Vibrolux 6G11-A (schematic only; layout page not transcribed)
 - Misc
 - Amps2 "Fender AB763 Mods" documents → `mods` on the matching entries
 
