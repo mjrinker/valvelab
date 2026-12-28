@@ -25,11 +25,27 @@ function bufferOf(audio: Float32Array, length: number, fs: number): AudioBuffer 
 }
 
 /** Plays several versions of one recording in step, one heard at a time, so switching doesn't lose the place. */
-export default function SwitchPlayer({ tracks, fs, active, onActive }: { tracks: Track[]; fs: number; active: number; onActive: (id: number) => void }) {
+export default function SwitchPlayer({
+  tracks,
+  fs,
+  active,
+  onActive,
+  autoNext = false,
+}: {
+  tracks: Track[];
+  fs: number;
+  active: number;
+  onActive: (id: number) => void;
+  /** Each time the recording ends, start it again through the next amp */
+  autoNext?: boolean;
+}) {
   const ctx = useRef<AudioContext | null>(null);
   const nodes = useRef<{ id: number; src: AudioBufferSourceNode; gain: GainNode }[]>([]);
   /** Context time at which the recording's start would have played */
   const zero = useRef(0);
+  /** Times through since the sources started, and the amp already lined up for the next one */
+  const lap = useRef(0);
+  const lined = useRef<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
   const [jumps, setJumps] = useState(0);
@@ -54,6 +70,8 @@ export default function SwitchPlayer({ tracks, fs, active, onActive }: { tracks:
     const at = pos % length;
     const when = c.currentTime + 0.03;
     zero.current = when - at;
+    lap.current = 0;
+    lined.current = null;
     nodes.current = tracks.map((t) => {
       const src = c.createBufferSource();
       src.buffer = bufferOf(t.audio, Math.round(length * fs), fs);
@@ -67,7 +85,25 @@ export default function SwitchPlayer({ tracks, fs, active, onActive }: { tracks:
   });
   const tick = useEffectEvent(() => {
     const c = ctx.current;
-    if (c) setPos((((c.currentTime - zero.current) % length) + length) % length);
+    if (!c) return;
+    const t = c.currentTime - zero.current;
+    setPos(((t % length) + length) % length);
+    // The change is timed on the audio clock just before the end, so it lands exactly on the restart.
+    if (lined.current === null && autoNext && (lap.current + 1) * length - t < 0.2) {
+      const amps = tracks.filter((x) => x.id !== 0);
+      const next = amps[(amps.findIndex((x) => x.id === heard.id) + 1) % amps.length];
+      if (next && next.id !== heard.id) {
+        lined.current = next.id;
+        const at = Math.max(c.currentTime, zero.current + (lap.current + 1) * length);
+        for (const n of nodes.current) n.gain.gain.setTargetAtTime(n.id === next.id ? next.gain : 0, at, 0.003);
+      }
+    }
+    const laps = Math.max(0, Math.floor(t / length));
+    if (laps > lap.current) {
+      lap.current = laps;
+      if (lined.current !== null) onActive(lined.current);
+      lined.current = null;
+    }
   });
 
   useEffect(() => {

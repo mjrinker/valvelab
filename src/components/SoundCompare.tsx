@@ -75,6 +75,7 @@ export default function SoundCompare() {
   const [cabinet, setCabinet] = useState(session.cabinet);
   const [quick, setQuick] = useState(session.quick);
   const [even, setEven] = useState(true);
+  const [autoNext, setAutoNext] = useState(session.autoNext);
   const [results, setResults] = useState<Record<number, Result>>({});
   const [runs, setRuns] = useState<Record<number, Run>>({});
   const [active, setActive] = useState(1);
@@ -404,11 +405,24 @@ export default function SoundCompare() {
                 <input type="checkbox" checked={even} onChange={(e) => setEven(e.target.checked)} />
                 Even out loudness
               </label>
+              {tracks.length > 2 && (
+                <label className="flex items-center gap-2" title="Each time the recording ends, play it again through the next amp">
+                  <input
+                    type="checkbox"
+                    checked={autoNext}
+                    onChange={(e) => {
+                      session.autoNext = e.target.checked;
+                      setAutoNext(e.target.checked);
+                    }}
+                  />
+                  Auto-play next
+                </label>
+              )}
               <span className="hidden text-stone-500 md:inline">Press the number keys to switch amps.</span>
             </>
           )}
         </div>
-        {tracks.length > 0 && <SwitchPlayer tracks={tracks} fs={FS} active={active} onActive={setActive} />}
+        {tracks.length > 0 && <SwitchPlayer tracks={tracks} fs={FS} active={active} onActive={setActive} autoNext={autoNext} />}
       </section>
     </div>
   );

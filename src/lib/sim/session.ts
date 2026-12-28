@@ -32,13 +32,14 @@ export interface Slot {
  * Kept while moving between pages, so a recording and a comparison aren't lost.
  * `sent`: the slots were just set by a Listen tab, for the comparison to pick up.
  */
-export const session: { clip: Clip | null; slots: Slot[] | null; sent: boolean; level: number; cabinet: boolean; quick: boolean } = {
+export const session: { clip: Clip | null; slots: Slot[] | null; sent: boolean; level: number; cabinet: boolean; quick: boolean; autoNext: boolean } = {
   clip: null,
   slots: null,
   sent: false,
   level: 1,
   cabinet: true,
   quick: false,
+  autoNext: false,
 };
 
 export const wavUrl = (x: Float32Array) => URL.createObjectURL(new Blob([encodeWav(x, FS)], { type: "audio/wav" }));
