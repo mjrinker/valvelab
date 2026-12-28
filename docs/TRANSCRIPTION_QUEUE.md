@@ -60,7 +60,8 @@ Already done (usage tests): Harvard 5F10 and 6G10, Bronco, Musicmaster Bass, Stu
 ## Weber
 - Weber Original folder (`Amps1/Weber/Weber Original`): each amp has one schematic and one layout JPG. The layouts are clean digital drawings, good for later; none is transcribed yet, so every entry is schematic only. Done: Java, Halle, Heather, Lauren, Lenora 6G3, Maggie, Natalie, Smokin' Joe I, Smokin' Joe II, 5F2H, 5E7M, ReVibe 5H15, Add-a-Verb, ML200 (schematic only: it has no layout). Folder finished except the layouts.
 - Skipped: Tore Vibe 5H15T (`Tore Vibe 5H15T Layout.jpg`), a layout with no schematic.
-- Then `Classic 50s American`, `Classic 60s American` and `Classic 60s British` (one folder per kit, same two JPGs each), not started.
+- `Classic 50s American` (one folder per kit, one schematic and one layout JPG each; the layouts are for later too, so entries are schematic only). Done: 5A40. Next: 5A80, 5C1, 5C3, 5C3P, 5C5, 5E3, 5E3P, 5E3x2, 5E7, 5E8A, 5F1, 5F2A, 5F6A, 5F8A, 5G15.
+- Then `Classic 60s American` and `Classic 60s British`, same arrangement, not started.
 
 ## Then, in order
 The rest of Weber, then Gibson, then everything else in Amps2–Amps9.
