@@ -58,6 +58,8 @@ const L6 = P(8.7, 1.35, 48, 12, [250, -14, 72e-3, 5e-3]);
 const EL34 = P(11, 1.35, 60, 24, [250, -12.2, 100e-3, 15e-3]);
 const EL84 = P(19, 1.35, 150, 20, [250, -7.3, 48e-3, 5.5e-3]);
 const KT88 = P(7.9, 1.35, 60, 24, [250, -14, 140e-3, 12e-3]);
+// Its three class A points and the push-pull idle current (285V, -25.5V) all come out right.
+const K6 = P(6.6, 1.42, 40, 12, [250, -18, 32e-3, 5.5e-3]);
 const F6 = P(7, 1.35, 40, 12, [250, -16.5, 34e-3, 6.5e-3]);
 // Small-signal pentodes
 const SJ7 = P(19, 1.35, 106.6, 10, [100, -3, 3e-3, 0.8e-3]);
@@ -80,7 +82,8 @@ const FAMILIES: [RegExp, Model, string][] = [
   [/EL34|6CA7/i, EL34, "EL34"],
   [/EL84|6BQ5|7189/i, EL84, "EL84"],
   [/6550|KT88|KT90/i, KT88, "6550"],
-  [/6F6|6K6|42\b/i, F6, "6F6"],
+  [/6K6/i, K6, "6K6"],
+  [/6F6|42\b/i, F6, "6F6"],
   [/6SJ7/i, SJ7, "6SJ7"],
   [/EF86|6267/i, EF86, "EF86"],
   [/6AU6|6SH7/i, AU6, "6AU6"],
@@ -289,8 +292,8 @@ export function tubeSubckt(name: string, m: Model): string {
 
 /** Default primary impedance (plate to plate for push-pull) for an output stage. */
 export function defaultPrimaryImpedance(tube: string, pushPull: boolean, perSide: number): number {
-  const pp: Record<string, number> = { "6V6": 8000, "6L6": 4000, EL34: 3400, EL84: 8000, "6550": 3000, "6F6": 10000 };
-  const se: Record<string, number> = { "6V6": 5000, "6L6": 2500, EL34: 2000, EL84: 5000, "6550": 1500, "6F6": 7000 };
+  const pp: Record<string, number> = { "6V6": 8000, "6L6": 4000, EL34: 3400, EL84: 8000, "6550": 3000, "6F6": 10000, "6K6": 12000 };
+  const se: Record<string, number> = { "6V6": 5000, "6L6": 2500, EL34: 2000, EL84: 5000, "6550": 1500, "6F6": 7000, "6K6": 7600 };
   const base = (pushPull ? pp : se)[tube] ?? (pushPull ? 6600 : 5000);
   return base / Math.max(1, perSide);
 }
