@@ -507,6 +507,7 @@ const entry: AmpEntry = {
   code: "5E8A",
   years: "2005",
   era: "Kit",
+  kit: { seller: "Weber", url: "https://www.tedweber.com/5e8a-c-kt/" },
   inspiredBy: "Fender Twin 5E8-A",
   summary:
     "Weber's version of the tweed Twin 5E8-A: two channels, each with a whole 12AX7 whose halves run in parallel from input 1, then a cathode follower driving treble and bass controls, a presence control, a split-load phase inverter and two fixed-bias 6L6GCs into two 8Ω speakers in parallel. Two copper cap rectifiers and a filter choke.",

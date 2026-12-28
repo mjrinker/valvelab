@@ -56,6 +56,7 @@ for (const amp of AMPS as AmpEntry[]) {
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(amp.slug)) errs.push(`slug "${amp.slug}" must be lowercase words separated by hyphens`);
   for (const k of ["name", "maker", "family", "era", "summary"] as const) if (!amp[k]) errs.push(`missing ${k}`);
   if (!amp.sources?.length) errs.push("no sources listed");
+  if (amp.kit && !(amp.kit.seller && /^https:\/\/[^\s"]+$/.test(amp.kit.url))) errs.push("kit needs a seller and an https:// address");
   if (checkSources) for (const src of amp.sources ?? []) if (!existsSync(join(sourcesRoot, src.file))) errs.push(`source file not found: ${src.file}`);
   if (!amp.buildGuide?.length) errs.push("empty build guide");
   if (!TUBES[amp.biasing.tube]) warns.push(`biasing.tube "${amp.biasing.tube}" has no entry in TUBES (bias calculator default won't match)`);

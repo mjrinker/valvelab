@@ -461,6 +461,7 @@ const entry: AmpEntry = {
   code: "5E7",
   years: "2009",
   era: "Kit",
+  kit: { seller: "Weber", url: "https://www.tedweber.com/5e7-c-kt/" },
   inspiredBy: "Fender Bandmaster 5E7",
   summary:
     "Weber's version of the tweed Bandmaster 5E7: two channels, a cathode follower driving separate treble and bass controls, a presence control, a split-load phase inverter, and two fixed-bias 6L6GCs into three 8Ω speakers in parallel. Copper cap rectifier and filter choke.",

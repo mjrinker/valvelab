@@ -619,6 +619,7 @@ const entry: AmpEntry = {
   family: "Halle",
   years: "2007",
   era: "Kit",
+  kit: { seller: "Weber", url: "https://www.tedweber.com/halle-c-kt/" },
   summary:
     "Weber's own two-channel kit: a clean channel with preamp gain, its own tone stack and level control, and a footswitched overdrive channel fed from it with predrive, drive, a second tone stack and level. A relay picks the channel. Long-tailed-pair phase inverter, a push-pull master volume across the power tube grids, and two fixed-bias 6L6GC or EL34 power tubes.",
   verification: "needs-review",

@@ -552,6 +552,7 @@ const entry: AmpEntry = {
   family: "Natalie",
   years: "2007",
   era: "Kit",
+  kit: { seller: "Weber", url: "https://www.tedweber.com/natalie-c-kt/" },
   summary:
     "Weber's own kit design: a British-style two-channel preamp (bright and normal, each with its own volume), a cathode-follower tone stack, a long-tailed-pair phase inverter with presence, a dual-gang master volume, and four fixed-bias 6V6GTs. Copper cap or GZ34 rectifier, filter choke and a raised heater center tap.",
   verification: "needs-review",

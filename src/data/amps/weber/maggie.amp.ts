@@ -280,6 +280,7 @@ const entry: AmpEntry = {
   family: "Maggie",
   years: "2010",
   era: "Kit",
+  kit: { seller: "Weber", url: "https://www.tedweber.com/maggie-c-kt/" },
   inspiredBy: "Fender Princeton 5F2-A",
   summary:
     "Weber's own single-ended kit: a tweed Princeton-style volume and tone preamp with a three-way boost/voicing switch on the first stage's cathode, driving one cathode-biased 6L6GC, with negative feedback, an impedance switch and a copper cap or 5Y3GT rectifier.",

@@ -328,6 +328,7 @@ const entry: AmpEntry = {
   code: "5G15",
   years: "2004",
   era: "Kit",
+  kit: { seller: "Weber", url: "https://www.tedweber.com/5g15-c-kt/" },
   inspiredBy: "Fender Reverb Unit 6G15",
   summary:
     "Weber's stand-alone tube spring reverb kit: it goes between the guitar and any amp. A 12AT7 and a 6V6GT drive the springs, and a 12AX7B recovers them and passes the dry signal. Dwell, Tone and Mix controls, and a footswitch jack. It has no power amp or speaker of its own.",

@@ -492,6 +492,7 @@ const entry: AmpEntry = {
   code: "6G3",
   years: "2013",
   era: "Kit",
+  kit: { seller: "Weber", url: "https://www.tedweber.com/lenora-c-kt/" },
   inspiredBy: "Fender Deluxe 6G3",
   summary:
     "Weber's kit version of the brown Deluxe 6G3: normal and bright channels, each with volume and tone, a daisy chain switch that joins them, bias-varying vibrato with speed and intensity, a long-tailed-pair phase inverter, and two fixed-bias 6V6GTs with a GZ34 tube or copper cap rectifier.",

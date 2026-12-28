@@ -348,6 +348,7 @@ const entry: AmpEntry = {
   code: "5E3",
   years: "2007",
   era: "Kit",
+  kit: { seller: "Weber", url: "https://www.tedweber.com/5e3-c-kt/" },
   inspiredBy: "Fender Deluxe 5E3",
   summary:
     "Weber's version of the tweed 5E3 Deluxe: two channels with interactive volumes and one tone control, a split-load phase inverter and two cathode-biased 6V6GTs, with grid stoppers and a copper cap rectifier. The sheet adds an alternate fixed-bias circuit.",

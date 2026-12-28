@@ -226,6 +226,7 @@ const entry: AmpEntry = {
   code: "5F1",
   years: "2005",
   era: "Kit",
+  kit: { seller: "Weber", url: "https://www.tedweber.com/5f1-c-kt/" },
   inspiredBy: "Fender Champ 5F1",
   summary:
     "Weber's version of the tweed Champ 5F1, one of the simplest guitar amps there is: one 12AX7B, one cathode-biased 6V6GT and a single volume control, with negative feedback from the speaker. The rectifier is a copper cap, with a 5Y3GT as an option.",

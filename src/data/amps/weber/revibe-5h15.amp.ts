@@ -575,6 +575,7 @@ const entry: AmpEntry = {
   code: "5H15",
   years: "2006",
   era: "Kit",
+  kit: { seller: "Weber", url: "https://www.tedweber.com/5h15-c-kt/" },
   inspiredBy: "Fender Reverb Unit 6G15 and Fender Brown-era harmonic vibrato",
   summary:
     "A stand-alone reverb and vibrato unit designed by Jeff Gehring and sold as a Weber kit: it goes between the guitar and any amp. A 12AT7 and a 6V6GT drive the springs, and a separate dry path runs through a two-band vibrato that turns the highs and lows up and down in turn. Dwell, Tone, Mix, Speed and Intensity controls. It has no power amp or speaker of its own.",

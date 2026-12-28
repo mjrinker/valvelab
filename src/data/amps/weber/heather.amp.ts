@@ -779,6 +779,7 @@ const entry: AmpEntry = {
   family: "Heather",
   years: "2008",
   era: "Kit",
+  kit: { seller: "Weber", url: "https://www.tedweber.com/heather-c-kt/" },
   summary:
     "Weber's own two-channel, four-power-tube kit: a clean channel with clean/crunch and bright switches, a two-stage overdrive channel, relay channel switching, a tube-buffered effects loop, one tone stack shared by both channels, a volume for each channel, presence and depth controls, and four fixed-bias EL34, KT66 or 6L6GCR power tubes.",
   verification: "needs-review",

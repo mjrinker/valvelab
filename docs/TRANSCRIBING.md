@@ -19,6 +19,7 @@ This is the rulebook for turning a source document (schematic and/or layout PDF 
 - `name`: how players say it: `"Deluxe 5E3"`, `"Deluxe Reverb AB763"`, `"JTM45"`.
 - `maker` exactly: `Fender`, `Marshall`, `Vox`, `Weber`, `Gibson`, `Ampeg`, `Mesa Boogie`, `Hiwatt`, … (consistent spelling within a maker!)
 - `family`: model line (`Champ`, `Deluxe`, `Twin Reverb`, `Bassman`…). `code`: circuit code (`5E3`, `AB763`, `1959`). `years`, `era` (`Tweed`, `Brown`, `Blonde`, `Blackface`, `Silverface`, `Plexi`, …).
+- `kit`: `{ seller, url }` for amps sold as a kit. Only add an address you have seen on the seller's own site; never guess one.
 - `sources`: paths relative to the uploads root, e.g. `Amps1/Fender/Deluxe/5E3 NPTw1.pdf`, with `pages` and what each page `contains`.
 
 The catalog registry is generated: just add the file. `npm run validate` regenerates it.

@@ -477,6 +477,7 @@ const entry: AmpEntry = {
   code: "5F6A",
   years: "2009",
   era: "Kit",
+  kit: { seller: "Weber", url: "https://www.tedweber.com/5f6a-c-kt/" },
   inspiredBy: "Fender Bassman 5F6-A",
   summary:
     "Weber's version of the tweed Bassman 5F6-A: normal and bright channels, a cathode follower driving treble, bass and middle controls, a long-tail phase inverter with presence, and two fixed-bias 6L6GCs into four 8Ω speakers in parallel. 12AX7Bs throughout, a copper cap rectifier and a filter choke.",

@@ -245,6 +245,7 @@ const entry: AmpEntry = {
   code: "5F2A",
   years: "2004",
   era: "Kit",
+  kit: { seller: "Weber", url: "https://www.tedweber.com/5f2a-c-kt/" },
   inspiredBy: "Fender Princeton 5F2-A",
   summary:
     "Weber's version of the tweed Princeton 5F2-A: one 12AX7B and one cathode-biased 6V6GT with volume and tone controls, and negative feedback from the speaker. It adds a second 16µF first filter cap, and the rectifier is a copper cap, with a 5Y3GT as an option.",

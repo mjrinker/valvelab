@@ -271,6 +271,7 @@ const entry: AmpEntry = {
   code: "5F2H",
   years: "2007",
   era: "Kit",
+  kit: { seller: "Weber", url: "https://www.tedweber.com/5f2h-c-kt/" },
   summary:
     "Weber's own single-ended kit with one KT66: a 12AX7B preamp with volume and a tone control that blends between a bass and a treble network, local feedback around the first stage, a choke-input supply on a copper cap rectifier, and a multi-tap output transformer.",
   verification: "needs-review",

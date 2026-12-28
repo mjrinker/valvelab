@@ -18,7 +18,19 @@ export default function AmpView({ live }: { live: LiveAmp }) {
         </div>
         <h1 className="text-3xl font-black tracking-tight">{amp.name}</h1>
         <p className="mt-2 max-w-3xl text-stone-600">{amp.summary}</p>
-        <div className="mt-3"><KeepAmpOffline live={live} /></div>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <KeepAmpOffline live={live} />
+          {amp.kit && /^https:\/\//.test(amp.kit.url) && (
+            <a
+              href={amp.kit.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-md bg-amber-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-amber-700"
+            >
+              Buy this kit from {amp.kit.seller} ↗
+            </a>
+          )}
+        </div>
       </div>
       <p className="text-xs text-stone-500">
         Transcribed from: {amp.sources.map((s) => `${s.file.split("/").pop()}${s.pages ? ` (p. ${s.pages})` : ""}`).join(", ")}

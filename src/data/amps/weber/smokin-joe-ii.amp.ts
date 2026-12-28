@@ -305,6 +305,7 @@ const entry: AmpEntry = {
   code: "II",
   years: "2006",
   era: "Kit",
+  kit: { seller: "Weber", url: "https://www.tedweber.com/sjii-c-kt/" },
   summary:
     "The push-pull version of Weber's Smokin' Joe kit: a stacked-triode (SRPP) first stage with volume and tone, a long-tailed-pair phase inverter, a dual-gang master volume and two cathode-biased EL84s. Solid-state rectifier and no negative feedback.",
   verification: "needs-review",

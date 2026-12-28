@@ -31,6 +31,8 @@ export interface AmpEntry {
   years?: string;
   /** Era/style tag, e.g. "Narrow-panel tweed", "Blackface", "Plexi" */
   era: string;
+  /** Where to buy it as a kit: the seller's own product page. Only addresses seen on their site, never guessed. */
+  kit?: { seller: string; url: string };
   /** For clones/derivatives: the circuit it is based on */
   inspiredBy?: string;
   summary: string;
