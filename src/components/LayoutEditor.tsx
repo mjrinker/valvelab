@@ -11,6 +11,7 @@ import { pinNames } from "@/lib/schematic/geometry";
 import type { Part, Schematic } from "@/lib/schematic/types";
 import { useCatalogEdit, type CatalogRef } from "@/lib/catalog-edit";
 import { useAuth } from "./AuthProvider";
+import { Menu, Tool, ToolGroup } from "./EditorToolbar";
 import { CANVAS_HEIGHT } from "./PanZoomSvg";
 import { useIsAdmin } from "@/lib/reviews";
 import ResistorMarksToggle from "./ResistorMarksToggle";
@@ -420,7 +421,6 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
   if (!user || !isAdmin)
     return <p className="text-stone-600">The wiring editor is for maintainers. Sign in with a maintainer account to use it.</p>;
 
-  const btn = (on: boolean) => `rounded-md border px-3 py-1.5 text-sm font-medium ${on ? "border-stone-900 bg-stone-900 text-white" : "border-stone-300 bg-white hover:bg-stone-50"}`;
   const errors = model.issues.filter((i) => i.severity === "error");
   const hint =
     tool.t === "wire"
@@ -431,62 +431,89 @@ export default function LayoutEditor({ catalog }: { catalog: CatalogRef }) {
         ? "Click the terminal this end of the wire should go to. Esc cancels."
       : tool.t === "lead"
         ? `Click the terminal for ${tool.part} lead ${tool.pin}.`
-        : "Drag fixtures to move them. Click a wire to recolour it, bend it (blue handles) or move an end to another terminal (purple rings). Del deletes a wire or bend; Ctrl+Z undoes.";
+        : "Drag fixtures to move them. Click a wire to recolor it, bend it or move its ends.";
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Link href={`/amps/${catalog.amp.slug}`} className="text-sm text-stone-500 hover:underline">
+      {/* the amp, and saving */}
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-2">
+        <Link href={`/amps/${catalog.amp.slug}`} className="mr-1 rounded-md py-1.5 font-semibold hover:underline">
           ← {catalog.amp.name}
         </Link>
-        <span className="mx-1 h-6 w-px bg-stone-300" />
-        <button className={btn(tool.t === "select")} onClick={() => setTool({ t: "select" })}>
-          Select
-        </button>
-        <button className={btn(tool.t === "wire")} onClick={() => setTool({ t: "wire" })} title="Add a wire (W)">
-          Add wire
-        </button>
-        <select value={color} onChange={(e) => setColor(e.target.value as WireColor)} className="rounded-md border border-stone-300 bg-white px-2 py-1.5 text-sm" title="Colour for new wires">
-          {(Object.keys(WIRE_COLORS) as WireColor[]).map((c) => (
-            <option key={c} value={c}>
-              {c} ({WIRE_COLORS[c].label})
-            </option>
-          ))}
-        </select>
-        <button className={btn(false)} onClick={undo} disabled={!hist.past.length}>
-          Undo
-        </button>
-        <button className={btn(false)} onClick={redo} disabled={!hist.future.length}>
-          Redo
-        </button>
-        <ResistorMarksToggle />
-        <button onClick={save} disabled={!dirty || edit.busy} className="rounded-md bg-amber-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50">
-          Save to catalog
-        </button>
-        <span className="text-sm text-stone-500">{edit.error ?? (status || (dirty ? "Unsaved changes" : ""))}</span>
+        <Menu name="Shortcuts">
+          {() => (
+            <ul className="space-y-1 p-1.5 text-xs">
+              {[
+                ["W", "add a wire"],
+                ["Esc", "back to selecting"],
+                ["Del", "delete the selected wire or bend"],
+                ["Ctrl+Z", "undo"],
+                ["Ctrl+Y", "redo"],
+              ].map(([k, what]) => (
+                <li key={k}>
+                  <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono font-bold">{k}</kbd> {what}
+                </li>
+              ))}
+              <li className="pt-1 text-stone-600">Drag a selected wire’s blue handles to bend it, or its purple rings to move an end to another terminal.</li>
+            </ul>
+          )}
+        </Menu>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <span className={`text-sm ${edit.error ? "text-red-700" : "text-stone-500"}`} role="status">{edit.error ?? (status || (dirty ? "Unsaved changes" : ""))}</span>
+          <button onClick={save} disabled={!dirty || edit.busy} className="rounded-md bg-amber-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50">
+            Save to catalog
+          </button>
+        </div>
       </div>
-      <div className="text-xs text-stone-500">{hint}</div>
 
       <div className="flex flex-col gap-3 lg:flex-row">
-        <LayoutCanvas
-          schematic={schematic}
-          layout={l}
-          model={model}
-          className={`${CANVAS_HEIGHT} min-w-0 rounded-lg border border-stone-300 shadow-inner lg:flex-1`}
-          selectedPart={partId}
-          selectedFixture={fixture?.id}
-          boardsSelectable={tool.t === "select"}
-          selectedBoard={sel?.type === "board" ? sel.id : null}
-          highlightWires={selWire ? new Set([selWire]) : undefined}
-          highlightTerms={tool.t === "wire" && tool.from ? new Set([tool.from]) : undefined}
-          onDown={onDown}
-          onMove={onMove}
-          onUp={onUp}
-          onTap={onTap}
-          overlay={overlay}
-          allTerms={tool.t !== "select"}
-          cursor={tool.t === "select" ? "default" : "crosshair"}
-        />
+        <div className="min-w-0 lg:flex-1">
+          {/* tools, attached to the drawing they work on */}
+          <div role="toolbar" aria-label="Drawing tools" className="flex flex-wrap items-center gap-x-1 gap-y-1 rounded-t-lg border border-b-0 border-stone-300 bg-white px-2 py-1.5 sm:gap-x-2">
+            <ToolGroup label="Tool">
+              <Tool icon="select" name="Select" keys="Esc" text active={tool.t === "select"} onClick={() => setTool({ t: "select" })} />
+              <Tool icon="wire" name="Wire" keys="W" text active={tool.t === "wire"} onClick={() => setTool({ t: "wire" })} />
+              <select aria-label="Color for new wires" title="Color for new wires" value={color} onChange={(e) => setColor(e.target.value as WireColor)} className="ml-1 h-8 w-32 rounded-md border border-stone-300 bg-white px-2 text-sm font-medium sm:w-44">
+                {(Object.keys(WIRE_COLORS) as WireColor[]).map((c) => (
+                  <option key={c} value={c}>
+                    {c} ({WIRE_COLORS[c].label})
+                  </option>
+                ))}
+              </select>
+            </ToolGroup>
+            <ToolGroup label="History">
+              <Tool icon="undo" name="Undo" keys="Ctrl+Z" disabled={!hist.past.length} onClick={undo} />
+              <Tool icon="redo" name="Redo" keys="Ctrl+Y" disabled={!hist.future.length} onClick={redo} />
+            </ToolGroup>
+            <ToolGroup label="Selection">
+              <Tool icon="rotate" name="Rotate" disabled={!fixture} onClick={() => fixture && rotateFixture(fixture.id, 90)} />
+              <Tool icon="trash" name="Delete wire or bend" keys="Del" disabled={sel?.type !== "wire" && sel?.type !== "via"} onClick={deleteSel} />
+            </ToolGroup>
+            <div className="ml-auto">
+              <ResistorMarksToggle />
+            </div>
+          </div>
+          <LayoutCanvas
+            schematic={schematic}
+            layout={l}
+            model={model}
+            className={`${CANVAS_HEIGHT} rounded-b-lg border border-stone-300 shadow-inner`}
+            selectedPart={partId}
+            selectedFixture={fixture?.id}
+            boardsSelectable={tool.t === "select"}
+            selectedBoard={sel?.type === "board" ? sel.id : null}
+            highlightWires={selWire ? new Set([selWire]) : undefined}
+            highlightTerms={tool.t === "wire" && tool.from ? new Set([tool.from]) : undefined}
+            onDown={onDown}
+            onMove={onMove}
+            onUp={onUp}
+            onTap={onTap}
+            overlay={overlay}
+            allTerms={tool.t !== "select"}
+            cursor={tool.t === "select" ? "default" : "crosshair"}
+          />
+          <p className="mt-1.5 text-xs text-stone-500">{hint}</p>
+        </div>
 
         <aside className="shrink-0 space-y-4 rounded-lg border border-stone-200 bg-white p-4 text-sm lg:max-h-[80vh] lg:w-96 lg:overflow-y-auto">
           {fixture && (
