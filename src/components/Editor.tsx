@@ -25,6 +25,7 @@ import { newId, type Design } from "@/lib/designs";
 import { useAuth, useDesignStore } from "./AuthProvider";
 import SchematicCanvas, { type Target } from "./SchematicCanvas";
 import { PartInfo } from "./PartInfo";
+import { Menu, MenuItem, MenuTitle, Tool, ToolGroup } from "./EditorToolbar";
 import RatingFields from "./RatingFields";
 import { cleanRatings, newPartRating, ratingFor } from "@/lib/schematic/ratings";
 
@@ -459,16 +460,6 @@ export default function Editor({
     else setSel(null);
   };
 
-  // The shortcuts popover opens under its button, nudged left if it would run off the window.
-  const [shortcutsPos, setShortcutsPos] = useState<{ left: number; top: number }>({ left: 8, top: 120 });
-  const placeShortcuts = (e: React.SyntheticEvent<HTMLDetailsElement>) => {
-    const el = e.currentTarget;
-    if (!el.open) return;
-    const r = el.querySelector("summary")!.getBoundingClientRect();
-    const w = Math.min(320, window.innerWidth - 16);
-    setShortcutsPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), top: r.bottom + 4 });
-  };
-
   /* ---------- keyboard ---------- */
   // Place parts by their reference-designator letters: R, C, VR, V, J… A second letter
   // typed within SEQ_MS refines the first (V → VR pot, C → CE electrolytic).
@@ -729,146 +720,125 @@ export default function Editor({
         ? `Click the canvas to place: ${placeable(tool.kind).name}`
         : tool.t === "hand"
           ? "Hand: drag to move around the drawing. Press H again (or Esc) to go back to selecting."
-          : "Drag parts to move them; drag on empty space to select several. H toggles the hand, Space rotates, Shift+H/V flips, Del deletes, W draws wires, Ctrl+C/X/V copy, cut and paste, Ctrl+Z undoes.";
+          : "Drag parts to move them, or drag on empty space to select several. Every key is listed under Shortcuts.";
 
   return (
     <div className="flex flex-col gap-3">
-      {/* toolbar */}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* the design: its name, what to do with it, and saving */}
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-2">
         <input
           value={name}
           onChange={(e) => {
             setName(e.target.value);
             setDirty(true);
           }}
-          className="rounded-md border border-stone-300 px-3 py-1.5 font-semibold min-w-0 w-56"
+          className="mr-1 w-56 min-w-0 rounded-md border border-stone-300 px-3 py-1.5 font-semibold"
           aria-label="Design name"
         />
-        <ToolBtn active={tool.t === "select"} onClick={() => { setTool({ t: "select" }); setPending(null); }}>Select</ToolBtn>
-        <ToolBtn active={tool.t === "hand"} onClick={() => { setTool(tool.t === "hand" ? { t: "select" } : { t: "hand" }); setPending(null); }} title="Hand: drag to move around the drawing (H)">✋ Hand</ToolBtn>
-        <ToolBtn active={tool.t === "wire"} onClick={() => setTool({ t: "wire" })}>Wire</ToolBtn>
-        <select
-          className="w-40 rounded-md border border-stone-300 px-2 py-1.5 text-sm"
-          value={tool.t === "place" ? tool.kind : ""}
-          onChange={(e) => e.target.value && setTool({ t: "place", kind: e.target.value as Placeable })}
-        >
-          <option value="">+ Add part…</option>
-          {(["Passive", "Tubes", "Magnetics", "I/O", "Power", "Wiring", "Other"] as const).map((cat) => (
-            <optgroup key={cat} label={cat}>
-              {PALETTE.filter((k) => SYMBOLS[placeable(k).kind].category === cat).map((k) => (
-                <option key={k} value={k}>{placeable(k).name}</option>
+        <Menu name="File">
+          {(close) => {
+            const then = (f: () => void) => () => {
+              close();
+              f();
+            };
+            return (
+              <>
+                <MenuItem onClick={then(() => setInserting(true))} note="Add other schematics to this one">Insert…</MenuItem>
+                <MenuItem onClick={then(() => fileInput.current?.click())} note="Replace this design with a .json file">Import…</MenuItem>
+                <MenuItem onClick={then(exportJson)} note="Download this design as a .json file">Export</MenuItem>
+              </>
+            );
+          }}
+        </Menu>
+        <Menu name="Design" wide>
+          {(close) => (
+            <>
+              <MenuTitle>Renumber {group.length ? `the ${group.length} selected parts` : "every part"}</MenuTitle>
+              {(
+                [
+                  ["columns", "Left to right (signal flow)"],
+                  ["rows", "Top to bottom, then left to right"],
+                ] as const
+              ).map(([o, label]) => (
+                <MenuItem
+                  key={o}
+                  onClick={() => {
+                    renumberParts(o);
+                    close();
+                  }}
+                >
+                  {label}
+                </MenuItem>
               ))}
-            </optgroup>
-          ))}
-        </select>
-        <span className="mx-1 h-6 w-px bg-stone-300" />
-        <ToolBtn onClick={undo} disabled={!past.length}>Undo</ToolBtn>
-        <ToolBtn onClick={redo} disabled={!future.length}>Redo</ToolBtn>
-        <ToolBtn onClick={rotateSel} disabled={sel?.type !== "part"} title="Rotate (Space)">Rotate</ToolBtn>
-        <ToolBtn onClick={() => flipSel("h")} disabled={sel?.type !== "part"} title="Flip horizontally (Shift+H)">Flip ↔</ToolBtn>
-        <ToolBtn onClick={() => flipSel("v")} disabled={sel?.type !== "part"} title="Flip vertically (Shift+V)">Flip ↕</ToolBtn>
-        <ToolBtn onClick={deleteSel} disabled={!sel && !group.length}>Delete</ToolBtn>
-        <span className="mx-1 h-6 w-px bg-stone-300" />
-        <ToolBtn onClick={cutSel} disabled={sel?.type !== "part" && !group.length} title="Cut (Ctrl+X)">Cut</ToolBtn>
-        <ToolBtn onClick={copySel} disabled={sel?.type !== "part" && !group.length} title="Copy (Ctrl+C)">Copy</ToolBtn>
-        <ToolBtn onClick={pasteClip} title="Paste at the pointer (Ctrl+V)">Paste</ToolBtn>
-        <ToolBtn onClick={() => setInserting(true)} title="Add other schematics to this one">Insert…</ToolBtn>
-        <details className="relative text-sm">
-          <summary className="cursor-pointer select-none rounded-md border border-stone-300 bg-white px-3 py-1.5 font-medium hover:bg-stone-50" title="Renumber reference designators by position">
-            Renumber
-          </summary>
-          <div className="absolute left-0 z-20 mt-1 w-64 rounded-lg border border-stone-200 bg-white p-2 text-sm shadow-lg">
-            <p className="px-2 pb-1 text-xs text-stone-500">{group.length ? `The ${group.length} selected parts, by position:` : "Every part, by position:"}</p>
-            {(
-              [
-                ["columns", "Left to right (signal flow)"],
-                ["rows", "Top to bottom, then left to right"],
-              ] as const
-            ).map(([o, label]) => (
-              <button
-                key={o}
-                onClick={(e) => {
-                  renumberParts(o);
-                  (e.currentTarget.closest("details") as HTMLDetailsElement).open = false;
-                }}
-                className="block w-full rounded px-2 py-1 text-left hover:bg-stone-100"
-              >
-                {label}
-              </button>
-            ))}
-            <p className="px-2 pt-1 text-xs text-stone-500">R, C, V… each count from 1. V1a/V1b stay paired. Ctrl+Z undoes.</p>
-          </div>
-        </details>
-        <details className="relative text-sm">
-          <summary className="cursor-pointer select-none rounded-md border border-stone-300 bg-white px-3 py-1.5 font-medium hover:bg-stone-50" title="The ratings new parts get in this design">
-            Ratings
-          </summary>
-          <div className="absolute left-0 z-20 mt-1 w-80 max-w-[calc(100vw-2rem)] space-y-2 rounded-lg border border-stone-200 bg-white p-3 text-sm shadow-lg">
-            <p className="text-xs text-stone-600">
-              What each part added to this design starts with. Parts already here keep theirs. For every design, use <Link href="/settings" className="underline">Preferences</Link>.
-            </p>
-            <RatingFields
-              value={doc.ratings ?? {}}
-              inherited={(kind) => ratingFor(kind, undefined, prefs.ratings)}
-              onChange={(ratings) =>
-                commit((d) => {
-                  const { ratings: _old, ...rest } = d; // eslint-disable-line @typescript-eslint/no-unused-vars -- replaced
-                  return Object.keys(ratings).length ? { ...rest, ratings } : rest;
-                })
-              }
-            />
-          </div>
-        </details>
-        <span className="mx-1 h-6 w-px bg-stone-300" />
-        <button onClick={save} className="rounded-md bg-amber-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-amber-700">
-          Save
-        </button>
-        {catalog && isAdmin && catalogEdit.editable && (
-          <button
-            onClick={saveToCatalog}
-            disabled={catalogEdit.busy}
-            className="rounded-md border border-amber-500 bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
-            title={`Maintainers: replace the schematic of ${catalog.amp.name} (catalog r${catalog.revision}) with this one`}
-          >
-            Save to catalog
-          </button>
-        )}
-        {catalogEdit.error && <span className="text-sm text-red-700">{catalogEdit.error}</span>}
-        {id && !dirty && (
-          <Link href={`/designs/${id}`} className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-stone-50">
-            View
-          </Link>
-        )}
-        <ToolBtn onClick={exportJson}>Export</ToolBtn>
-        <ToolBtn onClick={() => fileInput.current?.click()} title="Replace this design with a .json file">Import</ToolBtn>
-        <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
-        <span className="text-sm text-stone-500">{status || (dirty ? "Unsaved changes" : "")}</span>
-        <LightDrawingsToggle className="ml-auto" />
-        <details className="relative text-sm" onToggle={placeShortcuts}>
-          <summary className="cursor-pointer select-none rounded-md border border-stone-300 bg-white px-2 py-1 font-medium hover:bg-stone-50">⌨ Shortcuts</summary>
-          <div style={shortcutsPos} className="fixed z-30 max-h-[70vh] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-stone-200 bg-white p-3 text-xs shadow-lg">
-            <p className="mb-2 text-stone-600">Type a part&apos;s reference letters to place it; a second letter right after refines the first (V → VR).</p>
-            <ul className="grid grid-cols-2 gap-x-3 gap-y-0.5">
+              <MenuTitle>Ratings for new parts</MenuTitle>
+              <div className="space-y-2 px-2.5 pb-2 pt-1">
+                <p className="text-xs text-stone-600">
+                  What each part added to this design starts with. Parts already here keep theirs. For every design, use <Link href="/settings" className="underline">Preferences</Link>.
+                </p>
+                <RatingFields
+                  value={doc.ratings ?? {}}
+                  inherited={(kind) => ratingFor(kind, undefined, prefs.ratings)}
+                  onChange={(ratings) =>
+                    commit((d) => {
+                      const { ratings: _old, ...rest } = d; // eslint-disable-line @typescript-eslint/no-unused-vars -- replaced
+                      return Object.keys(ratings).length ? { ...rest, ratings } : rest;
+                    })
+                  }
+                />
+              </div>
+            </>
+          )}
+        </Menu>
+        <Menu name="Shortcuts" wide>
+          {() => (
+            <div className="p-1.5 text-xs">
+              <p className="mb-2 text-stone-600">Type a part&apos;s reference letters to place it; a second letter right after refines the first (V → VR).</p>
+              <ul className="grid grid-cols-2 gap-x-3 gap-y-0.5">
               {Object.entries(SHORTCUTS).map(([k, v]) => (
-                <li key={k}>
-                  <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono font-bold">{k}</kbd> {v === "wire" ? "Wire" : placeable(v).name}
-                </li>
+                  <li key={k}>
+                    <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono font-bold">{k}</kbd> {v === "wire" ? "Wire" : placeable(v).name}
+                  </li>
               ))}
-            </ul>
-            <p className="mt-2 text-stone-600">
-              <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Space</kbd> rotate ·{" "}
-              <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Shift+H</kbd>/<kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Shift+V</kbd> flip ·{" "}
-              <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Del</kbd> delete ·{" "}
-              <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Esc</kbd> select ·{" "}
-              <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Ctrl+Z</kbd> undo ·{" "}
-              <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Ctrl+C</kbd>/<kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">X</kbd>/<kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">V</kbd> copy, cut, paste ·{" "}
-              <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Ctrl+A</kbd> select all
-            </p>
-            <p className="mt-1 text-stone-600">
+              </ul>
+              <p className="mt-2 text-stone-600">
+                <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Space</kbd> rotate ·{" "}
+                <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Shift+H</kbd>/<kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Shift+V</kbd> flip ·{" "}
+                <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Del</kbd> delete ·{" "}
+                <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Esc</kbd> select ·{" "}
+                <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Ctrl+Z</kbd> undo ·{" "}
+                <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Ctrl+C</kbd>/<kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">X</kbd>/<kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">V</kbd> copy, cut, paste ·{" "}
+                <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Ctrl+A</kbd> select all
+              </p>
+              <p className="mt-1 text-stone-600">
               Drag on empty space to select a group; Shift adds to it. To pan, use the Hand tool (H), middle-drag, or hold Alt/Ctrl while dragging; the scroll wheel zooms.
-            </p>
-          </div>
-        </details>
+              </p>
+            </div>
+          )}
+        </Menu>
+        <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {catalogEdit.error && <span className="text-sm text-red-700">{catalogEdit.error}</span>}
+          <span className="text-sm text-stone-500" role="status">{status || (dirty ? "Unsaved changes" : "")}</span>
+          <LightDrawingsToggle />
+          {id && !dirty && (
+            <Link href={`/designs/${id}`} className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-stone-50">
+              View
+            </Link>
+          )}
+          {catalog && isAdmin && catalogEdit.editable && (
+            <button
+              onClick={saveToCatalog}
+              disabled={catalogEdit.busy}
+              className="rounded-md border border-amber-500 bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+              title={`Maintainers: replace the schematic of ${catalog.amp.name} (catalog r${catalog.revision}) with this one`}
+            >
+              Save to catalog
+            </button>
+          )}
+          <button onClick={save} className="rounded-md bg-amber-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-amber-700">
+            Save
+          </button>
+        </div>
       </div>
       {configured && ready && !user && (
         <div className="text-xs text-stone-500">
@@ -887,25 +857,65 @@ export default function Editor({
           <button onClick={cancelMod} className="rounded-md border border-stone-300 bg-white px-3 py-1">Cancel</button>
         </div>
       )}
-      <div className="text-xs text-stone-500">{hint}</div>
       {inserting && <InsertDialog onInsert={insertFragments} onClose={() => setInserting(false)} />}
 
       <div className="flex flex-col lg:flex-row gap-4">
-        <SchematicCanvas
-          schematic={doc}
-          className={`${CANVAS_HEIGHT} min-w-0 rounded-lg border border-stone-300 shadow-inner lg:flex-1`}
-          selectedPart={selectedPart?.id}
-          selectedWire={selectedWire?.id}
-          highlightParts={groupSet}
-          showPins={tool.t === "wire"}
-          showVoltages={false}
-          overlay={overlay}
-          onDown={onDown}
-          onMove={onMove}
-          onUp={onUp}
-          onTap={onTap}
-          cursor={tool.t === "select" ? "default" : tool.t === "hand" ? "grab" : "crosshair"}
-        />
+        <div className="min-w-0 lg:flex-1">
+          {/* tools, attached to the drawing they work on */}
+          <div role="toolbar" aria-label="Drawing tools" className="flex flex-wrap items-center gap-x-1 gap-y-1 rounded-t-lg border border-b-0 sm:gap-x-2 border-stone-300 bg-white px-2 py-1.5">
+            <ToolGroup label="Tool">
+              <Tool icon="select" name="Select" keys="Esc" text active={tool.t === "select"} onClick={() => { setTool({ t: "select" }); setPending(null); }} />
+              <Tool icon="hand" name="Hand" keys="H" text active={tool.t === "hand"} onClick={() => { setTool(tool.t === "hand" ? { t: "select" } : { t: "hand" }); setPending(null); }} />
+              <Tool icon="wire" name="Wire" keys="W" text active={tool.t === "wire"} onClick={() => setTool({ t: "wire" })} />
+              <select
+                aria-label="Add part"
+                className="ml-1 h-8 w-28 rounded-md sm:w-36 border border-stone-300 px-2 text-sm font-medium"
+                value={tool.t === "place" ? tool.kind : ""}
+                onChange={(e) => e.target.value && setTool({ t: "place", kind: e.target.value as Placeable })}
+              >
+                <option value="">+ Add part…</option>
+          {(["Passive", "Tubes", "Magnetics", "I/O", "Power", "Wiring", "Other"] as const).map((cat) => (
+            <optgroup key={cat} label={cat}>
+              {PALETTE.filter((k) => SYMBOLS[placeable(k).kind].category === cat).map((k) => (
+                <option key={k} value={k}>{placeable(k).name}</option>
+              ))}
+            </optgroup>
+          ))}
+              </select>
+            </ToolGroup>
+            <ToolGroup label="History">
+              <Tool icon="undo" name="Undo" keys="Ctrl+Z" disabled={!past.length} onClick={undo} />
+              <Tool icon="redo" name="Redo" keys="Ctrl+Y" disabled={!future.length} onClick={redo} />
+            </ToolGroup>
+            <ToolGroup label="Turn">
+              <Tool icon="rotate" name="Rotate" keys="Space" disabled={sel?.type !== "part"} onClick={rotateSel} />
+              <Tool icon="flipH" name="Flip left to right" keys="Shift+H" disabled={sel?.type !== "part"} onClick={() => flipSel("h")} />
+              <Tool icon="flipV" name="Flip top to bottom" keys="Shift+V" disabled={sel?.type !== "part"} onClick={() => flipSel("v")} />
+            </ToolGroup>
+            <ToolGroup label="Clipboard">
+              <Tool icon="cut" name="Cut" keys="Ctrl+X" disabled={sel?.type !== "part" && !group.length} onClick={cutSel} />
+              <Tool icon="copy" name="Copy" keys="Ctrl+C" disabled={sel?.type !== "part" && !group.length} onClick={copySel} />
+              <Tool icon="paste" name="Paste" keys="Ctrl+V" onClick={pasteClip} />
+              <Tool icon="trash" name="Delete" keys="Del" disabled={!sel && !group.length} onClick={deleteSel} />
+            </ToolGroup>
+          </div>
+          <SchematicCanvas
+            schematic={doc}
+            className={`${CANVAS_HEIGHT} rounded-b-lg border border-stone-300 shadow-inner`}
+            selectedPart={selectedPart?.id}
+            selectedWire={selectedWire?.id}
+            highlightParts={groupSet}
+            showPins={tool.t === "wire"}
+            showVoltages={false}
+            overlay={overlay}
+            onDown={onDown}
+            onMove={onMove}
+            onUp={onUp}
+            onTap={onTap}
+            cursor={tool.t === "select" ? "default" : tool.t === "hand" ? "grab" : "crosshair"}
+          />
+          <p className="mt-1.5 text-xs text-stone-500">{hint}</p>
+        </div>
 
         <aside className="lg:w-96 shrink-0 rounded-lg border border-stone-200 bg-white p-4 lg:max-h-[78vh] lg:overflow-y-auto">
           <div className="mb-3 flex gap-1 text-sm">
@@ -1192,31 +1202,6 @@ function PartProps({ part, onChange, onReshape, children }: { part: Part; onChan
       )}
       <p className="text-xs text-stone-500">Position {part.x}, {part.y} · rotated {part.rot}°{part.mirror ? " · mirrored" : ""}</p>
     </div>
-  );
-}
-
-function ToolBtn({
-  active,
-  disabled,
-  onClick,
-  title,
-  children,
-}: {
-  active?: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-  title?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      title={title}
-      className={`rounded-md border px-3 py-1.5 text-sm font-medium disabled:opacity-40 ${active ? "border-stone-900 bg-stone-900 text-white" : "border-stone-300 bg-white hover:bg-stone-50"}`}
-    >
-      {children}
-    </button>
   );
 }
 
