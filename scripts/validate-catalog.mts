@@ -20,6 +20,7 @@ execSync("tsx scripts/gen-catalog.mts", { stdio: "inherit", cwd: join(import.met
 const { AMPS } = await import("../src/data/registry");
 const { pinNames, pinPos, resolvePin, wirePoints, splitRef } = await import("../src/lib/schematic/geometry");
 const { buildLayoutModel, terminalPos } = await import("../src/lib/layout/geometry");
+const { linkedParts, linksWith } = await import("../src/lib/schematic/gangs");
 const { TUBES } = await import("../src/lib/knowledge");
 const { applyPatch } = await import("../src/lib/schematic/mods");
 type AmpEntry = import("../src/data/types").AmpEntry;
@@ -91,6 +92,12 @@ for (const amp of AMPS as AmpEntry[]) {
     wireIds.add(w.id);
     for (const end of [w.a, w.b]) if (!resolvePin(s, end)) errs.push(`wire ${w.id}: "${end}" is not a valid part.pin`);
     if (w.a === w.b) errs.push(`wire ${w.id} connects a pin to itself`);
+  }
+  for (const p of s.parts) {
+    if (!p.link) continue;
+    const mates = linkedParts(p, s.parts).filter((q) => q.id !== p.id);
+    if (!mates.length) errs.push(`${p.ref ?? p.id}: link "${p.link}" is on no other ${p.kind === "pot" ? "pot" : "switch"}`);
+    for (const q of mates) if (!linksWith(p, q)) errs.push(`${p.ref ?? p.id} and ${q.ref ?? q.id} are linked but don't have the same positions`);
   }
   if (errs.length === 0) {
     // connected pins

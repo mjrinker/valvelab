@@ -6,6 +6,7 @@ import { panelLabel } from "@/lib/schematic/panel";
 import { useMemo, type ReactNode } from "react";
 import PanZoomSvg, { type Hit, type PointerMods } from "./PanZoomSvg";
 import type { Part, Schematic } from "@/lib/schematic/types";
+import { linkedParts } from "@/lib/schematic/gangs";
 import { symbolFor } from "@/lib/schematic/symbols";
 import { bounds, pinNames, pinPos, wireCounts, wirePoints, type Pt } from "@/lib/schematic/geometry";
 
@@ -134,6 +135,15 @@ export default function SchematicCanvas({
             </g>
           );
         })}
+
+        {/* the symbols that are one part with the selected one */}
+        {(() => {
+          const p = selectedPart && partMap.get(selectedPart);
+          const mates = p ? linkedParts(p, schematic.parts) : [];
+          return mates.length > 1 ? (
+            <polyline points={mates.map((q) => `${q.x},${q.y}`).join(" ")} fill="none" style={{ stroke: COLORS.sel }} strokeWidth={1.4} strokeDasharray="6 5" pointerEvents="none" />
+          ) : null;
+        })()}
 
         {/* parts */}
         {schematic.parts.map((p) => {

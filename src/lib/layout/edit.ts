@@ -4,7 +4,7 @@
  * Wires always stay on their terminals; the check against the schematic then shows
  * what needs rewiring.
  */
-import { poleName, potGangs, switchShape } from "../schematic/gangs";
+import { asMultiSwitch, canLink, linkedParts, ownPin, pinSections, poleName, potGangs, potPins } from "../schematic/gangs";
 import { pinNames, splitRef } from "../schematic/geometry";
 import type { Part, Schematic } from "../schematic/types";
 import { fixtureTerminals } from "./geometry";
@@ -22,37 +22,62 @@ export function boardMountable(p: Part): boolean {
 /** "V1a" → "V1": the halves of a twin tube share a socket. */
 const tubeBase = (p: Part) => (p.ref ?? p.id).replace(/(\d)[a-z]$/i, "$1");
 
-/** The parts that share an envelope with this one (itself included). */
+/** The symbols that are one physical part with this one (itself included): a tube's sections, a dual pot's halves. */
 export function sameEnvelope(p: Part, parts: Part[]): Part[] {
-  return TUBES.has(p.kind) ? parts.filter((q) => TUBES.has(q.kind) && tubeBase(q) === tubeBase(p)) : [p];
+  return TUBES.has(p.kind) ? parts.filter((q) => TUBES.has(q.kind) && tubeBase(q) === tubeBase(p)) : linkedParts(p, parts);
 }
 
 const TERMINAL_OF: Partial<Record<Part["kind"], Record<string, string>>> = {
-  pot: { ccw: "1", w: "2", cw: "3", ccw2: "1b", w2: "2b", cw2: "3b", ccw3: "1c", w3: "2c", cw3: "3c" },
+  pot: { ccw: "1", w: "2", cw: "3" },
   jack: { T: "tip", S: "sleeve" },
   jacksw: { T: "tip", S: "sleeve", SW: "sw" },
   speaker: { "+": "tip", "-": "sleeve" },
 };
 
-/** A body for a part whose lugs depend on how it's made: a dual or triple pot, or a multi-pole switch. */
-export function customBody(p: Part): Pick<Fixture, "terminals" | "w" | "h"> | null {
+/**
+ * A body, and which pin each of its lugs is, for a part whose lugs depend on how it's made:
+ * a dual or triple pot, or a switch with several poles. Symbols linked as one part share it.
+ */
+export function customBody(part: Part, parts: Part[]): (Required<Pick<Fixture, "terminals" | "w" | "h">> & Pick<Fixture, "pinMap">) | null {
+  const mates = linkedParts(part, parts);
   const r = (n: number) => Math.round(n * 1000) / 1000;
   const terminals: Record<string, [number, number]> = {};
-  if (p.kind === "pot" && potGangs(p) > 1) {
-    const n = potGangs(p);
-    for (let g = 0; g < n; g++) ["1", "2", "3"].forEach((lug, i) => (terminals[`${lug}${["", "b", "c"][g]}`] = [r((i - 1) * 0.3), r((g - (n - 1) / 2) * 0.35)]));
-    return { terminals, w: 1, h: r(n * 0.35 + 0.15) };
+  const pinMap: Record<string, string> = {};
+  if (part.kind === "pot") {
+    const sections = mates.flatMap((p) => Array.from({ length: potGangs(p) }, (_, i) => ({ p, pins: potPins(i) })));
+    const n = sections.length;
+    if (n < 2) return null;
+    sections.forEach(({ p, pins }, g) =>
+      [pins.ccw, pins.w, pins.cw].forEach((pin, i) => {
+        const lug = `${i + 1}${g ? poleName(g).toLowerCase() : ""}`;
+        terminals[lug] = [r((i - 1) * 0.3), r((g - (n - 1) / 2) * 0.35)];
+        pinMap[lug] = `${p.id}.${pin}`;
+      }),
+    );
+    return { terminals, pinMap, w: 1, h: r(n * 0.35 + 0.15) };
   }
-  if (p.kind !== "mswitch") return null;
+  if (!canLink(part) || (mates.length < 2 && part.kind !== "mswitch")) return null;
   // Lugs in a grid: a column for each pole, its common at the top
-  const { poles, throws } = switchShape(p);
-  for (let k = 0; k < poles; k++) for (let i = 0; i <= throws; i++) terminals[`${poleName(k)}${i || ""}`] = [r((k - (poles - 1) / 2) * 0.35), r((i - throws / 2) * 0.3)];
-  return { terminals, w: r(poles * 0.35 + 0.15), h: r((throws + 1) * 0.3 + 0.15) };
+  const poles = mates.flatMap((p) => {
+    const g = asMultiSwitch(p);
+    return pinSections(g, []).map((pins) => ({ p, pins }));
+  });
+  const throws = Math.max(...poles.map((x) => x.pins.length - 1));
+  poles.forEach(({ p, pins }, k) =>
+    pins.forEach((pin, i) => {
+      const lug = `${poleName(k)}${i || ""}`;
+      terminals[lug] = [r((k - (poles.length - 1) / 2) * 0.35), r((i - throws / 2) * 0.3)];
+      pinMap[lug] = `${p.id}.${ownPin(p.kind, pin)}`;
+    }),
+  );
+  return { terminals, pinMap, w: r(poles.length * 0.35 + 0.15), h: r((throws + 1) * 0.3 + 0.15) };
 }
 
 /** Which schematic pin each terminal would be if this fixture were `part`, as far as names tell. */
 export function autoPinMap(f: Fixture, part: Part, parts: Part[]): Record<string, string> {
   const names = Object.keys(fixtureTerminals(f));
+  const body = customBody(part, parts);
+  if (body && Object.keys(body.terminals).every((t) => names.includes(t))) return body.pinMap;
   const out: Record<string, string> = {};
   for (const p of sameEnvelope(part, parts)) {
     const pins = pinNames(p);
@@ -198,7 +223,8 @@ export function swapKind(l: Layout, id: string, kind: FixtureKind, s: Schematic)
   delete next.h;
   if (kind === "generic") {
     const linked = s.parts.find((p) => p.id === f.part);
-    Object.assign(next, (linked && customBody(linked)) ?? { terminals: old, w: f.w ?? 0.8, h: f.h ?? 0.6 });
+    const body = linked && customBody(linked, s.parts);
+    Object.assign(next, body ? { terminals: body.terminals, w: body.w, h: body.h } : { terminals: old, w: f.w ?? 0.8, h: f.h ?? 0.6 });
   } else if (kind === "transformer") {
     next.leads = Object.entries(old).map(([name, at]) => ({ name, color: "black", at }));
     next.w = f.w ?? 2;

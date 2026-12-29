@@ -89,6 +89,11 @@ export interface Part {
   centerOff?: boolean;
   /** kind "mswitch": what each throw is called, e.g. ["Bright", "Normal"] */
   throwNames?: string[];
+  /**
+   * Kinds "pot", "switch", "spdt" and "mswitch": symbols with the same key are sections of one
+   * part, drawn apart (VR1a and VR1b of a dual pot). They turn or switch together.
+   */
+  link?: string;
   /** Sections drawn this much further apart than usual (kinds "pot" and "mswitch") */
   spread?: number;
 }

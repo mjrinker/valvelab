@@ -1,3 +1,4 @@
+import { linkedName, linkedParts, linkedRef } from "./schematic/gangs";
 import type { Part, PartKind, Schematic } from "./schematic/types";
 import { displayRating, displayValue, type DisplayPrefs } from "./schematic/format";
 import { SYMBOLS, symbolFor } from "./schematic/symbols";
@@ -233,12 +234,19 @@ export function buildBom(s: Schematic, prefs?: DisplayPrefs): BomLine[] {
       dualTriodesSeen.add(base);
       ref = base;
     }
+    // So are a dual pot's halves or a switch's poles drawn apart.
+    const mates = linkedParts(p, s.parts);
+    if (mates.length > 1) {
+      if (mates[0].id !== p.id) continue;
+      ref = linkedRef(mates);
+    }
+    const each = (f: (q: Part) => string | undefined) => [...new Set(mates.map((q) => f(q) ?? "").filter(Boolean))].join(" / ");
     // Group on the standard notation, so ".02" and ".02µF" are one line.
-    const grouped = displayValue(p) ?? "";
-    const groupedRating = displayRating(p.rating) ?? "";
-    const { name } = symbolFor(p);
+    const grouped = each((q) => displayValue(q));
+    const groupedRating = each((q) => displayRating(q.rating));
+    const name = mates.length > 1 ? linkedName(mates) : symbolFor(p).name;
     const key = `${p.kind}|${name}|${grouped}|${groupedRating}`;
-    const line = map.get(key) ?? { kind: p.kind, name, value: displayValue(p, prefs) ?? "", rating: displayRating(p.rating, prefs) ?? "", refs: [], qty: 0 };
+    const line = map.get(key) ?? { kind: p.kind, name, value: each((q) => displayValue(q, prefs)), rating: each((q) => displayRating(q.rating, prefs)), refs: [], qty: 0 };
     line.refs.push(ref);
     line.qty++;
     map.set(key, line);

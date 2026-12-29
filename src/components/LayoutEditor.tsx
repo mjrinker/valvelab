@@ -934,7 +934,7 @@ function AddThings({ layout: l, parts, onAddFixture, onAddBoard }: { layout: Lay
   const addFixture = () => {
     const prefix = { octal: "V", noval: "V", mini7: "V", pot: "VR", jack: "J", jacksw: "J", switch: "SW", fuse: "F", lamp: "PL", iec: "AC", groundlug: "G", joint: "j", transformer: "T", generic: "X" }[kind];
     // A dual pot or a multi-pole switch gets lugs to match the part
-    const custom = linked && ["pot", "switch", "generic"].includes(kind) ? customBody(linked) : null;
+    const custom = linked && ["pot", "switch", "generic"].includes(kind) ? customBody(linked, parts) : null;
     const f: Fixture = {
       id: freshId(l, prefix),
       kind,
@@ -944,7 +944,7 @@ function AddThings({ layout: l, parts, onAddFixture, onAddBoard }: { layout: Lay
       pinMap: {},
       ...(part && { part }),
       ...(kind === "generic" && { terminals: { "1": [-0.2, 0], "2": [0.2, 0] } as Record<string, [number, number]>, w: 0.8, h: 0.5 }),
-      ...(custom && { kind: "generic" as const, ...custom }),
+      ...(custom && { kind: "generic" as const, terminals: custom.terminals, w: custom.w, h: custom.h }),
       ...(kind === "transformer" && { w: 2, h: 1.5, leads: [{ name: "1", color: "black" as WireColor }, { name: "2", color: "black" as WireColor }] }),
     };
     // Map its terminals to the part's pins straight away where the names tell which is which

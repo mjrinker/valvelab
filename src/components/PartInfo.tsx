@@ -4,6 +4,7 @@ import { displayRating, displayValue } from "@/lib/schematic/format";
 import { usePrefs } from "@/lib/prefs";
 import { panelLabel } from "@/lib/schematic/panel";
 import type { Part, Schematic } from "@/lib/schematic/types";
+import { linkedName, linkedParts } from "@/lib/schematic/gangs";
 import { symbolFor } from "@/lib/schematic/symbols";
 import { KIND_INFO, supplierLinks, tubeInfo } from "@/lib/knowledge";
 import { computeNets, describePin, pinNames } from "@/lib/schematic/geometry";
@@ -12,6 +13,7 @@ export function PartInfo({ part, schematic }: { part: Part; schematic: Schematic
   const prefs = usePrefs();
   const sym = symbolFor(part);
   const info = KIND_INFO[part.kind];
+  const mates = linkedParts(part, schematic.parts);
   const tube = ["triode", "pentode", "rectifier"].includes(part.kind) ? tubeInfo(part.value) : undefined;
   const { nets, netOfPin } = computeNets(schematic);
   const netById = new Map(nets.map((n) => [n.id, n]));
@@ -29,6 +31,14 @@ export function PartInfo({ part, schematic }: { part: Part; schematic: Schematic
         {part.value && displayValue(part, prefs) !== part.value && <div className="text-xs text-stone-500">Printed on the drawing as “{part.value}”</div>}
         {panelLabel(part) && <div className="mt-0.5 text-xs font-bold uppercase tracking-wide text-stone-600">Panel: {panelLabel(part)}</div>}
       </div>
+
+      {mates.length > 1 && (
+        <Section title="Linked">
+          <p>
+            One part with {mates.filter((p) => p.id !== part.id).map((p) => p.ref ?? "another symbol").join(" and ")}: a {linkedName(mates).replace(/^\w/, (c) => c.toLowerCase())}. They {part.kind === "pot" ? "turn" : "switch"} together.
+          </p>
+        </Section>
+      )}
 
       {part.role && (
         <Section title="In this circuit">
@@ -98,7 +108,7 @@ export function PartInfo({ part, schematic }: { part: Part; schematic: Schematic
         <Section title="Buying">
           {info?.buying && <p className="mb-2">{info.buying}</p>}
           <div className="flex flex-wrap gap-2">
-            {supplierLinks(part, sym.name).map((l) => (
+            {supplierLinks(part, mates.length > 1 ? linkedName(mates) : sym.name).map((l) => (
               <a key={l.name} href={l.url} target="_blank" rel="noreferrer" className="rounded-full border border-stone-300 px-3 py-1 text-xs font-medium hover:bg-stone-100">
                 {l.name} ↗
               </a>

@@ -1,7 +1,7 @@
 import { computeNets, describePin, pinNames, splitRef, type Net } from "./geometry";
 import { DEFAULT_DISPLAY, displayRating, displayValue, parseFarads, parseOhms, type DisplayPrefs } from "./format";
 import { panelLabel } from "./panel";
-import { generalPin } from "./gangs";
+import { generalPin, linkedParts } from "./gangs";
 import { symbolFor } from "./symbols";
 import type { Part, PartKind, PinRef, Schematic } from "./types";
 
@@ -355,6 +355,12 @@ export function compareSchematics(before: Schematic, after: Schematic, prefs: Di
       moves.push({ a: ra, b: rb, lead: leadOf(B, rb), from, to });
     }
     const { fields, notes } = fieldsOf(a, b, prefs);
+    // Which other symbols it's one part with
+    const [ma, mb] = [linkedParts(a, A.parts), linkedParts(b, B.parts)].map((m, i) => m.filter((p) => p !== [a, b][i]));
+    if (ma.map((p) => pairs.get(p.id)?.b).sort().join() !== mb.map((p) => p.id).sort().join()) {
+      const names = (m: Part[]) => m.map((p) => p.ref ?? kindName(p)).join(", ") || "none";
+      fields.push({ name: "Linked with", from: names(ma), to: names(mb) });
+    }
     const change = { a, b, fields, moves, notes };
     if (fields.length || moves.length) changed.push(change);
     else if (notes.length) noted.push(change);

@@ -1,4 +1,5 @@
 import type { Part, Schematic } from "../schematic/types";
+import { linkedParts } from "../schematic/gangs";
 import { computeNets, pinGroups } from "../schematic/geometry";
 import type { SimCircuit, SimControl } from "./netlist";
 
@@ -88,7 +89,8 @@ export function controlRoles(s: Schematic, circuit: SimCircuit, input: string): 
   const dist = distances(s, input);
   const seen = new Map<string, number>();
   const order = new Map(circuit.controls.map((c, i) => [c, i]));
-  const at = (c: SimControl) => dist.get(c.id) ?? Infinity;
+  const byId = new Map(s.parts.map((p) => [p.id, p]));
+  const at = (c: SimControl) => Math.min(...(byId.has(c.id) ? linkedParts(byId.get(c.id)!, s.parts) : []).map((p) => dist.get(p.id) ?? Infinity), Infinity);
   return [...circuit.controls]
     .sort((a, b) => (at(a) === at(b) ? 0 : at(a) - at(b)) || order.get(a)! - order.get(b)!)
     .map((control) => {

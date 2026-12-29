@@ -76,7 +76,7 @@ python3 -I scripts/grid.py /tmp/work/5e3-1.png /tmp/work/g.png --dpi 100 --crop 
 | `block` | from `blockPins` | anything else: reverb tank, vibrato opto/roach (`neon+`, `neon-`, `LDR1`, `LDR2`), transistors, footswitch: `blockPins: [{ name: "in", side: "L", label: "input" }, …]` |
 | `ground`, `junction`, `netlabel` | `g`, `j`, `n` | use junctions for T-connections (where 3+ wires meet away from a pin) |
 
-Heaters are usually not drawn on schematics: add an annotation saying which pins get 6.3V, like the 5F1. A dual or triple pot = one `pot` with `gangs: 2` or `3` (pins `cw2`, `ccw2`, `w2`, `cw3`… for the later sections, each 60 below the last plus `spread`); if its sections are drawn far apart, two `pot` parts (`VR1a`, `VR1b`) as before.
+Heaters are usually not drawn on schematics: add an annotation saying which pins get 6.3V, like the 5F1. A dual or triple pot = one `pot` with `gangs: 2` or `3` (pins `cw2`, `ccw2`, `w2`, `cw3`… for the later sections, each 60 below the last plus `spread`); if its sections are drawn far apart, two `pot` parts (`VR1a`, `VR1b`) with the same `link: "vr1"`. Switch poles drawn apart work the same way (`SW1a`, `SW1b`, `link: "sw1"`); they need the same number of positions.
 
 ## Layouts (factory drawings)
 

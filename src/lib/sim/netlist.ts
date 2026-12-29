@@ -11,7 +11,7 @@
  * - The chosen input jack is driven by the guitar signal; the others are unplugged.
  * - Pots sit at their knob settings; switches use their settings (closed by default).
  */
-import { potGangs, potPins, switchPositions } from "../schematic/gangs";
+import { asMultiSwitch, linkedParts, ownPin, potGangs, potPins, switchPositions } from "../schematic/gangs";
 import { computeNets, pinGroups, pinNames, splitRef } from "../schematic/geometry";
 import { parseFarads, parseOhms } from "../schematic/format";
 import { panelLabel } from "../schematic/panel";
@@ -445,6 +445,17 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
     });
   const tubesOnPlates = (nets: string[]) => parts.filter((t) => t.kind === "pentode" && nets.includes(netOf(t, "P")));
 
+  /* Symbols linked as one part have one control: the first that can be set stands for them all. */
+  const settable = (p: Part) =>
+    // With several positions, even a standby switch has to be: nothing says which one plays
+    (p.kind === "mswitch" && switchPositions(p)[0].to !== null) || !/power|standby|ground|polarity/i.test(`${p.value} ${p.role} ${p.panel ?? ""}`);
+  const faceOf = (p: Part): Part => {
+    const mates = linkedParts(p, parts).filter((q) => q.id === p.id || !removed.has(q.id));
+    return mates.find((q) => q.kind === "pot" || settable(q)) ?? mates[0];
+  };
+  /** The panel name of any of them */
+  const linkedLabel = (p: Part) => linkedParts(p, parts).map((q) => panelLabel(q)).find(Boolean);
+
   for (const p of parts) {
     if (removed.has(p.id)) continue;
     const label = panelLabel(p) || p.ref || p.id;
@@ -467,8 +478,9 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
         const r = parseOhms(p.value ?? "");
         const total = r?.ohms ?? 1e6;
         const tp = /-?\bRA\b|\d[KM]RA\b|\breverse (audio|log)/i.test(p.value ?? "") ? "RA" : r?.taper ?? (/\blin(ear)?\b|-L\b/i.test(`${p.value} ${p.role}`) ? "L" : "A");
-        const pos = settings.knobs?.[p.id] ?? 5;
-        controls.push({ id: p.id, kind: "pot", label, value: 5 });
+        const face = faceOf(p);
+        const pos = settings.knobs?.[face.id] ?? 5;
+        if (face.id === p.id) controls.push({ id: p.id, kind: "pot", label: linkedLabel(p) ?? label, value: 5 });
         const t = taper(pos, tp);
         const n = name("RP", p);
         for (let i = 0; i < potGangs(p); i++) {
@@ -519,29 +531,29 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
       case "fuse":
         R(name("RF", p), pn(p, "1"), pn(p, "2"), 0.01);
         break;
-      case "switch": {
-        const on = settings.switches?.[p.id] ?? true;
-        if (!/power|standby|ground|polarity/i.test(`${p.value} ${p.role} ${p.panel ?? ""}`)) controls.push({ id: p.id, kind: "switch", label: switchLabel(p), value: true });
-        if (on) R(name("RS", p), pn(p, "1"), pn(p, "2"), 0.01);
-        break;
-      }
-      case "spdt": {
-        const a = settings.switches?.[p.id] ?? true;
-        if (!/power|standby|ground|polarity/i.test(`${p.value} ${p.role} ${p.panel ?? ""}`)) controls.push({ id: p.id, kind: "spdt", label: switchLabel(p), value: true });
-        R(name("RS", p), pn(p, "C"), pn(p, a ? "A" : "B"), 0.01);
-        break;
-      }
+      case "switch":
+      case "spdt":
       case "mswitch": {
-        const positions = switchPositions(p);
-        const plain = positions[0].to === null; // on/off, starting on like any other switch
+        const face = faceOf(p);
+        const positions = switchPositions(asMultiSwitch(face));
+        const plain = positions[0].to === null; // on/off, starting on
         const start = plain ? 1 : 0;
-        const set = settings.switches?.[p.id];
-        const at = typeof set === "number" ? positions[Math.min(positions.length - 1, Math.max(0, Math.round(set)))] : positions[start];
-        // With several positions, even a standby switch has to be settable: nothing says which one plays
-        if (!plain || !/power|standby|ground|polarity/i.test(`${p.value} ${p.role} ${p.panel ?? ""}`))
-          controls.push({ id: p.id, kind: "select", label: switchLabel(p), value: start, options: positions.map((q) => q.label) });
-        if (at.to !== null)
-          for (const [i, group] of pinGroups(p).entries()) if (!onMains(p, group)) R(`${name("RS", p)}${i ? `_${i + 1}` : ""}`, pn(p, group[0]), pn(p, group[at.to + 1]), 0.01);
+        if (face.id === p.id && settable(p))
+          controls.push(
+            p.kind === "mswitch"
+              ? { id: p.id, kind: "select", label: linkedLabel(p) ?? switchLabel(p), value: start, options: positions.map((q) => q.label) }
+              : { id: p.id, kind: p.kind, label: linkedLabel(p) ?? switchLabel(p), value: true },
+          );
+        const set = settings.switches?.[face.id];
+        // How far it is from where it starts: 0, or for a two-position switch 1 for the other way
+        const at = face.kind === "mswitch" ? (typeof set === "number" ? Math.min(positions.length - 1, Math.max(0, Math.round(set))) : start) : set === false ? 1 - start : start;
+        const moved = plain ? 1 - at : at;
+        const mine = switchPositions(asMultiSwitch(p));
+        const to = mine[0].to === null ? (moved === 0 ? 0 : null) : mine[Math.min(mine.length - 1, moved)].to;
+        if (to === null) break;
+        const poles = p.kind === "mswitch" ? pinGroups(p) : [["A", "A1", "A2"]];
+        for (const [i, group] of poles.entries())
+          if (p.kind !== "mswitch" || !onMains(p, group)) R(`${name("RS", p)}${i ? `_${i + 1}` : ""}`, pn(p, ownPin(p.kind, group[0])), pn(p, ownPin(p.kind, group[to + 1])), 0.01);
         break;
       }
       case "block": {

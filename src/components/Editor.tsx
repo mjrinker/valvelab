@@ -17,7 +17,7 @@ import { LightDrawingsToggle } from "./ThemeProvider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { Part, Rotation, Schematic, Wire } from "@/lib/schematic/types";
-import { MAX_POLES, MAX_THROWS, asMultiSwitch, generalPin, potGangs, switchShape } from "@/lib/schematic/gangs";
+import { MAX_POLES, MAX_THROWS, asMultiSwitch, canLink, generalPin, linkParts, linkedName, linkedParts, linksWith, matchPositions, potGangs, switchShape, unlinkPart } from "@/lib/schematic/gangs";
 import { PALETTE, SYMBOLS, placeable, symbolFor, type Placeable } from "@/lib/schematic/symbols";
 import { orthoPath, pinNames, resolvePin, snap, spliceJunction, splitRef, type Pt } from "@/lib/schematic/geometry";
 import { buildBom } from "@/lib/knowledge";
@@ -152,25 +152,39 @@ export default function Editor({
   const updatePart = (pid: string, patch: Partial<Part>, record = true) =>
     commit((d) => ({ ...d, parts: d.parts.map((p) => (p.id === pid ? { ...p, ...patch } : p)) }), record);
 
-  /** Changes a part's poles, throws or sections. Wires stay on their pins; ones whose pin is gone are removed. */
+  /**
+   * Changes a part's poles, throws or sections (and the positions of any switch it's linked
+   * with, to suit). Wires stay on their pins; ones whose pin is gone are removed.
+   */
   const reshapePart = (pid: string, make: (p: Part) => Part) => {
     const old = doc.parts.find((p) => p.id === pid);
     if (!old) return;
     const next = make(old);
-    const pins = new Set(pinNames(next));
+    const now = new Map(linkedParts(old, doc.parts).map((p) => [p.id, { was: p, is: p.id === pid ? next : matchPositions(p, next) }]));
+    const pins = new Map([...now].map(([id, { is }]) => [id, new Set(pinNames(is))]));
     const end = (ref: string) => {
       const [id, pin] = splitRef(ref);
-      if (id !== pid) return ref;
-      const now = next.kind === old.kind ? pin : generalPin(old.kind, pin);
-      return pins.has(now) ? `${id}.${now}` : null;
+      const change = now.get(id);
+      if (!change) return ref;
+      const name = change.is.kind === change.was.kind ? pin : generalPin(change.was.kind, pin);
+      return pins.get(id)!.has(name) ? `${id}.${name}` : null;
     };
     const wires = doc.wires.flatMap((w) => {
       const [a, b] = [end(w.a), end(w.b)];
       return a && b ? [{ ...w, a, b }] : [];
     });
-    commit((d) => ({ ...d, parts: d.parts.map((p) => (p.id === pid ? next : p)), wires }));
+    commit((d) => ({ ...d, parts: d.parts.map((p) => now.get(p.id)?.is ?? p), wires }));
     const lost = doc.wires.length - wires.length;
     if (lost) setStatus(`Removed ${lost} wire${lost > 1 ? "s" : ""} from connections that are gone (Ctrl+Z undoes)`);
+  };
+  const linkTo = (pid: string, other: string) => {
+    commit((d) => ({ ...d, parts: linkParts(d.parts, pid, other, uid("k")) }));
+    setStatus("Linked: they're one part now, and move together");
+  };
+  const unlink = (pid: string) => {
+    const p = doc.parts.find((q) => q.id === pid);
+    if (!p) return;
+    commit((d) => ({ ...d, parts: unlinkPart(d.parts, pid, nextRef(p.kind)) }));
   };
 
   const rotateSel = useCallback(() => {
@@ -891,7 +905,9 @@ export default function Editor({
                 </div>
               </div>
             ) : selectedPart ? (
-              <PartProps part={selectedPart} onChange={(patch) => updatePart(selectedPart.id, patch)} onReshape={(make) => reshapePart(selectedPart.id, make)} />
+              <PartProps part={selectedPart} onChange={(patch) => updatePart(selectedPart.id, patch)} onReshape={(make) => reshapePart(selectedPart.id, make)}>
+                <Linked part={selectedPart} parts={doc.parts} onLink={(id) => linkTo(selectedPart.id, id)} onUnlink={() => unlink(selectedPart.id)} onSelect={(id) => setSel({ type: "part", id })} />
+              </PartProps>
             ) : selectedWire ? (
               <div className="space-y-3 text-sm">
                 <p className="font-semibold">Wire</p>
@@ -1020,7 +1036,7 @@ function Sections({ part, onChange, onReshape }: { part: Part; onChange: (patch:
       </div>
       {part.kind === "mswitch" && throws === 2 && (
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={centerOff} onChange={(e) => onChange({ centerOff: e.target.checked || undefined })} className="accent-amber-600" />
+          <input type="checkbox" checked={centerOff} onChange={(e) => shape({ centerOff: e.target.checked || undefined })} className="accent-amber-600" />
           Has a center-off position
         </label>
       )}
@@ -1046,13 +1062,49 @@ function Sections({ part, onChange, onReshape }: { part: Part; onChange: (patch:
   );
 }
 
-function PartProps({ part, onChange, onReshape }: { part: Part; onChange: (patch: Partial<Part>) => void; onReshape: (make: (p: Part) => Part) => void }) {
+/** Which other symbols are sections of the same pot or switch, for drawing them apart. */
+function Linked({ part, parts, onLink, onUnlink, onSelect }: { part: Part; parts: Part[]; onLink: (id: string) => void; onUnlink: () => void; onSelect: (id: string) => void }) {
+  if (!canLink(part)) return null;
+  const mates = linkedParts(part, parts);
+  const others = parts.filter((p) => !mates.includes(p) && linksWith(part, p)).sort((a, b) => (a.ref ?? "").localeCompare(b.ref ?? "", undefined, { numeric: true }));
+  if (mates.length < 2 && !others.length) return null;
+  return (
+    <div className="space-y-1">
+      <span className={cap}>Linked with</span>
+      {mates.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {mates.filter((p) => p.id !== part.id).map((p) => (
+            <button key={p.id} onClick={() => onSelect(p.id)} title="Select it" className="rounded-full border border-stone-300 bg-white px-2 py-0.5 font-medium">
+              {p.ref ?? "?"}
+            </button>
+          ))}
+          <span className="text-xs text-stone-500">= {linkedName(mates)}</span>
+          <button onClick={onUnlink} className="ml-auto rounded-md border border-stone-300 px-2 py-0.5 text-xs">
+            Unlink
+          </button>
+        </div>
+      )}
+      {others.length > 0 && (
+        <select value="" onChange={(e) => e.target.value && onLink(e.target.value)} aria-label="Link with" className="w-full rounded-md border border-stone-300 bg-white px-2 py-1">
+          <option value="">{mates.length > 1 ? "Link another…" : `Nothing. Link with another ${part.kind === "pot" ? "pot" : "switch"}…`}</option>
+          {others.map((p) => (
+            <option key={p.id} value={p.id}>
+              {[p.ref, p.value, panelLabel(p)].filter(Boolean).join(" · ")}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+}
+
+function PartProps({ part, onChange, onReshape, children }: { part: Part; onChange: (patch: Partial<Part>) => void; onReshape: (make: (p: Part) => Part) => void; children?: React.ReactNode }) {
   const sym = symbolFor(part);
   const field = (key: "ref" | "value" | "rating" | "label" | "panel", label: string, placeholder?: string) => (
     <label className="block">
       <span className="text-xs font-bold uppercase tracking-wide text-stone-500">{label}</span>
       <input
-        key={`${part.id}-${key}`}
+        key={`${part.id}-${key}-${part[key] ?? ""}`}
         defaultValue={part[key] ?? ""}
         placeholder={placeholder}
         onBlur={(e) => e.target.value !== (part[key] ?? "") && onChange({ [key]: e.target.value })}
@@ -1074,6 +1126,7 @@ function PartProps({ part, onChange, onReshape }: { part: Part; onChange: (patch
           {field("value", "Value")}
           {field("rating", "Rating (wattage / voltage)")}
           {["pot", "switch", "spdt", "mswitch"].includes(part.kind) && <Sections part={part} onChange={onChange} onReshape={onReshape} />}
+          {children}
           {field(
               "panel",
               "Label (e.g. Volume, Treble, Speed, Standby)",
@@ -1082,7 +1135,7 @@ function PartProps({ part, onChange, onReshape }: { part: Part; onChange: (patch
           <label className="block">
             <span className="text-xs font-bold uppercase tracking-wide text-stone-500">Notes / role in circuit</span>
             <textarea
-              key={`${part.id}-role`}
+              key={`${part.id}-role-${part.role ?? ""}`}
               defaultValue={part.role ?? ""}
               rows={4}
               onBlur={(e) => e.target.value !== (part.role ?? "") && onChange({ role: e.target.value })}

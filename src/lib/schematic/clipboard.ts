@@ -80,12 +80,17 @@ export function merge(s: Schematic, frag: Fragment, dx: number, dy: number): { s
   }
 
   const ids = new Map<string, string>();
+  // Copied together, linked symbols stay linked to each other, not to the originals
+  const links = new Map<string, string>();
+  const linkOf = (key: string) => links.get(key) ?? links.set(key, uid("k")).get(key)!;
+  const alone = (key: string) => frag.parts.filter((p) => p.link === key).length < 2;
   const parts = frag.parts.map((p) => {
     const id = uid("p");
     ids.set(p.id, id);
     const r = parseRef(p.ref);
     const ref = r ? `${p.ref!.match(/^[A-Za-z]+/)![0]}${remap.get(`${r.prefix}${r.num}`)}${r.suffix}` : p.ref;
-    return { ...structuredClone(p), id, x: p.x + dx, y: p.y + dy, ...(ref !== undefined && { ref }) };
+    const { link, ...rest } = structuredClone(p);
+    return { ...rest, ...(link && !alone(link) && { link: linkOf(link) }), id, x: p.x + dx, y: p.y + dy, ...(ref !== undefined && { ref }) };
   });
   const wires = frag.wires
     .filter((w) => ids.has(partOf(w.a)) && ids.has(partOf(w.b)))
