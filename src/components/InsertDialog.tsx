@@ -84,12 +84,14 @@ export default function InsertDialog({ onInsert, onClose }: { onInsert: (items: 
 
   const item = "flex cursor-pointer items-center gap-2 rounded px-2 py-1 hover:bg-stone-100";
   return (
-    <div className="fixed inset-0 z-40 flex items-start justify-center bg-black/40 p-4 pt-20" onClick={onClose}>
-      <div className="w-full max-w-3xl rounded-lg bg-white p-4 shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Insert schematics">
-        <div className="mb-3 flex items-center justify-between">
+    <div className="fixed inset-0 z-40 flex items-start justify-center bg-black/40 p-4 md:pt-[8vh]" onClick={onClose}>
+      {/* Never taller than the screen: the middle scrolls, the title and buttons stay */}
+      <div className="flex max-h-full w-full max-w-3xl flex-col rounded-lg bg-white shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Insert schematics">
+        <div className="flex shrink-0 items-center justify-between p-4 pb-3">
           <h2 className="text-lg font-bold">Insert schematics into this design</h2>
           <button onClick={onClose} className="text-stone-500" aria-label="Close">✕</button>
         </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         <p className="mb-3 text-sm text-stone-600">
           Pick any number. Each is added to the right of what&apos;s on the sheet and selected, so you can drag it into place. Clashing reference numbers are bumped; net labels with the same name join up.
         </p>
@@ -128,8 +130,9 @@ export default function InsertDialog({ onInsert, onClose }: { onInsert: (items: 
             </div>
           </section>
         </div>
-        {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
-        <div className="mt-4 flex justify-end gap-2">
+        </div>
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-stone-200 p-3">
+          {error && <p className="mr-auto text-sm text-red-700">{error}</p>}
           <button onClick={onClose} className="rounded-md border border-stone-300 px-3 py-1.5 text-sm">Cancel</button>
           <button onClick={insert} disabled={!count || busy} className="rounded-md bg-stone-900 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
             {busy ? "Inserting…" : `Insert ${count || ""}`}
