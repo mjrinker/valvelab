@@ -64,8 +64,12 @@ Already done (usage tests): Harvard 5F10 and 6G10, Bronco, Musicmaster Bass, Stu
 - `Classic 60s American` (same arrangement, layouts for later, so entries are schematic only). Done: 6A14, 6A14HP, 6A20, 6A20HP, 6A20x2, 6A40, 6A80, 6G13A, 6G16, 6S100. Folder finished except the layouts.
 - `Classic 60s British` (same arrangement, layouts for later). Done: 6M18TMB (one entry with its head, 6M18TMBH, as a mod), 6M18VIB (likewise with 6M18VIBH), 6M36 (likewise with 6M36H), 6M45, 6M45P, 6M50, 6M100, 8CM100, 6M40, 6V30, 6D30, 6H50, 6O100. Folder finished except the layouts.
 
+## Gibson
+- `GA` folder (`Amps1/Gibson/GA`): done GA-14 Titan (one page, no layout; the sheet is titled "Lancer", and `GA-6 Lancer.pdf` is a byte-identical copy, listed as a source, so it needs no entry of its own). Still to do: the rest of the folder.
+- Other folders, all to do: BR, Bass, EH, Guitar, Maestro, Medalist.
+
 ## Then, in order
-The rest of Weber, then Gibson, then everything else in Amps2–Amps9.
+The rest of Gibson, then everything else in Amps2–Amps9. (Weber's schematics are finished; its layouts are for later.)
 
 ## Bargain-bin brands (Supro, Silvertone, Danelectro, Valco and the like)
 When the run reaches these, start here:
