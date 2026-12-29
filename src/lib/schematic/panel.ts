@@ -1,7 +1,7 @@
 import type { Part } from "./types";
 
 /** Parts that are controls on the amp's panel and can carry a panel label. */
-export const PANEL_KINDS = new Set<Part["kind"]>(["pot", "switch", "spdt", "jack", "jacksw"]);
+export const PANEL_KINDS = new Set<Part["kind"]>(["pot", "switch", "spdt", "mswitch", "jack", "jacksw"]);
 
 /** Keywords in a pot's description and the panel name they stand for. */
 const POT_NAMES: [RegExp, string][] = [

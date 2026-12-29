@@ -13,6 +13,7 @@ import type { SimMessage, SimRequest } from "@/lib/sim/sim.worker";
 import { describeFit, fitPreset, makePreset, type SavedPreset } from "@/lib/sim/saved";
 import GuitarClip from "./GuitarClip";
 import Knob from "./Knob";
+import PositionPicker from "./PositionPicker";
 import SavedSettings from "./SavedSettings";
 import SpeakerPicker from "./SpeakerPicker";
 import SwitchPlayer, { type Track } from "./SwitchPlayer";
@@ -190,7 +191,7 @@ export default function SoundCompare() {
     const pick = (pot: boolean) => Object.fromEntries(a.roles.filter((r) => (r.control.kind === "pot") === pot).map((r) => [r.control.id, valueOf(slots[i], r)]));
     return {
       knobs: pick(true) as Record<string, number>,
-      switches: pick(false) as Record<string, boolean>,
+      switches: pick(false),
       input: a.circuit.input.id,
       stockTubes: src.stockTubes,
       matchedTransformer: slots[i].matched || undefined,
@@ -474,7 +475,9 @@ function AmpCard({
         <Knob key={r.control.id} label={r.label} mark={mark(r)} value={Number(valueOf(slot, r))} onChange={(v) => onValue(r, v)} />
       ))}
       <div className="flex flex-wrap gap-2 text-sm empty:hidden">
-        {list.filter((r) => r.control.kind !== "pot").map((r) => (
+        {list.filter((r) => r.control.kind !== "pot").map((r) => r.control.options ? (
+          <PositionPicker key={r.control.id} label={r.label} mark={mark(r)} options={r.control.options} value={Number(valueOf(slot, r))} onChange={(v) => onValue(r, v)} />
+        ) : (
           <label key={r.control.id} className="flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-300 bg-white px-3 py-1">
             <input type="checkbox" checked={!!valueOf(slot, r)} onChange={(e) => onValue(r, e.target.checked)} />
             <span>

@@ -48,9 +48,11 @@ export function fitPreset(p: Preset, roles: ControlRole[], source: string | unde
     const k = portable(role);
     const c = k.startsWith("part:") && !same ? undefined : p.controls[k];
     const pot = role.control.kind === "pot";
-    if (c && typeof c.value === (pot ? "number" : "boolean")) {
+    const top = pot ? 10 : (role.control.options?.length ?? 0) - 1;
+    const numeric = pot || role.control.kind === "select";
+    if (c && typeof c.value === (numeric ? "number" : "boolean")) {
       used.add(k);
-      set.push({ role, value: pot ? Math.min(10, Math.max(0, Number(c.value))) : c.value });
+      set.push({ role, value: numeric ? Math.min(top, Math.max(0, Number(c.value))) : c.value });
     } else if (!role.otherChannel) kept.push(role.label);
   }
   const missing = Object.entries(p.controls).flatMap(([k, c]) => (used.has(k) || k.includes("#") ? [] : [c.label]));

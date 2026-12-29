@@ -12,6 +12,7 @@ import { DEFAULT_CAB, originalCab, type Cab } from "@/lib/sim/speakers";
 import AmpLive from "./AmpLive";
 import GuitarClip from "./GuitarClip";
 import Knob from "./Knob";
+import PositionPicker from "./PositionPicker";
 import SavedSettings from "./SavedSettings";
 import SpeakerPicker from "./SpeakerPicker";
 import type { SimMessage, SimRequest } from "@/lib/sim/sim.worker";
@@ -58,7 +59,7 @@ export default function AmpListen({
   }, [schematic, stockTubes]);
   const [clip, setClip] = useState<Clip | null>(session.clip);
   const [knobs, setKnobs] = useState<Record<string, number>>({});
-  const [switches, setSwitches] = useState<Record<string, boolean>>({});
+  const [switches, setSwitches] = useState<Record<string, boolean | number>>({});
   const [input, setInput] = useState<string>("");
   const [level, setLevel] = useState(1);
   const [cabinet, setCabinet] = useState(true);
@@ -135,13 +136,13 @@ export default function AmpListen({
   };
 
   const rolesNow = () => controlRoles(schematic, c, input || c.input.id);
-  const valueOf = (r: ControlRole) => (r.control.kind === "pot" ? (knobs[r.control.id] ?? 5) : (switches[r.control.id] ?? true));
+  const valueOf = (r: ControlRole) => (r.control.kind === "pot" ? (knobs[r.control.id] ?? 5) : (switches[r.control.id] ?? r.control.value));
   const load = ({ name: title, data }: SavedPreset) => {
     const sameInput = !!compareKey && data.source === compareKey && c.inputs.some((i) => i.id === data.input) ? data.input : undefined;
     const fit = fitPreset(data, controlRoles(schematic, c, sameInput ?? (input || c.input.id)), compareKey);
     const at = (pot: boolean) => Object.fromEntries(fit.set.filter((x) => (x.role.control.kind === "pot") === pot).map((x) => [x.role.control.id, x.value]));
     setKnobs((k) => ({ ...k, ...(at(true) as Record<string, number>) }));
-    setSwitches((k) => ({ ...k, ...(at(false) as Record<string, boolean>) }));
+    setSwitches((k) => ({ ...k, ...at(false) }));
     setCab(data.cab);
     if (sameInput) setInput(sameInput);
     if (fit.same) setMatched(!!data.matched);
@@ -215,9 +216,11 @@ export default function AmpListen({
           )}
           {sws.length > 0 && (
             <div className="flex flex-wrap gap-2 text-sm">
-              {sws.map((s) => (
+              {sws.map((s) => s.options ? (
+                <PositionPicker key={s.id} label={s.label} options={s.options} value={Number(switches[s.id] ?? s.value)} onChange={(v) => setSwitches((x) => ({ ...x, [s.id]: v }))} />
+              ) : (
                 <label key={s.id} className="flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-300 bg-white px-3 py-1">
-                  <input type="checkbox" checked={switches[s.id] ?? true} onChange={(e) => setSwitches((x) => ({ ...x, [s.id]: e.target.checked }))} />
+                  <input type="checkbox" checked={!!(switches[s.id] ?? true)} onChange={(e) => setSwitches((x) => ({ ...x, [s.id]: e.target.checked }))} />
                   {s.label}
                   {s.kind === "spdt" ? (switches[s.id] ?? true ? " (A)" : " (B)") : ""}
                 </label>

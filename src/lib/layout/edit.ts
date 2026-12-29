@@ -4,6 +4,7 @@
  * Wires always stay on their terminals; the check against the schematic then shows
  * what needs rewiring.
  */
+import { poleName, potGangs, switchShape } from "../schematic/gangs";
 import { pinNames, splitRef } from "../schematic/geometry";
 import type { Part, Schematic } from "../schematic/types";
 import { fixtureTerminals } from "./geometry";
@@ -27,11 +28,27 @@ export function sameEnvelope(p: Part, parts: Part[]): Part[] {
 }
 
 const TERMINAL_OF: Partial<Record<Part["kind"], Record<string, string>>> = {
-  pot: { ccw: "1", w: "2", cw: "3" },
+  pot: { ccw: "1", w: "2", cw: "3", ccw2: "1b", w2: "2b", cw2: "3b", ccw3: "1c", w3: "2c", cw3: "3c" },
   jack: { T: "tip", S: "sleeve" },
   jacksw: { T: "tip", S: "sleeve", SW: "sw" },
   speaker: { "+": "tip", "-": "sleeve" },
 };
+
+/** A body for a part whose lugs depend on how it's made: a dual or triple pot, or a multi-pole switch. */
+export function customBody(p: Part): Pick<Fixture, "terminals" | "w" | "h"> | null {
+  const r = (n: number) => Math.round(n * 1000) / 1000;
+  const terminals: Record<string, [number, number]> = {};
+  if (p.kind === "pot" && potGangs(p) > 1) {
+    const n = potGangs(p);
+    for (let g = 0; g < n; g++) ["1", "2", "3"].forEach((lug, i) => (terminals[`${lug}${["", "b", "c"][g]}`] = [r((i - 1) * 0.3), r((g - (n - 1) / 2) * 0.35)]));
+    return { terminals, w: 1, h: r(n * 0.35 + 0.15) };
+  }
+  if (p.kind !== "mswitch") return null;
+  // Lugs in a grid: a column for each pole, its common at the top
+  const { poles, throws } = switchShape(p);
+  for (let k = 0; k < poles; k++) for (let i = 0; i <= throws; i++) terminals[`${poleName(k)}${i || ""}`] = [r((k - (poles - 1) / 2) * 0.35), r((i - throws / 2) * 0.3)];
+  return { terminals, w: r(poles * 0.35 + 0.15), h: r((throws + 1) * 0.3 + 0.15) };
+}
 
 /** Which schematic pin each terminal would be if this fixture were `part`, as far as names tell. */
 export function autoPinMap(f: Fixture, part: Part, parts: Part[]): Record<string, string> {
@@ -180,9 +197,8 @@ export function swapKind(l: Layout, id: string, kind: FixtureKind, s: Schematic)
   delete next.w;
   delete next.h;
   if (kind === "generic") {
-    next.terminals = old;
-    next.w = f.w ?? 0.8;
-    next.h = f.h ?? 0.6;
+    const linked = s.parts.find((p) => p.id === f.part);
+    Object.assign(next, (linked && customBody(linked)) ?? { terminals: old, w: f.w ?? 0.8, h: f.h ?? 0.6 });
   } else if (kind === "transformer") {
     next.leads = Object.entries(old).map(([name, at]) => ({ name, color: "black", at }));
     next.w = f.w ?? 2;

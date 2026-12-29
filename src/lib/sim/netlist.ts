@@ -11,7 +11,8 @@
  * - The chosen input jack is driven by the guitar signal; the others are unplugged.
  * - Pots sit at their knob settings; switches use their settings (closed by default).
  */
-import { computeNets, pinNames, splitRef } from "../schematic/geometry";
+import { potGangs, potPins, switchPositions } from "../schematic/gangs";
+import { computeNets, pinGroups, pinNames, splitRef } from "../schematic/geometry";
 import { parseFarads, parseOhms } from "../schematic/format";
 import { panelLabel } from "../schematic/panel";
 import type { Part, Schematic } from "../schematic/types";
@@ -22,7 +23,8 @@ export interface SimSettings {
   /** Pot id → knob position 0–10 */
   knobs?: Record<string, number>;
   /** Switch id → closed (switch) or which throw is made (spdt: true = A) */
-  switches?: Record<string, boolean>;
+  /** On/off, or for a switch with several positions which one (from 0) */
+  switches?: Record<string, boolean | number>;
   /** Input jack id */
   input?: string;
   /**
@@ -39,10 +41,12 @@ export interface SimSettings {
 
 export interface SimControl {
   id: string;
-  kind: "pot" | "switch" | "spdt";
+  kind: "pot" | "switch" | "spdt" | "select";
   label: string;
-  /** Default: knob 0–10, or switch state */
+  /** Default: knob 0–10, switch state, or position (from 0) */
   value: number | boolean;
+  /** kind "select": its positions */
+  options?: string[];
 }
 
 /** A circuit element between named nodes ("0" is ground). */
@@ -271,18 +275,22 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
   for (let changed = true; changed; ) {
     changed = false;
     for (const p of parts) {
-      if (!["fuse", "switch", "spdt", "lamp"].includes(p.kind)) continue;
-      const nets = pinNames(p).map((pin) => netOf(p, pin));
-      if (!nets.some((n) => mains.has(n))) continue;
-      for (const n of nets)
-        if (!mains.has(n) && !isGround(n)) {
-          mains.add(n);
-          changed = true;
-        }
+      if (!["fuse", "switch", "spdt", "mswitch", "lamp"].includes(p.kind)) continue;
+      for (const group of pinGroups(p)) {
+        const nets = group.map((pin) => netOf(p, pin));
+        if (!nets.some((n) => mains.has(n))) continue;
+        for (const n of nets)
+          if (!mains.has(n) && !isGround(n)) {
+            mains.add(n);
+            changed = true;
+          }
+      }
     }
   }
   const removed = new Set<string>();
-  for (const p of parts) if (pinNames(p).some((pin) => mains.has(netOf(p, pin)))) removed.add(p.id);
+  // One pole of a switch can be the power switch while another does something else
+  const onMains = (p: Part, pins: string[]) => pins.some((pin) => mains.has(netOf(p, pin)));
+  for (const p of parts) if (pinGroups(p).every((g) => onMains(p, g))) removed.add(p.id);
 
   /* ---------- Supplies ---------- */
   const heaterNets = new Set<string>();
@@ -463,8 +471,12 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
         controls.push({ id: p.id, kind: "pot", label, value: 5 });
         const t = taper(pos, tp);
         const n = name("RP", p);
-        R(`${n}a`, pn(p, "ccw"), pn(p, "w"), Math.max(1, total * t));
-        R(`${n}b`, pn(p, "w"), pn(p, "cw"), Math.max(1, total * (1 - t)));
+        for (let i = 0; i < potGangs(p); i++) {
+          const { cw, ccw, w } = potPins(i);
+          const tag = i ? `_${i + 1}` : "";
+          R(`${n}a${tag}`, pn(p, ccw), pn(p, w), Math.max(1, total * t));
+          R(`${n}b${tag}`, pn(p, w), pn(p, cw), Math.max(1, total * (1 - t)));
+        }
         break;
       }
       case "diode":
@@ -517,6 +529,19 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
         const a = settings.switches?.[p.id] ?? true;
         if (!/power|standby|ground|polarity/i.test(`${p.value} ${p.role} ${p.panel ?? ""}`)) controls.push({ id: p.id, kind: "spdt", label: switchLabel(p), value: true });
         R(name("RS", p), pn(p, "C"), pn(p, a ? "A" : "B"), 0.01);
+        break;
+      }
+      case "mswitch": {
+        const positions = switchPositions(p);
+        const plain = positions[0].to === null; // on/off, starting on like any other switch
+        const start = plain ? 1 : 0;
+        const set = settings.switches?.[p.id];
+        const at = typeof set === "number" ? positions[Math.min(positions.length - 1, Math.max(0, Math.round(set)))] : positions[start];
+        // With several positions, even a standby switch has to be settable: nothing says which one plays
+        if (!plain || !/power|standby|ground|polarity/i.test(`${p.value} ${p.role} ${p.panel ?? ""}`))
+          controls.push({ id: p.id, kind: "select", label: switchLabel(p), value: start, options: positions.map((q) => q.label) });
+        if (at.to !== null)
+          for (const [i, group] of pinGroups(p).entries()) if (!onMains(p, group)) R(`${name("RS", p)}${i ? `_${i + 1}` : ""}`, pn(p, group[0]), pn(p, group[at.to + 1]), 0.01);
         break;
       }
       case "block": {

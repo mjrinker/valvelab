@@ -17,8 +17,9 @@ import { LightDrawingsToggle } from "./ThemeProvider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { Part, Rotation, Schematic, Wire } from "@/lib/schematic/types";
+import { MAX_POLES, MAX_THROWS, asMultiSwitch, generalPin, potGangs, switchShape } from "@/lib/schematic/gangs";
 import { PALETTE, SYMBOLS, placeable, symbolFor, type Placeable } from "@/lib/schematic/symbols";
-import { orthoPath, resolvePin, snap, spliceJunction, type Pt } from "@/lib/schematic/geometry";
+import { orthoPath, pinNames, resolvePin, snap, spliceJunction, splitRef, type Pt } from "@/lib/schematic/geometry";
 import { buildBom } from "@/lib/knowledge";
 import { newId, type Design } from "@/lib/designs";
 import { useAuth, useDesignStore } from "./AuthProvider";
@@ -37,6 +38,8 @@ export const SHORTCUTS: Record<string, Placeable | "wire"> = {
   E: "ecap",
   VR: "pot",
   P: "pot",
+  PD: "pot-2",
+  PT: "pot-3",
   V: "triode",
   VT: "triode",
   VP: "pentode",
@@ -46,6 +49,7 @@ export const SHORTCUTS: Record<string, Placeable | "wire"> = {
   JS: "jacksw",
   S: "switch",
   SP: "spdt",
+  SM: "mswitch",
   F: "fuse",
   T: "ot",
   TO: "ot",
@@ -147,6 +151,27 @@ export default function Editor({
 
   const updatePart = (pid: string, patch: Partial<Part>, record = true) =>
     commit((d) => ({ ...d, parts: d.parts.map((p) => (p.id === pid ? { ...p, ...patch } : p)) }), record);
+
+  /** Changes a part's poles, throws or sections. Wires stay on their pins; ones whose pin is gone are removed. */
+  const reshapePart = (pid: string, make: (p: Part) => Part) => {
+    const old = doc.parts.find((p) => p.id === pid);
+    if (!old) return;
+    const next = make(old);
+    const pins = new Set(pinNames(next));
+    const end = (ref: string) => {
+      const [id, pin] = splitRef(ref);
+      if (id !== pid) return ref;
+      const now = next.kind === old.kind ? pin : generalPin(old.kind, pin);
+      return pins.has(now) ? `${id}.${now}` : null;
+    };
+    const wires = doc.wires.flatMap((w) => {
+      const [a, b] = [end(w.a), end(w.b)];
+      return a && b ? [{ ...w, a, b }] : [];
+    });
+    commit((d) => ({ ...d, parts: d.parts.map((p) => (p.id === pid ? next : p)), wires }));
+    const lost = doc.wires.length - wires.length;
+    if (lost) setStatus(`Removed ${lost} wire${lost > 1 ? "s" : ""} from connections that are gone (Ctrl+Z undoes)`);
+  };
 
   const rotateSel = useCallback(() => {
     if (sel?.type !== "part") return;
@@ -287,6 +312,8 @@ export default function Editor({
       rating: d.rating,
       label: d.label,
       ...(d.windings && { windings: structuredClone(d.windings) }),
+      ...(d.gangs && { gangs: d.gangs }),
+      ...(d.poles && { poles: d.poles, throws: d.throws }),
     };
     commit((doc) => ({ ...doc, parts: [...doc.parts, part] }));
     setSel({ type: "part", id: part.id });
@@ -433,7 +460,10 @@ export default function Editor({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      // Counts, tick boxes and menus change the drawing at once and have no typing to undo
+      const instant = tag === "SELECT" || (tag === "INPUT" && ["number", "checkbox"].includes((e.target as HTMLInputElement).type));
+      const undoing = (e.ctrlKey || e.metaKey) && ["z", "y"].includes(e.key.toLowerCase());
+      if ((tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") && !(instant && undoing)) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) redo();
@@ -861,7 +891,7 @@ export default function Editor({
                 </div>
               </div>
             ) : selectedPart ? (
-              <PartProps part={selectedPart} onChange={(patch) => updatePart(selectedPart.id, patch)} />
+              <PartProps part={selectedPart} onChange={(patch) => updatePart(selectedPart.id, patch)} onReshape={(make) => reshapePart(selectedPart.id, make)} />
             ) : selectedWire ? (
               <div className="space-y-3 text-sm">
                 <p className="font-semibold">Wire</p>
@@ -922,9 +952,9 @@ export default function Editor({
             <table className="w-full text-sm">
               <tbody>
                 {bom.map((l) => (
-                  <tr key={`${l.kind}${l.value}${l.rating}`} className="border-b border-stone-100">
+                  <tr key={`${l.name}${l.value}${l.rating}`} className="border-b border-stone-100">
                     <td className="py-1 pr-2 font-semibold">{l.qty}×</td>
-                    <td className="py-1 pr-2">{l.value} <span className="text-stone-500">{l.rating}</span><div className="text-xs text-stone-500">{SYMBOLS[l.kind].name}</div></td>
+                    <td className="py-1 pr-2">{l.value} <span className="text-stone-500">{l.rating}</span><div className="text-xs text-stone-500">{l.name}</div></td>
                     <td className="py-1 text-xs text-stone-500">{l.refs.join(", ")}</td>
                   </tr>
                 ))}
@@ -937,8 +967,87 @@ export default function Editor({
   );
 }
 
-function PartProps({ part, onChange }: { part: Part; onChange: (patch: Partial<Part>) => void }) {
-  const sym = SYMBOLS[part.kind];
+const cap = "text-xs font-bold uppercase tracking-wide text-stone-500";
+
+function Count({ label, value, min = 1, max, step = 1, onChange }: { label: string; value: number; min?: number; max: number; step?: number; onChange: (n: number) => void }) {
+  return (
+    <label className="block">
+      <span className={cap}>{label}</span>
+      <input
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => {
+          const n = Math.round(Number(e.target.value));
+          if (e.target.value && n >= min && n <= max && n !== value) onChange(n);
+        }}
+        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+        className="mt-0.5 w-full rounded-md border border-stone-300 px-2 py-1"
+      />
+    </label>
+  );
+}
+
+/** How many sections a pot has, or poles and throws a switch has. */
+function Sections({ part, onChange, onReshape }: { part: Part; onChange: (patch: Partial<Part>) => void; onReshape: (make: (p: Part) => Part) => void }) {
+  const spread = <Count label="Extra space between them" value={part.spread ?? 0} min={0} max={400} step={20} onChange={(n) => onChange({ spread: n || undefined })} />;
+  if (part.kind === "pot") {
+    const gangs = potGangs(part);
+    return (
+      <div className="space-y-2">
+        <label className="block">
+          <span className={cap}>Sections</span>
+          <select value={gangs} onChange={(e) => onReshape((p) => ({ ...p, gangs: Number(e.target.value) > 1 ? Number(e.target.value) : undefined }))} className="mt-0.5 w-full rounded-md border border-stone-300 bg-white px-2 py-1">
+            <option value={1}>Single</option>
+            <option value={2}>Dual (two on one shaft)</option>
+            <option value={3}>Triple (three on one shaft)</option>
+          </select>
+        </label>
+        {gangs > 1 && spread}
+      </div>
+    );
+  }
+  const general = asMultiSwitch(part);
+  const { poles, throws, centerOff } = switchShape(general);
+  const shape = (patch: Partial<Part>) => onReshape((p) => ({ ...asMultiSwitch(p), ...patch }));
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-2">
+        <Count label="Poles" value={poles} max={MAX_POLES} onChange={(n) => shape({ poles: n })} />
+        <Count label="Throws" value={throws} max={MAX_THROWS} onChange={(n) => shape({ throws: n })} />
+      </div>
+      {part.kind === "mswitch" && throws === 2 && (
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={centerOff} onChange={(e) => onChange({ centerOff: e.target.checked || undefined })} className="accent-amber-600" />
+          Has a center-off position
+        </label>
+      )}
+      {part.kind === "mswitch" && throws > 1 && (
+        <label className="block">
+          <span className={cap}>Names of the throws</span>
+          <input
+            key={`${part.id}-throws-${(part.throwNames ?? []).join()}`}
+            defaultValue={(part.throwNames ?? []).join(", ")}
+            placeholder="e.g. Bright, Normal, Dark"
+            onBlur={(e) => {
+              const names = e.target.value.split(",").map((x) => x.trim());
+              const next = names.some(Boolean) ? names : undefined;
+              if ((next ?? []).join() !== (part.throwNames ?? []).join()) onChange({ throwNames: next });
+            }}
+            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+            className="mt-0.5 w-full rounded-md border border-stone-300 px-2 py-1"
+          />
+        </label>
+      )}
+      {part.kind === "mswitch" && poles > 1 && spread}
+    </div>
+  );
+}
+
+function PartProps({ part, onChange, onReshape }: { part: Part; onChange: (patch: Partial<Part>) => void; onReshape: (make: (p: Part) => Part) => void }) {
+  const sym = symbolFor(part);
   const field = (key: "ref" | "value" | "rating" | "label" | "panel", label: string, placeholder?: string) => (
     <label className="block">
       <span className="text-xs font-bold uppercase tracking-wide text-stone-500">{label}</span>
@@ -964,6 +1073,7 @@ function PartProps({ part, onChange }: { part: Part; onChange: (patch: Partial<P
           {field("ref", "Reference")}
           {field("value", "Value")}
           {field("rating", "Rating (wattage / voltage)")}
+          {["pot", "switch", "spdt", "mswitch"].includes(part.kind) && <Sections part={part} onChange={onChange} onReshape={onReshape} />}
           {field(
               "panel",
               "Label (e.g. Volume, Treble, Speed, Standby)",

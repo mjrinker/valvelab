@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Board, BoardKind, Fixture, FixtureKind, Layout, LayoutWire, PartLook, WireColor } from "@/lib/layout/types";
-import { assignFixture, assignPlacement, autoPinMap, boardMountable, partLabel, swapKind } from "@/lib/layout/edit";
+import { assignFixture, assignPlacement, autoPinMap, customBody, boardMountable, partLabel, swapKind } from "@/lib/layout/edit";
 import { lookClass, lookOptions } from "@/lib/layout/looks";
 import { PPI, allTerminals, buildLayoutModel, describeTerminal, fixtureTerminals, terminalPos, type Pt } from "@/lib/layout/geometry";
 import { pinNames } from "@/lib/schematic/geometry";
@@ -933,6 +933,8 @@ function AddThings({ layout: l, parts, onAddFixture, onAddBoard }: { layout: Lay
   const linked = parts.find((p) => p.id === part);
   const addFixture = () => {
     const prefix = { octal: "V", noval: "V", mini7: "V", pot: "VR", jack: "J", jacksw: "J", switch: "SW", fuse: "F", lamp: "PL", iec: "AC", groundlug: "G", joint: "j", transformer: "T", generic: "X" }[kind];
+    // A dual pot or a multi-pole switch gets lugs to match the part
+    const custom = linked && ["pot", "switch", "generic"].includes(kind) ? customBody(linked) : null;
     const f: Fixture = {
       id: freshId(l, prefix),
       kind,
@@ -942,6 +944,7 @@ function AddThings({ layout: l, parts, onAddFixture, onAddBoard }: { layout: Lay
       pinMap: {},
       ...(part && { part }),
       ...(kind === "generic" && { terminals: { "1": [-0.2, 0], "2": [0.2, 0] } as Record<string, [number, number]>, w: 0.8, h: 0.5 }),
+      ...(custom && { kind: "generic" as const, ...custom }),
       ...(kind === "transformer" && { w: 2, h: 1.5, leads: [{ name: "1", color: "black" as WireColor }, { name: "2", color: "black" as WireColor }] }),
     };
     // Map its terminals to the part's pins straight away where the names tell which is which

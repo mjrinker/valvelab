@@ -70,12 +70,13 @@ python3 -I scripts/grid.py /tmp/work/5e3-1.png /tmp/work/g.png --dpi 100 --crop 
 | `jack` | `T`, `S` | |
 | `jacksw` | `T`, `S`, `SW` | switched input jacks (SW touches tip with no plug) |
 | `spdt` | `C`, `A`, `B` | standby, bright, selector switches |
+| `mswitch` | `A` (common), `A1`, `A2`…; second pole `B`, `B1`… | any other switch: `poles` (1–12), `throws` (1–24), optional `throwNames: ["Bright", "Normal"]`, `centerOff: true` (on-off-on), `spread` (more room between poles). The first pole's common is at (-30,0); its throws are 20 apart at x = 30, centered on it; later poles are below |
 | `speaker` | `+`, `-` | |
 | `acin` | `L`, `N`, `E` | 3-prong; a 2-prong cord is a `block` with pins `L`, `N` |
 | `block` | from `blockPins` | anything else: reverb tank, vibrato opto/roach (`neon+`, `neon-`, `LDR1`, `LDR2`), transistors, footswitch: `blockPins: [{ name: "in", side: "L", label: "input" }, …]` |
 | `ground`, `junction`, `netlabel` | `g`, `j`, `n` | use junctions for T-connections (where 3+ wires meet away from a pin) |
 
-Heaters are usually not drawn on schematics: add an annotation saying which pins get 6.3V, like the 5F1. A dual-gang pot = two `pot` parts (`VR1a`, `VR1b`).
+Heaters are usually not drawn on schematics: add an annotation saying which pins get 6.3V, like the 5F1. A dual or triple pot = one `pot` with `gangs: 2` or `3` (pins `cw2`, `ccw2`, `w2`, `cw3`… for the later sections, each 60 below the last plus `spread`); if its sections are drawn far apart, two `pot` parts (`VR1a`, `VR1b`) as before.
 
 ## Layouts (factory drawings)
 

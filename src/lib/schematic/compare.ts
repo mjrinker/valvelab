@@ -1,6 +1,7 @@
 import { computeNets, describePin, pinNames, splitRef, type Net } from "./geometry";
 import { DEFAULT_DISPLAY, displayRating, displayValue, parseFarads, parseOhms, type DisplayPrefs } from "./format";
 import { panelLabel } from "./panel";
+import { generalPin } from "./gangs";
 import { symbolFor } from "./symbols";
 import type { Part, PartKind, PinRef, Schematic } from "./types";
 
@@ -63,8 +64,8 @@ const isPart = (p: Part) => !DRAWING_ONLY.has(p.kind);
 /** Leads that can be swapped end for end without changing the circuit */
 const REVERSIBLE = new Set<PartKind>(["resistor", "capacitor", "fuse", "choke", "lamp", "switch"]);
 /** Kinds that can stand in for each other */
-const FAMILY: Partial<Record<PartKind, string>> = { capacitor: "cap", ecap: "cap", jack: "jack", jacksw: "jack", ot: "xfmr", pt: "xfmr", xfmr: "xfmr", switch: "switch", spdt: "switch" };
-const CONTROLS = new Set<PartKind>(["jack", "jacksw", "switch", "spdt"]);
+const FAMILY: Partial<Record<PartKind, string>> = { capacitor: "cap", ecap: "cap", jack: "jack", jacksw: "jack", ot: "xfmr", pt: "xfmr", xfmr: "xfmr", switch: "switch", spdt: "switch", mswitch: "switch" };
+const CONTROLS = new Set<PartKind>(["jack", "jacksw", "switch", "spdt", "mswitch"]);
 const TUBES = new Set<PartKind>(["triode", "pentode"]);
 const family = (p: Part) => FAMILY[p.kind] ?? p.kind;
 
@@ -131,6 +132,10 @@ function pinMap(a: Part, b: Part, A: Side, B: Side, flip: boolean): Map<string, 
   const pa = A.pins.get(a.id)!;
   const pb = B.pins.get(b.id)!;
   if (pa.length === 2 && pb.length === 2) return new Map([[pa[0], pb[flip ? 1 : 0]], [pa[1], pb[flip ? 0 : 1]]]);
+  if (a.kind !== b.kind && family(a) === "switch") {
+    const mate = new Map(pb.map((p) => [generalPin(b.kind, p), p]));
+    return new Map(pa.flatMap((p) => (mate.has(generalPin(a.kind, p)) ? [[p, mate.get(generalPin(a.kind, p))!] as [string, string]] : [])));
+  }
   return new Map(pa.filter((p) => pb.includes(p)).map((p) => [p, p]));
 }
 const reversible = (a: Part, b: Part) => REVERSIBLE.has(a.kind) && REVERSIBLE.has(b.kind);
@@ -308,7 +313,7 @@ function fieldsOf(a: Part, b: Part, prefs: DisplayPrefs): { fields: FieldChange[
   const add = (to: FieldChange[], name: string, x?: string, y?: string) => {
     if ((x ?? "").trim() !== (y ?? "").trim()) to.push({ name, from: x?.trim() || "none", to: y?.trim() || "none" });
   };
-  if (a.kind !== b.kind) add(fields, "Type", kindName(a), kindName(b));
+  if (a.kind !== b.kind || kindName(a) !== kindName(b)) add(fields, "Type", kindName(a), kindName(b));
   if (!sameValue(a, b)) add(a.value && b.value ? fields : notes, "Value", displayValue(a, prefs), displayValue(b, prefs));
   if (plain(displayRating(a.rating)) !== plain(displayRating(b.rating))) add(a.rating && b.rating ? fields : notes, "Rating", displayRating(a.rating, prefs), displayRating(b.rating, prefs));
   if (a.windings && b.windings) {

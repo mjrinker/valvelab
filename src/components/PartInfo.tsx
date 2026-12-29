@@ -98,7 +98,7 @@ export function PartInfo({ part, schematic }: { part: Part; schematic: Schematic
         <Section title="Buying">
           {info?.buying && <p className="mb-2">{info.buying}</p>}
           <div className="flex flex-wrap gap-2">
-            {supplierLinks(part).map((l) => (
+            {supplierLinks(part, sym.name).map((l) => (
               <a key={l.name} href={l.url} target="_blank" rel="noreferrer" className="rounded-full border border-stone-300 px-3 py-1 text-xs font-medium hover:bg-stone-100">
                 {l.name} ↗
               </a>

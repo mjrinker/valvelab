@@ -1,6 +1,6 @@
 import type { Part, PartKind, Schematic } from "./schematic/types";
 import { displayRating, displayValue, type DisplayPrefs } from "./schematic/format";
-import { SYMBOLS } from "./schematic/symbols";
+import { SYMBOLS, symbolFor } from "./schematic/symbols";
 
 export interface KindInfo {
   what: string;
@@ -101,6 +101,11 @@ export const KIND_INFO: Partial<Record<PartKind, KindInfo>> = {
     tips: ["Check which lug is the switch contact with a meter: it reads 0Ω to the tip with no plug inserted, and open with a plug in."],
   },
   spdt: { what: "A switch that connects a common terminal to one of two others, e.g. a standby, bright or voltage selector.", buying: "Use a switch rated for the voltage and current it handles. Standby switches see full B+." },
+  mswitch: {
+    what: "A switch with several poles (separate circuits switched together) and throws (positions). The dashed line shows that one lever or knob moves every pole.",
+    buying: "Two or three positions: a toggle or slide switch. More: a rotary switch. Check its voltage and current ratings, and whether it's make-before-break if pops matter.",
+    tips: ["Find the lugs with a meter: in each position every common should read 0Ω to one throw, and nothing between poles."],
+  },
   xfmr: {
     what: "A transformer with the windings shown: primaries on the left, secondaries on the right, with any taps. Power transformers step mains up and down; output transformers match the tubes to the speaker; others drive reverb tanks or provide bias.",
     buying: "Match every winding's voltage/impedance and current rating. Classic Tone, Mercury Magnetics, Heyboer and Hammond make replacements for most vintage amps.",
@@ -171,9 +176,9 @@ export interface SupplierLink {
 
 const enc = encodeURIComponent;
 
-export function supplierLinks(part: Pick<Part, "kind" | "value" | "rating">): SupplierLink[] {
+export function supplierLinks(part: Pick<Part, "kind" | "value" | "rating">, name = SYMBOLS[part.kind].name): SupplierLink[] {
   const sym = SYMBOLS[part.kind];
-  const q = [part.value, part.rating, part.kind === "ecap" ? "electrolytic capacitor" : sym.name.toLowerCase()]
+  const q = [part.value, part.rating, part.kind === "ecap" ? "electrolytic capacitor" : name.toLowerCase()]
     .filter(Boolean)
     .join(" ");
   const tubeish = ["triode", "pentode", "rectifier"].includes(part.kind);
@@ -198,6 +203,8 @@ export function supplierLinks(part: Pick<Part, "kind" | "value" | "rating">): Su
 
 export interface BomLine {
   kind: PartKind;
+  /** "Resistor", "Potentiometer (dual)", "Switch (DPDT)" */
+  name: string;
   value: string;
   rating: string;
   refs: string[];
@@ -206,7 +213,7 @@ export interface BomLine {
 
 const BOM_ORDER: PartKind[] = [
   "resistor", "capacitor", "ecap", "pot", "diode", "triode", "pentode", "rectifier",
-  "pt", "ot", "xfmr", "choke", "jack", "jacksw", "speaker", "fuse", "switch", "spdt", "acin", "lamp", "block",
+  "pt", "ot", "xfmr", "choke", "jack", "jacksw", "speaker", "fuse", "switch", "spdt", "mswitch", "acin", "lamp", "block",
 ];
 
 export function buildBom(s: Schematic, prefs?: DisplayPrefs): BomLine[] {
@@ -219,7 +226,7 @@ export function buildBom(s: Schematic, prefs?: DisplayPrefs): BomLine[] {
     if (p.kind === "triode") {
       const base = ref.replace(/[ab]$/i, "");
       if (dualTriodesSeen.has(base)) {
-        const line = map.get(`${p.kind}|${p.value}|${p.rating ?? ""}`);
+        const line = map.get(`${p.kind}|${symbolFor(p).name}|${p.value}|${p.rating ?? ""}`);
         if (line && !line.refs.includes(base)) line.refs.push(base);
         continue;
       }
@@ -229,8 +236,9 @@ export function buildBom(s: Schematic, prefs?: DisplayPrefs): BomLine[] {
     // Group on the standard notation, so ".02" and ".02µF" are one line.
     const grouped = displayValue(p) ?? "";
     const groupedRating = displayRating(p.rating) ?? "";
-    const key = `${p.kind}|${grouped}|${groupedRating}`;
-    const line = map.get(key) ?? { kind: p.kind, value: displayValue(p, prefs) ?? "", rating: displayRating(p.rating, prefs) ?? "", refs: [], qty: 0 };
+    const { name } = symbolFor(p);
+    const key = `${p.kind}|${name}|${grouped}|${groupedRating}`;
+    const line = map.get(key) ?? { kind: p.kind, name, value: displayValue(p, prefs) ?? "", rating: displayRating(p.rating, prefs) ?? "", refs: [], qty: 0 };
     line.refs.push(ref);
     line.qty++;
     map.set(key, line);

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { poleName, potGangs, potPins, switchShape, switchType } from "./gangs";
 import type { Part, PartKind, Rotation } from "./types";
 
 type LabelPos = { x: number; y: number; anchor: "start" | "middle" | "end" };
@@ -14,9 +15,11 @@ export interface SymbolDef {
   /** Drawing at rotation 0 in local coords, stroke = currentColor */
   draw: (p: Part) => ReactNode;
   /** Generic kinds compute their pins (and size) from the part's own data. */
-  resolve?: (p: Part) => { pins: Record<string, [number, number]>; pinLabels?: Record<string, string>; extent: number };
+  resolve?: (p: Part) => Resolved;
   /** Where the ref/value text goes (unrotated, relative to part origin) */
-  label?: (rot: Rotation) => LabelPos | null;
+  label?: (rot: Rotation, p: Part) => LabelPos | null;
+  /** The area to click, when it isn't centered on the origin: x, y, width, height at rotation 0 */
+  box?: [number, number, number, number];
   defaults: { ref?: string; value?: string; rating?: string; label?: string };
 }
 
@@ -88,20 +91,19 @@ export const SYMBOLS: Record<PartKind, SymbolDef> = {
     pins: { cw: [-30, 0], ccw: [30, 0], w: [0, -20] },
     pinLabels: { cw: "lug 3 (CW)", ccw: "lug 1 (CCW)", w: "wiper (lug 2)" },
     extent: 30,
-    draw: () => (
-      <>
-        <path d={zigzag} />
-        <path d="M0,-20 L0,-9 M-4,-14 L0,-8 L4,-14" />
-      </>
-    ),
-    label: (rot) =>
-      rot === 0
-        ? { x: 0, y: 20, anchor: "middle" }
+    resolve: potGeometry,
+    draw: drawPot,
+    // Past the last section, on the side away from the wipers
+    label: (rot, p) => {
+      const h = (potGangs(p) - 1) * potPitch(p);
+      return rot === 0
+        ? { x: 0, y: h + 20, anchor: "middle" }
         : rot === 90
-          ? { x: -14, y: -4, anchor: "end" }
+          ? { x: -h - 14, y: -4, anchor: "end" }
           : rot === 180
-            ? { x: 0, y: -38, anchor: "middle" }
-            : { x: 14, y: -4, anchor: "start" },
+            ? { x: 0, y: -h - 38, anchor: "middle" }
+            : { x: h + 14, y: -4, anchor: "start" };
+    },
     defaults: { ref: "VR", value: "1M audio" },
   },
   diode: {
@@ -401,6 +403,26 @@ export const SYMBOLS: Record<PartKind, SymbolDef> = {
     label: () => ({ x: 0, y: -26, anchor: "middle" }),
     defaults: { ref: "SW", value: "Selector" },
   },
+  mswitch: {
+    name: "Switch (any poles and throws)",
+    category: "Power",
+    pins: {},
+    extent: 30,
+    resolve: switchGeometry,
+    draw: drawSwitch,
+    // Beside the first pole, on the side away from the others
+    label: (rot, p) => {
+      const half = (switchShape(p).throws - 1) * 10;
+      return rot === 0
+        ? { x: 0, y: -half - (p.panel ? 40 : 28), anchor: "middle" }
+        : rot === 90
+          ? { x: half + 14, y: -4, anchor: "start" }
+          : rot === 180
+            ? { x: 0, y: half + 24, anchor: "middle" }
+            : { x: -half - 14, y: -4, anchor: "end" };
+    },
+    defaults: { ref: "SW", value: "Switch" },
+  },
   xfmr: {
     name: "Transformer (any windings)",
     category: "Magnetics",
@@ -426,7 +448,109 @@ export const SYMBOLS: Record<PartKind, SymbolDef> = {
 
 /* ---------- Generic transformer and block geometry ---------- */
 
-type Resolved = { pins: Record<string, [number, number]>; pinLabels?: Record<string, string>; extent: number };
+type Resolved = {
+  name?: string;
+  pins: Record<string, [number, number]>;
+  pinLabels?: Record<string, string>;
+  extent: number;
+  box?: [number, number, number, number];
+};
+
+const sectionSpread = (p: Part) => (Number.isFinite(p.spread) ? Math.min(400, Math.max(0, Math.round(p.spread! / 10) * 10)) : 0);
+const smallText = (key: string, x: number, y: number, text: string, anchor: "start" | "middle" | "end" = "start") => (
+  <text key={key} x={x} y={y} fontSize={7} stroke="none" fill="currentColor" textAnchor={anchor}>
+    {text}
+  </text>
+);
+/** The dashed line that shows sections move together */
+const link = (x: number, y1: number, y2: number) => <path key="link" d={`M${x},${y1} L${x},${y2}`} strokeWidth={1.2} strokeDasharray="4 3" />;
+
+/** A pot's sections, the first on the origin and the others below it. */
+const potPitch = (p: Part) => 60 + sectionSpread(p);
+function potGeometry(p: Part): Resolved {
+  const n = potGangs(p);
+  const pins: Resolved["pins"] = {};
+  const pinLabels: Record<string, string> = {};
+  for (let i = 0; i < n; i++) {
+    const y = i * potPitch(p);
+    const { cw, ccw, w } = potPins(i);
+    Object.assign(pins, { [cw]: [-30, y], [ccw]: [30, y], [w]: [0, y - 20] });
+    const of = n > 1 ? `section ${poleName(i).toLowerCase()} ` : "";
+    Object.assign(pinLabels, { [cw]: `${of}lug 3 (CW)`, [ccw]: `${of}lug 1 (CCW)`, [w]: `${of}wiper (lug 2)` });
+  }
+  if (n === 1) return { pins, pinLabels, extent: 30 };
+  const h = (n - 1) * potPitch(p);
+  return { name: `Potentiometer (${n === 2 ? "dual" : "triple"})`, pins, pinLabels, extent: h + 30, box: [-30, -21, 60, h + 42] };
+}
+function drawPot(p: Part): ReactNode {
+  const n = potGangs(p);
+  const pitch = potPitch(p);
+  return (
+    <>
+      {Array.from({ length: n }, (_, i) => (
+        <g key={i} transform={i ? `translate(0,${i * pitch})` : undefined}>
+          <path d={zigzag} />
+          <path d="M0,-20 L0,-9 M-4,-14 L0,-8 L4,-14" />
+          {n > 1 && smallText("s", -28, -4, poleName(i).toLowerCase())}
+          {n > 1 && <path d="M4,-14 L12,-14" strokeWidth={1.2} strokeDasharray="4 3" />}
+        </g>
+      ))}
+      {n > 1 && link(12, -14, (n - 1) * pitch - 14)}
+    </>
+  );
+}
+
+/** A switch's poles, the first one's common on the left of the origin and the others below it. Throws are 20 apart. */
+const throwY = (i: number, throws: number) => i * 20 - (throws - 1) * 10;
+const polePitch = (p: Part) => Math.max(40, switchShape(p).throws * 20 + 10) + sectionSpread(p);
+function switchGeometry(p: Part): Resolved {
+  const { poles, throws } = switchShape(p);
+  const pins: Resolved["pins"] = {};
+  const pinLabels: Record<string, string> = {};
+  for (let k = 0; k < poles; k++) {
+    const y = k * polePitch(p);
+    const of = poles > 1 ? `pole ${poleName(k)} ` : "";
+    pins[poleName(k)] = [-30, y];
+    pinLabels[poleName(k)] = `${of}common`;
+    for (let i = 0; i < throws; i++) {
+      const pin = `${poleName(k)}${i + 1}`;
+      pins[pin] = [30, y + throwY(i, throws)];
+      pinLabels[pin] = throws === 1 ? `${of}contact` : `${of}throw ${i + 1}${p.throwNames?.[i]?.trim() ? ` (${p.throwNames[i].trim()})` : ""}`;
+    }
+  }
+  const half = (throws - 1) * 10;
+  const h = (poles - 1) * polePitch(p);
+  return { name: `Switch (${switchType(p)})`, pins, pinLabels, extent: Math.max(30, h + half + 10), box: [-30, -half - 12, 60, h + 2 * half + 24] };
+}
+function drawSwitch(p: Part): ReactNode {
+  const { poles, throws } = switchShape(p);
+  const pitch = polePitch(p);
+  // The arm rests on the first throw (or stands open, for a plain on/off switch)
+  const tip = throws === 1 ? -12 : throwY(0, throws) + 1;
+  return (
+    <>
+      {Array.from({ length: poles }, (_, k) => (
+        <g key={k} transform={k ? `translate(0,${k * pitch})` : undefined}>
+          <path d={`M-30,0 L-14,0 M-12,0 L10,${tip}`} />
+          <circle cx={-12} cy={0} r={2.5} />
+          {poles > 1 && smallText("p", -29, -4, poleName(k))}
+          {Array.from({ length: throws }, (_, i) => {
+            const y = throwY(i, throws);
+            const name = p.throwNames?.[i]?.trim() || (throws > 2 ? String(i + 1) : "");
+            return (
+              <g key={i}>
+                <path d={`M14,${y} L30,${y}`} />
+                <circle cx={12} cy={y} r={2.5} />
+                {name && smallText("t", 17, y - 3, name)}
+              </g>
+            );
+          })}
+        </g>
+      ))}
+      {poles > 1 && link(-1, tip / 2, (poles - 1) * pitch + tip / 2)}
+    </>
+  );
+}
 
 /** Windings stack top-to-bottom on each side, pins 20 apart, 30 between windings, centered on the origin. */
 export function xfmrGeometry(p: Part): { resolved: Resolved; draw: ReactNode } {
@@ -527,7 +651,7 @@ export function symbolFor(p: Part): SymbolDef {
   const def = SYMBOLS[p.kind];
   if (!def.resolve) return def;
   const r = def.resolve(p);
-  return { ...def, pins: r.pins, pinLabels: r.pinLabels, extent: r.extent };
+  return { ...def, ...r, name: r.name ?? def.name };
 }
 
 /**
@@ -535,9 +659,11 @@ export function symbolFor(p: Part): SymbolDef {
  * one. The center-tapped transformers are each a "Transformer (any windings)" with the
  * windings filled in, the same as the catalog's amps use.
  */
-export type Placeable = PartKind | "ot-ct" | "pt-hct";
+export type Placeable = PartKind | "ot-ct" | "pt-hct" | "pot-2" | "pot-3";
 
 const READY_MADE: Record<Exclude<Placeable, PartKind>, { kind: PartKind; name: string; defaults: Partial<Part> }> = {
+  "pot-2": { kind: "pot", name: "Potentiometer (dual)", defaults: { ref: "VR", value: "1M audio", gangs: 2 } },
+  "pot-3": { kind: "pot", name: "Potentiometer (triple)", defaults: { ref: "VR", value: "1M audio", gangs: 3 } },
   "ot-ct": {
     kind: "xfmr",
     name: "Output transformer (push-pull, center tap)",
@@ -568,7 +694,8 @@ const READY_MADE: Record<Exclude<Placeable, PartKind>, { kind: PartKind; name: s
 };
 
 export function placeable(k: Placeable): { kind: PartKind; name: string; defaults: Partial<Part> } {
-  return k === "ot-ct" || k === "pt-hct" ? READY_MADE[k] : { kind: k, name: SYMBOLS[k].name, defaults: SYMBOLS[k].defaults };
+  if (k === "mswitch") return { kind: k, name: SYMBOLS[k].name, defaults: { ...SYMBOLS[k].defaults, poles: 2, throws: 2 } };
+  return k === "ot-ct" || k === "pt-hct" || k === "pot-2" || k === "pot-3" ? READY_MADE[k] : { kind: k, name: SYMBOLS[k].name, defaults: SYMBOLS[k].defaults };
 }
 
 export const PALETTE: Placeable[] = [
@@ -576,6 +703,8 @@ export const PALETTE: Placeable[] = [
   "capacitor",
   "ecap",
   "pot",
+  "pot-2",
+  "pot-3",
   "diode",
   "triode",
   "pentode",
@@ -591,6 +720,7 @@ export const PALETTE: Placeable[] = [
   "fuse",
   "switch",
   "spdt",
+  "mswitch",
   "acin",
   "lamp",
   "ground",

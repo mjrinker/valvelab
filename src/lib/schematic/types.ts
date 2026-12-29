@@ -24,6 +24,7 @@ export type PartKind =
   | "fuse"
   | "switch"
   | "spdt"
+  | "mswitch"
   | "acin"
   | "lamp"
   | "ground"
@@ -79,6 +80,17 @@ export interface Part {
   windings?: Winding[];
   /** kind "block": its pins */
   blockPins?: BlockPin[];
+  /** kind "pot": sections on one shaft, 1 (default) to 3. Their pins are cw/ccw/w, cw2/ccw2/w2, cw3/ccw3/w3 */
+  gangs?: number;
+  /** kind "mswitch": poles, and throws on each. Pins: "A" (common), "A1", "A2"…; then "B", "B1"… */
+  poles?: number;
+  throws?: number;
+  /** kind "mswitch" with two throws: it also has a middle position that connects nothing */
+  centerOff?: boolean;
+  /** kind "mswitch": what each throw is called, e.g. ["Bright", "Normal"] */
+  throwNames?: string[];
+  /** Sections drawn this much further apart than usual (kinds "pot" and "mswitch") */
+  spread?: number;
 }
 
 /** "partId.pinName" */

@@ -1,5 +1,5 @@
 import type { Part, Schematic } from "../schematic/types";
-import { computeNets } from "../schematic/geometry";
+import { computeNets, pinGroups } from "../schematic/geometry";
 import type { SimCircuit, SimControl } from "./netlist";
 
 /** A control, and what it corresponds to on other amps. */
@@ -57,12 +57,12 @@ function distances(s: Schematic, input: string): Map<string, number> {
     const dot = ref.indexOf(".");
     pins.set(ref.slice(0, dot), { ...pins.get(ref.slice(0, dot)), [ref.slice(dot + 1)]: net });
   }
-  const passes = (p: Part) => ["resistor", "capacitor", "ecap", "pot", "switch", "spdt", "xfmr"].includes(p.kind) || (p.kind === "block" && /tap|-LT\b/i.test(p.value ?? ""));
+  const passes = (p: Part) => ["resistor", "capacitor", "ecap", "pot", "switch", "spdt", "mswitch", "xfmr"].includes(p.kind) || (p.kind === "block" && /tap|-LT\b/i.test(p.value ?? ""));
   for (const p of s.parts) {
     const n = pins.get(p.id) ?? {};
     if (p.kind === "triode") ["P", "K"].forEach((out) => link(n.G, n[out]));
     else if (p.kind === "pentode") ["P", "K"].forEach((out) => link(n.G1, n[out]));
-    else if (passes(p)) for (const a of Object.values(n)) for (const b of Object.values(n)) link(a, b);
+    else if (passes(p)) for (const group of pinGroups(p)) for (const a of group) for (const b of group) link(n[a], n[b]);
   }
   const start = netOfPin.get(`${input}.T`);
   const dist = new Map<string, number>(start ? [[start, 0]] : []);
@@ -96,7 +96,9 @@ export function controlRoles(s: Schematic, circuit: SimCircuit, input: string): 
       const label = control.label.replace(` (${ref})`, "");
       const text = label.toLowerCase().trim();
       const shared = control.label !== ref && !/bias|hum|balance/.test(text);
-      const role = shared ? ((control.kind === "pot" ? ROLES : SWITCH_ROLES).find(([re]) => re.test(text))?.[1] ?? `${control.kind}:${text}`) : `own:${control.id}`;
+      const role = shared ? ((control.kind === "pot" ? ROLES : control.kind === "select" ? [] : SWITCH_ROLES).find(([re]) => re.test(text))?.[1] ??
+            // Switches with several positions only match ones with the same positions
+            `${control.kind}:${text}${control.options ? `:${control.options.join("/").toLowerCase()}` : ""}`) : `own:${control.id}`;
       const n = (seen.get(role) ?? 0) + 1;
       seen.set(role, n);
       return { control, label, key: n > 1 ? `${role}#${n}` : role, shared, otherChannel: n > 1 };

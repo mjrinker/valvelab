@@ -1,4 +1,5 @@
 import type { Part, PinRef, Rotation, Schematic, Wire } from "./types";
+import { pinSections } from "./gangs";
 import { symbolFor } from "./symbols";
 
 export type Pt = { x: number; y: number };
@@ -22,6 +23,9 @@ export function rotate(dx: number, dy: number, rot: Rotation): [number, number] 
 export function pinNames(part: Part): string[] {
   return Object.keys(symbolFor(part).pins);
 }
+
+/** Pins grouped by section: a dual pot's halves and a switch's poles aren't connected to each other. */
+export const pinGroups = (part: Part) => pinSections(part, pinNames(part));
 
 export function pinPos(part: Part, pin: string): Pt | null {
   const off = symbolFor(part).pins[pin];

@@ -141,10 +141,11 @@ export default function SchematicCanvas({
           const color = strokeFor(p);
           if (p.kind === "netlabel") return <NetLabel key={p.id} part={p} color={color} showVoltage={showVoltages} />;
           const e = sym.extent;
+          const [bx, by, bw, bh] = sym.box ?? [-e, -e * 0.7, e * 2, e * 1.4];
           return (
             <g key={p.id} data-kind="part" data-id={p.id} style={{ cursor: "pointer", color }}>
               <g transform={`translate(${p.x},${p.y}) rotate(${p.rot})${p.mirror ? " scale(-1,1)" : ""}`} className={p.mirror ? "sch-mirror" : undefined}>
-                <rect x={-e} y={-e * 0.7} width={e * 2} height={e * 1.4} fill="transparent" />
+                <rect x={bx} y={by} width={bw} height={bh} fill="transparent" />
                 <g fill="none" stroke="currentColor" strokeWidth={p.id === selectedPart ? 2.4 : 1.8} strokeLinecap="round" strokeLinejoin="round">
                   {sym.draw(p)}
                 </g>
@@ -167,7 +168,7 @@ export default function SchematicCanvas({
         <g style={{ stroke: "var(--sch-bg)" }} strokeWidth={3.5} strokeLinejoin="round" paintOrder="stroke">
           {schematic.parts.map((p) => {
             if (p.kind === "netlabel") return null;
-            const lab = symbolFor(p).label?.(p.rot);
+            const lab = symbolFor(p).label?.(p.rot, p);
             return (
               <g key={p.id} data-kind="part" data-id={p.id} style={{ cursor: "pointer", color: strokeFor(p) }}>
                 {lab && (p.ref || p.value) && (

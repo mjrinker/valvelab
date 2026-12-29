@@ -1,10 +1,10 @@
 import type { Part, Schematic } from "./types";
-import { computeNets, pinNames } from "./geometry";
+import { computeNets, pinGroups, pinNames } from "./geometry";
 
 /** Parts that are always the power supply. */
 const SEEDS = new Set<Part["kind"]>(["acin", "pt", "rectifier", "fuse", "choke", "lamp"]);
 /** In-line parts that carry the supply from one node to the next. */
-const SERIES = new Set<Part["kind"]>(["resistor", "choke", "switch", "spdt", "fuse", "diode", "lamp"]);
+const SERIES = new Set<Part["kind"]>(["resistor", "choke", "switch", "spdt", "mswitch", "fuse", "diode", "lamp"]);
 /** Parts that make a node part of the circuit proper (a tube electrode, a control, an output). */
 const CIRCUIT = new Set<Part["kind"]>(["triode", "pentode", "ot", "speaker", "jack", "jacksw", "pot"]);
 /** Never counted as power supply, whatever they touch. */
@@ -16,7 +16,7 @@ function isSupplyPart(p: Part): boolean {
   const text = `${p.ref ?? ""} ${p.value ?? ""} ${p.label ?? ""} ${p.role ?? ""}`;
   if (p.kind === "xfmr") return /^PT|power transformer|\b125P/i.test(text);
   if (p.kind === "block") return /\bAC\b|plug|receptacle|outlet|heater|filament|^HT/i.test(text);
-  if (p.kind === "switch" || p.kind === "spdt") return /standby|power|\bAC\b|mains/i.test(text);
+  if (p.kind === "switch" || p.kind === "spdt" || p.kind === "mswitch") return /standby|power|\bAC\b|mains/i.test(text);
   return false;
 }
 
@@ -69,13 +69,15 @@ export function supplySections(s: Schematic): SupplySections {
     grew = false;
     for (const p of s.parts) {
       if (!SERIES.has(p.kind)) continue;
-      const ns = live(p);
-      if (!ns.some((n) => supply.has(n))) continue;
-      for (const n of ns)
-        if (!supply.has(n) && (filtered.has(n) || seedNets.has(n) || (isLink(n) && ![...(kindsOn.get(n) ?? [])].some((k) => CIRCUIT.has(k))))) {
-          supply.add(n);
-          grew = true;
-        }
+      for (const group of pinGroups(p)) {
+        const ns = group.map((pin) => pinNet(p, pin)!).filter((n) => n && !ground.has(n));
+        if (!ns.some((n) => supply.has(n))) continue;
+        for (const n of ns)
+          if (!supply.has(n) && (filtered.has(n) || seedNets.has(n) || (isLink(n) && ![...(kindsOn.get(n) ?? [])].some((k) => CIRCUIT.has(k))))) {
+            supply.add(n);
+            grew = true;
+          }
+      }
     }
   }
 

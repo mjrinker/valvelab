@@ -68,12 +68,16 @@ for (const kv of flags.get("--knob") ?? []) {
   if (!c) throw new Error(`No pot "${k}"`);
   knobs[c.id] = Number(v);
 }
-const switches: Record<string, boolean> = {};
+const switches: Record<string, boolean | number> = {};
 for (const kv of flags.get("--switch") ?? []) {
   const [k, v] = kv.split("=");
   const p = findPart(k);
   if (!p) throw new Error(`No switch "${k}"`);
-  switches[p.id] = v === "on";
+  // A switch with several positions: its number from 1, or its name
+  const options = probe.controls.find((c) => c.id === p.id)?.options;
+  const at = options ? (/^\d+$/.test(v) ? Number(v) - 1 : options.findIndex((o) => o.toLowerCase() === v.toLowerCase())) : 0;
+  if (options && !options[at]) throw new Error(`"${k}" has no position "${v}". It has: ${options.join(", ")}`);
+  switches[p.id] = options ? at : v === "on";
 }
 const inKey = flags.get("--input")?.[0];
 const input = inKey ? (probe.inputs.find((i) => i.id === inKey || i.label.toLowerCase() === inKey.toLowerCase())?.id ?? findPart(inKey)?.id) : undefined;
