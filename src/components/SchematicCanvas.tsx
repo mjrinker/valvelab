@@ -1,12 +1,11 @@
 "use client";
 
-import { displayRating, displayValue } from "@/lib/schematic/format";
 import { usePrefs } from "@/lib/prefs";
-import { panelLabel } from "@/lib/schematic/panel";
 import { useMemo, type ReactNode } from "react";
 import PanZoomSvg, { type Hit, type PointerMods } from "./PanZoomSvg";
 import type { Part, Schematic } from "@/lib/schematic/types";
 import { linkedParts } from "@/lib/schematic/gangs";
+import { labelText, placeLabels, type Labels } from "@/lib/schematic/labels";
 import { symbolFor } from "@/lib/schematic/symbols";
 import { bounds, pinNames, pinPos, wireCounts, wirePoints, type Pt } from "@/lib/schematic/geometry";
 
@@ -82,7 +81,10 @@ export default function SchematicCanvas({
   className,
 }: Props) {
   const prefs = usePrefs();
-  const box = useMemo(() => bounds(schematic), [schematic]);
+  const labels = useMemo(() => placeLabels(schematic, prefs, { voltages: showVoltages, pinNumbers: showPinNumbers }), [schematic, prefs, showVoltages, showPinNumbers]);
+  const sheet = useMemo(() => bounds(schematic), [schematic]);
+  const keySize = labels.key.length ? keyLayout(labels.key.length, sheet.w) : null;
+  const box = useMemo(() => (keySize ? { ...sheet, h: sheet.h + keySize.h } : sheet), [sheet, keySize?.h]); // eslint-disable-line react-hooks/exhaustive-deps -- its height is all that matters
 
   /* ---------- derived drawing data ---------- */
   const counts = useMemo(() => wireCounts(schematic), [schematic]);
@@ -178,17 +180,18 @@ export default function SchematicCanvas({
         <g style={{ stroke: "var(--sch-bg)" }} strokeWidth={3.5} strokeLinejoin="round" paintOrder="stroke">
           {schematic.parts.map((p) => {
             if (p.kind === "netlabel") return null;
-            const lab = symbolFor(p).label?.(p.rot, p);
+            const lab = labels.at.get(p.id);
+            const t = lab && labelText(p, prefs);
             return (
               <g key={p.id} data-kind="part" data-id={p.id} style={{ cursor: "pointer", color: strokeFor(p) }}>
-                {lab && (p.ref || p.value) && (
-                  <text x={p.x + lab.x} y={p.y + lab.y} textAnchor={lab.anchor} fontSize={11} fill="currentColor">
-                    <tspan fontWeight={700}>{p.ref}</tspan>
-                    <tspan x={p.x + lab.x} dy={12}>{displayValue(p, prefs)}</tspan>
-                    {p.rating && <tspan fontSize={9} style={{ fill: "var(--sch-muted)" }}>{` ${displayRating(p.rating, prefs)}`}</tspan>}
-                    {panelLabel(p) && (
-                      <tspan x={p.x + lab.x} dy={12} fontSize={9.5} fontWeight={700} letterSpacing={0.5}>
-                        {panelLabel(p)!.toUpperCase()}
+                {lab && t && (
+                  <text x={lab.x} y={lab.y} textAnchor={lab.anchor} fontSize={11} fill="currentColor">
+                    <tspan fontWeight={700}>{t.ref}</tspan>
+                    {!lab.short && <tspan x={lab.x} dy={12}>{t.value}</tspan>}
+                    {!lab.short && t.rating && <tspan fontSize={9} style={{ fill: "var(--sch-muted)" }}>{` ${t.rating}`}</tspan>}
+                    {t.panel && (
+                      <tspan x={lab.x} dy={12} fontSize={9.5} fontWeight={700} letterSpacing={0.5}>
+                        {t.panel}
                       </tspan>
                     )}
                   </text>
@@ -220,6 +223,8 @@ export default function SchematicCanvas({
           })}
         </g>
 
+        {keySize && <Key items={labels.key} x={sheet.x + 40} y={sheet.y + sheet.h} columns={keySize.columns} color={(id) => strokeFor(partMap.get(id)!)} />}
+
         {/* editable pin targets */}
         {showPins &&
           schematic.parts.flatMap((p) =>
@@ -244,6 +249,32 @@ export default function SchematicCanvas({
 
         {overlay}
     </PanZoomSvg>
+  );
+}
+
+const KEY = { column: 190, row: 15, head: 22 };
+const keyLayout = (n: number, w: number) => {
+  const columns = Math.max(1, Math.min(n, Math.floor((w - 80) / KEY.column)));
+  return { columns, h: KEY.head + Math.ceil(n / columns) * KEY.row + 25 };
+};
+
+/** Values that had no room next to their parts, below the drawing */
+function Key({ items, x, y, columns, color }: { items: Labels["key"]; x: number; y: number; columns: number; color: (id: string) => string }) {
+  const rows = Math.ceil(items.length / columns);
+  return (
+    <g fontSize={11}>
+      <text x={x} y={y + 8} fontWeight={700} style={{ fill: COLORS.ink }}>
+        Values without room on the drawing
+      </text>
+      {items.map((k, i) => (
+        <g key={k.id} data-kind="part" data-id={k.id} style={{ cursor: "pointer" }}>
+          <text x={x + Math.floor(i / rows) * KEY.column} y={y + KEY.head + 6 + (i % rows) * KEY.row} style={{ fill: color(k.id) }}>
+            <tspan fontWeight={700}>{k.ref}</tspan>
+            {`  ${k.text}`}
+          </text>
+        </g>
+      ))}
+    </g>
   );
 }
 

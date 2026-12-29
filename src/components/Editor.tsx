@@ -17,7 +17,7 @@ import { LightDrawingsToggle } from "./ThemeProvider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { Part, Rotation, Schematic, Wire } from "@/lib/schematic/types";
-import { MAX_POLES, MAX_THROWS, asMultiSwitch, canLink, generalPin, linkParts, linkedName, linkedParts, linksWith, matchPositions, potGangs, switchShape, unlinkPart } from "@/lib/schematic/gangs";
+import { MAX_POLES, MAX_THROWS, asMultiSwitch, canLink, generalPin, linkParts, linkedName, linkedParts, linksWith, matchPositions, potGangs, potValues, switchShape, unlinkPart } from "@/lib/schematic/gangs";
 import { PALETTE, SYMBOLS, placeable, symbolFor, type Placeable } from "@/lib/schematic/symbols";
 import { orthoPath, pinNames, resolvePin, snap, spliceJunction, splitRef, type Pt } from "@/lib/schematic/geometry";
 import { buildBom } from "@/lib/knowledge";
@@ -25,6 +25,8 @@ import { newId, type Design } from "@/lib/designs";
 import { useAuth, useDesignStore } from "./AuthProvider";
 import SchematicCanvas, { type Target } from "./SchematicCanvas";
 import { PartInfo } from "./PartInfo";
+import RatingFields from "./RatingFields";
+import { cleanRatings, newPartRating, ratingFor } from "@/lib/schematic/ratings";
 
 type Tool = { t: "select" } | { t: "hand" } | { t: "wire" } | { t: "place"; kind: Placeable };
 
@@ -323,7 +325,7 @@ export default function Editor({
       rot: 0,
       ref: nextRef(what),
       value: d.value,
-      rating: d.rating,
+      rating: newPartRating({ kind }, doc.ratings, prefs.ratings, d.rating),
       label: d.label,
       ...(d.windings && { windings: structuredClone(d.windings) }),
       ...(d.gangs && { gangs: d.gangs }),
@@ -576,7 +578,7 @@ export default function Editor({
       window.alert("Switch the mods off before saving to the catalog: the catalog holds the stock circuit.");
       return;
     }
-    const { mods: _mods, ...rest } = doc; // eslint-disable-line @typescript-eslint/no-unused-vars -- mods live on the entry
+    const { mods: _mods, ratings: _ratings, ...rest } = doc; // eslint-disable-line @typescript-eslint/no-unused-vars -- mods live on the entry; ratings are for designs
     const schematic = { ...rest, title: catalog.amp.schematic.title };
     if (catalog.amp.layout) {
       const issues = buildLayoutModel(schematic, catalog.amp.layout).issues.filter((i) => i.severity === "error");
@@ -677,7 +679,9 @@ export default function Editor({
     try {
       const s = JSON.parse(await f.text()) as Schematic;
       if (!Array.isArray(s.parts) || !Array.isArray(s.wires)) throw new Error("not a schematic");
-      commit({ ...s, annotations: s.annotations ?? [] });
+      const { ratings, ...rest } = s;
+      const own = cleanRatings(ratings);
+      commit({ ...rest, annotations: s.annotations ?? [], ...(Object.keys(own).length && { ratings: own }) });
       if (s.title) setName(s.title);
       setStatus("Imported ✓");
     } catch {
@@ -793,6 +797,26 @@ export default function Editor({
               </button>
             ))}
             <p className="px-2 pt-1 text-xs text-stone-500">R, C, V… each count from 1. V1a/V1b stay paired. Ctrl+Z undoes.</p>
+          </div>
+        </details>
+        <details className="relative text-sm">
+          <summary className="cursor-pointer select-none rounded-md border border-stone-300 bg-white px-3 py-1.5 font-medium hover:bg-stone-50" title="The ratings new parts get in this design">
+            Ratings
+          </summary>
+          <div className="absolute left-0 z-20 mt-1 w-80 max-w-[calc(100vw-2rem)] space-y-2 rounded-lg border border-stone-200 bg-white p-3 text-sm shadow-lg">
+            <p className="text-xs text-stone-600">
+              What each part added to this design starts with. Parts already here keep theirs. For every design, use <Link href="/settings" className="underline">Preferences</Link>.
+            </p>
+            <RatingFields
+              value={doc.ratings ?? {}}
+              inherited={(kind) => ratingFor(kind, undefined, prefs.ratings)}
+              onChange={(ratings) =>
+                commit((d) => {
+                  const { ratings: _old, ...rest } = d; // eslint-disable-line @typescript-eslint/no-unused-vars -- replaced
+                  return Object.keys(ratings).length ? { ...rest, ratings } : rest;
+                })
+              }
+            />
           </div>
         </details>
         <span className="mx-1 h-6 w-px bg-stone-300" />
@@ -1015,7 +1039,7 @@ function Sections({ part, onChange, onReshape }: { part: Part; onChange: (patch:
       <div className="space-y-2">
         <label className="block">
           <span className={cap}>Sections</span>
-          <select value={gangs} onChange={(e) => onReshape((p) => ({ ...p, gangs: Number(e.target.value) > 1 ? Number(e.target.value) : undefined }))} className="mt-0.5 w-full rounded-md border border-stone-300 bg-white px-2 py-1">
+          <select value={gangs} onChange={(e) => onReshape((p) => ({ ...p, gangs: Number(e.target.value) > 1 ? Number(e.target.value) : undefined, values: Number(e.target.value) > 1 ? p.values?.slice(0, Number(e.target.value) - 1) : undefined }))} className="mt-0.5 w-full rounded-md border border-stone-300 bg-white px-2 py-1">
             <option value={1}>Single</option>
             <option value={2}>Dual (two on one shaft)</option>
             <option value={3}>Triple (three on one shaft)</option>
@@ -1126,6 +1150,28 @@ function PartProps({ part, onChange, onReshape, children }: { part: Part; onChan
           {field("value", "Value")}
           {field("rating", "Rating (wattage / voltage)")}
           {["pot", "switch", "spdt", "mswitch"].includes(part.kind) && <Sections part={part} onChange={onChange} onReshape={onReshape} />}
+          {part.kind === "pot" && potGangs(part) > 1 && (
+            <div className="space-y-1">
+              {potValues(part).slice(1).map((_, i) => (
+                <label key={i} className="flex items-center gap-2">
+                  <span className="w-24 shrink-0 text-xs text-stone-600">{i ? "3rd" : "2nd"} section</span>
+                  <input
+                    key={`${part.id}-values-${i}-${part.values?.[i] ?? ""}`}
+                    defaultValue={part.values?.[i] ?? ""}
+                    placeholder={part.value ? `${part.value} (the same)` : "the same"}
+                    aria-label={`Value of the ${i ? "3rd" : "2nd"} section`}
+                    onBlur={(e) => {
+                      const next = [part.values?.[0] ?? "", part.values?.[1] ?? ""].slice(0, potGangs(part) - 1);
+                      next[i] = e.target.value.trim();
+                      if (next[i] !== (part.values?.[i] ?? "")) onChange({ values: next.some(Boolean) ? next : undefined });
+                    }}
+                    onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                    className="min-w-0 flex-1 rounded-md border border-stone-300 px-2 py-1"
+                  />
+                </label>
+              ))}
+            </div>
+          )}
           {children}
           {field(
               "panel",

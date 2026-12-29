@@ -2,6 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { DEFAULT_DISPLAY, type DisplayPrefs } from "./schematic/format";
+import { cleanRatings, type Ratings } from "./schematic/ratings";
 import { getSupabase } from "./supabase/client";
 
 /** Everything on the Preferences page except the theme (which has its own toggle and storage). */
@@ -12,6 +13,8 @@ export interface Prefs extends DisplayPrefs {
   showPinNumbers: boolean;
   /** Editor: "Renumber" default order */
   renumberOrder: "columns" | "rows";
+  /** Editor: the ratings new parts get, by kind, where they differ from the usual ones */
+  ratings: Ratings;
   /** Order parts come up in review mode */
   reviewOrder: ReviewOrder;
   /** Wiring diagrams: resistors show their colour code, or their value in writing */
@@ -52,6 +55,7 @@ export const LOOK_OPTIONS = {
 export type ReviewOrder = "signal-then-power-back" | "signal-then-power" | "power-then-signal" | "columns" | "rows" | "alpha";
 
 export const DEFAULT_PREFS: Prefs = { ...DEFAULT_DISPLAY, showVoltages: true, showPinNumbers: true, renumberOrder: "columns",
+  ratings: {},
   reviewOrder: "signal-then-power-back",
   resistorMarks: "bands",
   lookResistor: "carbon-comp",
@@ -75,6 +79,7 @@ function clean(x: unknown): Partial<Prefs> {
     ...pick("showVoltages", [true, false]),
     ...pick("showPinNumbers", [true, false]),
     ...pick("renumberOrder", ["columns", "rows"]),
+    ...(o.ratings && typeof o.ratings === "object" ? { ratings: cleanRatings(o.ratings) } : {}),
     ...pick("reviewOrder", ["signal-then-power-back", "signal-then-power", "power-then-signal", "columns", "rows", "alpha"]),
     ...pick("resistorMarks", ["bands", "value"]),
     ...pick("lookResistor", LOOK_OPTIONS.lookResistor.map((o) => o.value)),

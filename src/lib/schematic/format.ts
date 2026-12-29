@@ -1,3 +1,4 @@
+import { potValues } from "./gangs";
 import type { Part } from "./types";
 
 /**
@@ -105,7 +106,12 @@ export function formatResistance(value: string, style: DisplayPrefs["ohms"] = "K
 }
 
 /** A part's value in standard notation (unchanged for kinds it doesn't know). */
-export function displayValue(p: Pick<Part, "kind" | "value">, prefs: DisplayPrefs = DEFAULT_DISPLAY): string | undefined {
+export function displayValue(p: Pick<Part, "kind" | "value"> & Partial<Pick<Part, "gangs" | "values">>, prefs: DisplayPrefs = DEFAULT_DISPLAY): string | undefined {
+  if (p.kind === "pot" && p.values?.length) {
+    // Sections of different values, first to last: "1M audio / 250K linear"
+    const each = potValues(p).map((v) => displayValue({ kind: "pot", value: v }, prefs) ?? "");
+    return new Set(each).size > 1 ? each.join(" / ") : each[0];
+  }
   if (!p.value) return p.value;
   if (CAP_KINDS.has(p.kind)) return formatCapacitance(p.value, p.kind === "ecap", prefs.caps);
   if (RES_KINDS.has(p.kind)) return formatResistance(p.value, prefs.ohms);

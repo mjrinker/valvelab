@@ -3,7 +3,9 @@
 import { setPrefs, usePrefs, type Prefs } from "@/lib/prefs";
 import { displayRating, displayValue } from "@/lib/schematic/format";
 import { useAuth } from "./AuthProvider";
+import { ratingFor } from "@/lib/schematic/ratings";
 import PartLooksPicker from "./PartLooksPicker";
+import RatingFields from "./RatingFields";
 import { useTheme, type ThemePref } from "./ThemeProvider";
 
 const EXAMPLE_CAPS = [".0001", ".022", ".1", "500"];
@@ -154,6 +156,10 @@ export default function PreferencesForm() {
             { value: "rows", label: "Top to bottom, then left to right" },
           ]}
         />
+      </Section>
+
+      <Section title="Default ratings" hint="What each new part in the editor starts with. You can change it on the part, and a design can have its own defaults.">
+        <RatingFields value={prefs.ratings} inherited={(kind) => ratingFor(kind, undefined, {})} onChange={(ratings) => set({ ratings })} className="max-w-md" />
       </Section>
 
       <Section title="Appearance" hint="Kept in this browser.">

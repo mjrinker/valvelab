@@ -1,3 +1,5 @@
+import type { Ratings } from "./ratings";
+
 /**
  * Core schematic data model. Every view in the app (interactive viewer,
  * editor, bill of materials, net highlighting) is derived from this data,
@@ -82,6 +84,8 @@ export interface Part {
   blockPins?: BlockPin[];
   /** kind "pot": sections on one shaft, 1 (default) to 3. Their pins are cw/ccw/w, cw2/ccw2/w2, cw3/ccw3/w3 */
   gangs?: number;
+  /** kind "pot" with several sections: the values of the 2nd and 3rd where they aren't the same as `value` ("" or missing: the same) */
+  values?: string[];
   /** kind "mswitch": poles, and throws on each. Pins: "A" (common), "A1", "A2"…; then "B", "B1"… */
   poles?: number;
   throws?: number;
@@ -126,6 +130,8 @@ export interface Schematic {
   annotations: Annotation[];
   /** Mods carried into a design copied from the catalog, with which are switched on */
   mods?: AppliedMod[];
+  /** Designs: the ratings new parts get here, by kind, where they differ from the person's own */
+  ratings?: Ratings;
 }
 
 /**

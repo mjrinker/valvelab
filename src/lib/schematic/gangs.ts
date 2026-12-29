@@ -70,6 +70,9 @@ export function asMultiSwitch(p: Part): Part {
   return { ...p, kind: "mswitch", poles: 1, throws: p.kind === "switch" ? 1 : 2, ...(p.pinNums && { pinNums: rename(p.pinNums) }), ...(p.voltages && { voltages: rename(p.voltages) }) };
 }
 
+/** The value of each section of a pot, first to last */
+export const potValues = (p: Pick<Part, "gangs" | "value" | "values">): (string | undefined)[] => Array.from({ length: potGangs(p) }, (_, i) => (i ? p.values?.[i - 1] || p.value : p.value));
+
 /* ---------- Linked symbols ---------- */
 
 /** What a part can be linked with: a pot with pots, any switch with any switch. */

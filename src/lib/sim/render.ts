@@ -5,6 +5,7 @@
  * back down, which keeps distortion products from folding back as aliasing.
  */
 import { buildCircuit, type SimCircuit, type SimSettings } from "./netlist";
+import { pentode, tubeModel, type PentodeModel } from "./tubes";
 import { AmpSolver } from "./solver";
 import { loadSolverWasm, solverWasmBytes, type SolverWasm } from "./wasm";
 import { dcStages, type Biquad, type CabFilters } from "./dsp";
@@ -79,6 +80,36 @@ export function prepare(c: SimCircuit, wasm?: SolverWasm | null): { solver: AmpS
   return { solver, supplies: c.supplies.map((sp, i) => ({ name: sp.name, volts: solver.supplyNodeVolts(i), target: sp.target })) };
 }
 
+/** What an output tube can dissipate, in watts */
+const PLATE_WATTS: Record<string, number> = { EL34: 25, "6L6": 25, "6550": 40, "6V6": 13, EL84: 12, "6K6": 8.5, "6F6": 11 };
+
+/** The grid voltage at which a tube idles at 60% of its rated dissipation */
+function idleGrid(model: PentodeModel, name: string, plate: number, screen: number): number {
+  const run = pentode(model);
+  const out = new Float64Array(3);
+  const want = (0.6 * (PLATE_WATTS[name] ?? 14)) / Math.max(50, plate);
+  let [lo, hi] = [-150, 0];
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    run(Float64Array.of(mid, screen, plate), out, null);
+    if (out[0] > want) hi = mid;
+    else lo = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+/** Sets `c`'s bias supplies whose voltage nobody gives, from the idle voltages of `at`. */
+function setIdleBias(c: SimCircuit, at: SimCircuit) {
+  const v = prepare(at).solver.nodeVolts();
+  at.supplies.forEach((sp, i) => {
+    const tubes = (sp.idle ?? []).filter((t) => (v.get(t.grid) ?? 0) < -2);
+    if (!tubes.length || !c.supplies[i]?.idle) return;
+    // No current flows in the grids, so they follow their supply in proportion
+    const ratio = tubes.reduce((sum, t) => sum + idleGrid(t.model, tubeModel("pentode", t.tube).name, v.get(t.plate) ?? 0, v.get(t.screen) ?? 0) / v.get(t.grid)!, 0) / tubes.length;
+    c.supplies[i].volts = Math.max(-250, sp.volts * ratio);
+  });
+}
+
 /** Output level for a small 400 Hz tone, or Infinity if the circuit runs away. */
 function smallSignalGain(c: SimCircuit, wasm: SolverWasm | null): number {
   const { solver } = prepare(c, wasm);
@@ -102,12 +133,17 @@ function smallSignalGain(c: SimCircuit, wasm: SolverWasm | null): number {
 export async function buildPhased(schematic: Schematic, settings: SimSettings): Promise<SimCircuit> {
   const c = await phased(schematic, settings);
   const t = c.transformer;
-  if (!t || t.ownTube === t.tube) return c;
+  if (!t || t.ownTube === t.tube) {
+    // Found with the knobs at their usual places, so a bias control still does something
+    if (c.supplies.some((sp) => sp.idle)) setIdleBias(c, buildCircuit(schematic, { ...settings, knobs: {} }));
+    return c;
+  }
   // The printed B+ is with the original power tubes. Find the supply that gives it with
   // those, then leave the supply alone: with the new ones B+ lands where it lands.
   const tubes = new Set(c.elements.flatMap((e) => (e.t === "pentode" && e.tube === t.tube ? [e.name.slice(1)] : [])));
   const stock = { ...schematic, parts: schematic.parts.map((p) => (p.kind === "pentode" && tubes.has((p.ref || p.id).replace(/[^A-Za-z0-9_]/g, "_")) ? { ...p, value: t.ownTube } : p)) };
   const before = buildCircuit(stock, { ...settings, matchedTransformer: false });
+  if (before.supplies.some((sp) => sp.idle)) setIdleBias(before, buildCircuit(stock, { ...settings, knobs: {}, matchedTransformer: false }));
   prepare(before, await loadSolverWasm()).solver.dispose();
   c.supplies.forEach((sp, i) => {
     sp.volts = before.supplies[i]?.volts ?? sp.volts;

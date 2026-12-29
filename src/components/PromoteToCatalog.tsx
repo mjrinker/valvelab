@@ -63,6 +63,7 @@ export default function PromoteToCatalog({ design }: { design: Design }) {
     if (!f.maker.trim() || !f.family.trim() || !f.name.trim()) return setError("Maker, model and name are required");
     setBusy(true);
     setError(null);
+    const { ratings: _ratings, ...stock } = design.schematic; // eslint-disable-line @typescript-eslint/no-unused-vars -- only for designs
     const entry: AmpEntry = {
       slug,
       name: f.name.trim(),
@@ -92,7 +93,7 @@ export default function PromoteToCatalog({ design }: { design: Design }) {
       biasing: { method: f.bias, summary: "", steps: [], tube: f.powerTubes.trim() },
       mods: [],
       extraBom: [],
-      schematic: { ...design.schematic, title: f.name.trim() },
+      schematic: { ...stock, title: f.name.trim() },
     };
     const { error: err } = await supabase.rpc("admin_create_amp", { p_entry: entry, p_summary: `Added from design "${design.name}"` });
     if (err) {

@@ -1,7 +1,7 @@
 import { computeNets, describePin, pinNames, splitRef, type Net } from "./geometry";
 import { DEFAULT_DISPLAY, displayRating, displayValue, parseFarads, parseOhms, type DisplayPrefs } from "./format";
 import { panelLabel } from "./panel";
-import { generalPin, linkedParts } from "./gangs";
+import { generalPin, linkedParts, potValues } from "./gangs";
 import { symbolFor } from "./symbols";
 import type { Part, PartKind, PinRef, Schematic } from "./types";
 
@@ -103,6 +103,11 @@ const close = (x: number, y: number) => Math.abs(x - y) <= 1e-6 * Math.max(x, y)
 
 /** "1500" and "1.5K" are the same value, and so are ".02" and "0.02µF". */
 export function sameValue(a: Part, b: Part): boolean {
+  if (a.kind === "pot" && b.kind === "pot" && (a.values?.length || b.values?.length)) {
+    const [x, y] = [potValues(a), potValues(b)];
+    const one = (value: string | undefined): Part => ({ ...a, value, values: undefined });
+    return Array.from({ length: Math.max(x.length, y.length) }, (_, i) => sameValue(one(x[i] ?? x[0]), one(y[i] ?? y[0]))).every(Boolean);
+  }
   if (plain(a.value) === plain(b.value)) return true;
   if (!a.value || !b.value) return false;
   if (a.kind === "resistor" || a.kind === "pot") {
