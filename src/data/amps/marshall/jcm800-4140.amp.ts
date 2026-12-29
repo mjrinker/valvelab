@@ -247,8 +247,8 @@ const parts: Part[] = [
   gnd("G22", 2500, 760),
 
   /* ---- Master volume ---- */
-  p("pot", "VR10a", 3100, 230, 90, { ref: "VR10a", value: "1M", panel: "Master Volume", role: "Master volume (log), one half of a tandem pot." }),
-  p("pot", "VR10b", 3100, 500, 90, { mirror: true, ref: "VR10b", value: "1M", panel: "Master Volume", role: "Master volume (log), the other half of the tandem pot." }),
+  p("pot", "VR10a", 3100, 230, 90, { ref: "VR10a", link: "vr10", value: "1M", panel: "Master Volume", role: "Master volume (log), one half of a tandem pot." }),
+  p("pot", "VR10b", 3100, 500, 90, { mirror: true, ref: "VR10b", link: "vr10", value: "1M", panel: "Master Volume", role: "Master volume (log), the other half of the tandem pot." }),
   jn("JMg", 3100, 390),
   gnd("GMg", 3060, 400),
   E("C26", 3190, 390, 0, "10µF", "Second bias filter cap (+ to ground)."),

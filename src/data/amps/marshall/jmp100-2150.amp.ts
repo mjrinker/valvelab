@@ -144,8 +144,8 @@ const parts: Part[] = [
   /* ---- Master volume and output coupling ---- */
   C("C14", 2010, 110, 0, "0.022µF", "400V", "Coupling cap to the master volume."),
   C("C15", 2010, 580, 0, "0.022µF", "400V", "Coupling cap to the master volume."),
-  p("pot", "VR7b", 2090, 200, 90, { ref: "VR7b", value: "1M log", role: "Master volume, one half of a tandem control." }),
-  p("pot", "VR7a", 2090, 650, 90, { ref: "VR7a", value: "1M log", role: "Master volume, the other half of the tandem control." }),
+  p("pot", "VR7b", 2090, 200, 90, { ref: "VR7b", link: "vr7", value: "1M log", role: "Master volume, one half of a tandem control." }),
+  p("pot", "VR7a", 2090, 650, 90, { ref: "VR7a", link: "vr7", value: "1M log", role: "Master volume, the other half of the tandem control." }),
   C("C16", 2180, 200, 0, "0.022µF", "400V", "Coupling cap to the V6/V7 grids."),
   C("C17", 2180, 650, 0, "0.022µF", "400V", "Coupling cap to the V4/V5 grids."),
   R("R24", 2260, 290, 90, "220K", "V6/V7 grid leak, returned to the bias supply. The sheet gives 150K for USA models."),
