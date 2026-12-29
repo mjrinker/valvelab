@@ -62,7 +62,7 @@ Already done (usage tests): Harvard 5F10 and 6G10, Bronco, Musicmaster Bass, Stu
 - Skipped: Tore Vibe 5H15T (`Tore Vibe 5H15T Layout.jpg`), a layout with no schematic.
 - `Classic 50s American` (one folder per kit, one schematic and one layout JPG each; the layouts are for later too, so entries are schematic only). Done: 5A40, 5A80, 5C1, 5C3, 5C3P, 5C5, 5E3, 5E3P, 5E3x2, 5E7, 5E8A, 5F1, 5F2A, 5F6A, 5F8A, 5G15. Folder finished except the layouts.
 - `Classic 60s American` (same arrangement, layouts for later, so entries are schematic only). Done: 6A14, 6A14HP, 6A20, 6A20HP, 6A20x2, 6A40, 6A80, 6G13A, 6G16, 6S100. Folder finished except the layouts.
-- `Classic 60s British` (same arrangement, layouts for later). Done: 6M18TMB (one entry with its head, 6M18TMBH, as a mod), 6M18VIB (likewise with 6M18VIBH), 6M36 (likewise with 6M36H), 6M45, 6M45P, 6M50. Still to do: 6M40, 6M100, 6D30, 6H50, 6O100, 6V30, 8CM100.
+- `Classic 60s British` (same arrangement, layouts for later). Done: 6M18TMB (one entry with its head, 6M18TMBH, as a mod), 6M18VIB (likewise with 6M18VIBH), 6M36 (likewise with 6M36H), 6M45, 6M45P, 6M50, 6M100. Still to do: 6M40, 6D30, 6H50, 6O100, 6V30, 8CM100.
 
 ## Then, in order
 The rest of Weber, then Gibson, then everything else in Amps2–Amps9.
