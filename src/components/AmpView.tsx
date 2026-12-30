@@ -19,7 +19,7 @@ export default function AmpView({ live }: { live: LiveAmp }) {
         <h1 className="text-3xl font-black tracking-tight">{amp.name}</h1>
         <p className="mt-2 max-w-3xl text-stone-600">{amp.summary}</p>
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <KeepAmpOffline live={live} />
+          <KeepAmpOffline slug={live.amp.slug} name={live.amp.name} live={live} />
           {amp.kit && /^https:\/\//.test(amp.kit.url) && (
             <a
               href={amp.kit.url}

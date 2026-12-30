@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { LiveAmp } from "@/data/catalog";
+import { wholeAmp } from "@/app/actions/schematics";
 import { getAmpSummary } from "@/data/catalog-client";
 import type { Design } from "@/lib/designs";
 import { dropAmp, getAmpCopy, offlineSupported, putAmp, removeApp, saveApp, setKeepsAll, useOfflineApp } from "@/lib/offline/app";
@@ -56,8 +57,8 @@ export default function OfflinePanel() {
               ? FAILED
               : !ready
                 ? user
-                  ? "View, edit and listen to designs without a connection. Choose “Keep offline” on the ones you want, or keep them all. Catalog amps have the same button on their pages."
-                  : "View, edit and listen to your designs without a connection. Catalog amps can be kept too: each has a button on its page."
+                  ? "View, edit and listen to designs without a connection. Choose “Keep offline” on the ones you want, or keep them all. Catalog amps have the same button, in the catalog and on their pages."
+                  : "View, edit and listen to your designs without a connection. Catalog amps can be kept too: each has a button, in the catalog and on its page."
                 : user
                   ? "is on. Changes you make offline go to your account when you’re back online."
                   : "is on. All the designs in this browser work without a connection."}
@@ -74,7 +75,7 @@ export default function OfflinePanel() {
                   <Link href={`/amps/${a.slug}`} className="underline">{a.name}</Link>
                 </span>
               ))
-            : "none yet. Use “Keep offline” on an amp’s page."}
+            : "none yet. Use “Keep offline” in the catalog or on an amp’s page."}
         </div>
       )}
       {user ? (
@@ -147,19 +148,18 @@ export function KeepOffline({ design }: { design: Design }) {
   );
 }
 
-/** Keep a catalog amp on this device, signed in or not. */
-export function KeepAmpOffline({ live }: { live: LiveAmp }) {
+/** Keep a catalog amp on this device, signed in or not. In a list, where only its slug is known, it's fetched when wanted. */
+export function KeepAmpOffline({ slug, name, live }: { slug: string; name: string; live?: LiveAmp }) {
   const supported = useSupported();
   const app = useOfflineApp();
   const online = useOnline();
   const [busy, setBusy] = useState(false);
-  const slug = live.amp.slug;
   const kept = app.amps?.[slug];
   const on = kept !== undefined && !!app.build;
 
   // This page is newer than the copy: update it.
   useEffect(() => {
-    if (kept === undefined || kept >= live.revision || !navigator.onLine) return;
+    if (!live || kept === undefined || kept >= live.revision || !navigator.onLine) return;
     putAmp(live).catch(console.error);
   }, [kept, live]);
 
@@ -169,7 +169,9 @@ export function KeepAmpOffline({ live }: { live: LiveAmp }) {
     try {
       if (on) await dropAmp(slug);
       else if (app.build || (await saveApp())) {
-        await putAmp(live);
+        const whole = live ?? (await wholeAmp(slug));
+        if (!whole) throw new Error("No such amp");
+        await putAmp(whole);
         if (!(await getAmpCopy(slug))) throw new Error("The copy wasn't saved");
       } else window.alert(FAILED);
     } catch (e) {
@@ -179,14 +181,15 @@ export function KeepAmpOffline({ live }: { live: LiveAmp }) {
       setBusy(false);
     }
   };
-  return <KeepButton on={on} busy={busy} disabled={!online && !app.build} onClick={toggle} />;
+  return <KeepButton on={on} busy={busy} of={name} disabled={!online && !(on || (live && app.build))} onClick={toggle} />;
 }
 
-function KeepButton({ on, busy, disabled, title, onClick }: { on: boolean; busy: boolean; disabled: boolean; title?: string; onClick: () => void }) {
+function KeepButton({ on, busy, of, disabled, title, onClick }: { on: boolean; busy: boolean; /** What it keeps, where there are many of these */ of?: string; disabled: boolean; title?: string; onClick: () => void }) {
   return (
     <button
       onClick={onClick}
       aria-pressed={on}
+      aria-label={of && `Keep ${of} offline`}
       disabled={busy || disabled}
       title={title ? title : on ? "Kept on this device. Click to stop." : "Keep a copy on this device, to view, edit and listen to without a connection"}
       className={`rounded-md border px-3 py-1 text-sm disabled:opacity-60 ${on ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "border-stone-300"}`}

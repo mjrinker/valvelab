@@ -146,7 +146,7 @@ export function SourcePicker({
     (value.startsWith("amp:") && CATALOG_INDEX.some((x) => `amp:${x.slug}` === value)) ||
     designs.some((d) => `design:${d.id}` === value) ||
     (value.startsWith("file:") && !!files[Number(value.slice(5))]);
-  const problem = bad ?? (state.status === "missing" ? "That schematic wasn't found." : state.status === "offline" ? "That one isn’t kept on this device, so it needs a connection. To have it next time, use “Keep offline” on its page while you’re online." : state.status === "error" ? "Couldn't load that schematic. Please try again." : null);
+  const problem = bad ?? (state.status === "missing" ? "That schematic wasn't found." : state.status === "offline" ? "That one isn’t kept on this device, so it needs a connection. To have it next time, use “Keep offline” in the catalog while you’re online." : state.status === "error" ? "Couldn't load that schematic. Please try again." : null);
   return (
     <div className="min-w-0">
       <div className="mb-1 text-xs font-bold uppercase tracking-wide text-stone-500">{label}</div>

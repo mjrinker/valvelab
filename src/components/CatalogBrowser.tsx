@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { KeepAmpOffline } from "./OfflinePanel";
 import type { AmpSummary } from "@/data/types";
 
 const ORDER = ["Fender", "Marshall", "Vox", "Weber", "Gibson"];
@@ -73,21 +74,25 @@ export default function CatalogBrowser({ amps }: { amps: AmpSummary[] }) {
                   {amps
                     .sort((a, b) => (a.years ?? "").localeCompare(b.years ?? "") || a.name.localeCompare(b.name))
                     .map((a) => (
-                      <Link key={a.slug} href={`/amps/${a.slug}`} className="group rounded-xl border border-stone-200 bg-white p-4 shadow-sm hover:shadow-md hover:border-amber-400 transition">
+                      <div key={a.slug} className="group relative rounded-xl border border-stone-200 bg-white p-4 shadow-sm hover:shadow-md hover:border-amber-400 transition">
                         <div className="flex items-start justify-between gap-2">
-                          <div className="font-bold group-hover:text-amber-700">{a.name}</div>
+                          {/* the link covers the whole card, under the button */}
+                          <Link href={`/amps/${a.slug}`} className="font-bold group-hover:text-amber-700 after:absolute after:inset-0 after:rounded-xl">{a.name}</Link>
                           {a.verification === "needs-review" ? <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Needs review</span> : <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">✓ Verified</span>}
                         </div>
                         <div className="text-xs text-stone-500">
                           {[a.years, a.era].filter(Boolean).join(" · ")}
                         </div>
-                        <div className="mt-2 flex flex-wrap gap-1 text-[11px]">
+                        <div className="mt-2 flex items-end justify-between gap-2">
+                        <div className="flex flex-wrap gap-1 text-[11px]">
                           <span className="rounded bg-stone-100 px-1.5 py-0.5">{a.power}</span>
                           <span className="rounded bg-stone-100 px-1.5 py-0.5">{a.powerTubes}</span>
                           <span className="rounded bg-stone-100 px-1.5 py-0.5">{a.bias} bias</span>
                           {a.hasLayout && <span className="rounded bg-emerald-50 text-emerald-800 px-1.5 py-0.5">wiring layout</span>}
                         </div>
-                      </Link>
+                        <div className="relative z-10 shrink-0"><KeepAmpOffline slug={a.slug} name={a.name} /></div>
+                        </div>
+                      </div>
                     ))}
                 </div>
               </div>

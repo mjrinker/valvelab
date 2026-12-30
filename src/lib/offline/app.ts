@@ -196,7 +196,10 @@ export async function getAmpCopy(slug: string): Promise<LiveAmp | null> {
 export async function refreshAmps() {
   const { amps = {}, ampsChecked = 0 } = read();
   if (!Object.keys(amps).length || !navigator.onLine || Date.now() - ampsChecked < 86_400_000) return;
-  const newer = await newerAmps(amps);
+  const newer: LiveAmp[] = [];
+  // The server looks up to 200 at a time
+  const all = Object.entries(amps);
+  for (let i = 0; i < all.length; i += 100) newer.push(...(await newerAmps(Object.fromEntries(all.slice(i, i + 100)))));
   for (const live of newer) if (read().amps?.[live.amp.slug] !== undefined) await putAmp(live);
   write({ ampsChecked: Date.now() });
 }

@@ -14,6 +14,11 @@ export async function catalogSchematic(slug: string): Promise<CatalogSchematic |
   return { name: live.amp.name, schematic, stockTubes: live.amp.specs.powerTubes, mods: live.amp.mods.filter((m) => m.patch) };
 }
 
+/** A whole catalog entry, to keep offline. */
+export async function wholeAmp(slug: string): Promise<LiveAmp | null> {
+  return SLUG.test(slug) ? getLiveAmp(slug) : null;
+}
+
 /** Of the amps someone keeps offline (slug → revision), the ones that have changed since. */
 export async function newerAmps(have: Record<string, number>): Promise<LiveAmp[]> {
   const slugs = Object.keys(have ?? {}).filter((s) => SLUG.test(s)).slice(0, 200);
