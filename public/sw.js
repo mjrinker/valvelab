@@ -7,6 +7,8 @@ const PAGES = "valvelab-offline-pages";
 const FILES = "valvelab-offline-files";
 const AMPS = "valvelab-offline-amps";
 const SHELL = "/offline";
+/** Safari finds nothing saved from a response with a Vary header unless told to ignore it */
+const ANY = { ignoreVary: true };
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
@@ -44,24 +46,25 @@ async function inShell(url) {
   const from = url.searchParams.get("from");
   if (editor && !from) return true;
   const amp = editor ? `/amps/${from}` : url.pathname;
-  return amp.startsWith("/amps/") && !!(await caches.match(amp, { cacheName: AMPS }));
+  return amp.startsWith("/amps/") && !!(await caches.match(amp, { cacheName: AMPS, ...ANY }));
 }
 
 async function cachedPage(url) {
   const pages = await caches.open(PAGES);
-  return (await pages.match(url.pathname)) ?? (await pages.match(SHELL));
+  return (await pages.match(url.pathname, ANY)) ?? (await pages.match(SHELL, ANY));
 }
 
 async function navigate(request, url) {
+  // Find the saved page before trying the network. It's then ready if that fails, and Safari
+  // shows nothing at all when a page's request fails before this has looked for a saved one.
+  const saved = await cachedPage(url);
+  if (saved && !navigator.onLine) return saved;
   const network = fetch(request);
   listen(network);
   try {
-    const first = await answer(network, (await inShell(url)) ? 3000 : 12000);
-    if (first) return first;
-    return (await cachedPage(url)) ?? (await network);
+    return (await answer(network, saved && (await inShell(url)) ? 3000 : 12000)) ?? saved ?? (await network);
   } catch (e) {
-    const page = await cachedPage(url);
-    if (page) return page;
+    if (saved) return saved;
     throw e;
   }
 }
@@ -71,6 +74,7 @@ async function navigate(request, url) {
  * "Loading…" for ever; when this fails, it loads the page in full instead, as above.
  */
 async function link(request, url) {
+  if (!navigator.onLine) return Response.error();
   const network = fetch(request);
   listen(network);
   return (await answer(network, (await inShell(url)) ? 3000 : 12000)) ?? Response.error();
@@ -89,7 +93,7 @@ self.addEventListener("fetch", (e) => {
     // Named after their contents, so a saved copy is never out of date.
     e.respondWith(
       caches.open(FILES).then(async (c) => {
-        const r = (await c.match(url.pathname)) ?? (await fetch(request));
+        const r = (await c.match(url.pathname, ANY)) ?? (await fetch(request));
         // The simulator's worker reads settings after the "#" in its own address. It takes
         // that address from the response if it has one, without the "#", so pass on a copy that doesn't.
         return request.destination === "worker" && r.ok ? new Response(r.body, { status: r.status, headers: r.headers }) : r;
@@ -98,7 +102,7 @@ self.addEventListener("fetch", (e) => {
   } else if (/\.(js|png|webmanifest|ico)$/.test(url.pathname)) {
     e.respondWith(
       fetch(request).catch(async (err) => {
-        const hit = await (await caches.open(FILES)).match(url.pathname);
+        const hit = await (await caches.open(FILES)).match(url.pathname, ANY);
         if (hit) return hit;
         throw err;
       }),

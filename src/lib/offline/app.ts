@@ -85,6 +85,12 @@ function filesIn(text: string, from: string): string[] {
   return out;
 }
 
+/** Safari finds nothing saved from a response with a Vary header unless told to ignore it */
+const ANY = { ignoreVary: true };
+
+/** A response as we keep it: its contents and type, without headers that only matter to a server */
+const plain = async (r: Response) => new Response(await r.blob(), { headers: { "Content-Type": r.headers.get("Content-Type") ?? "application/octet-stream" } });
+
 async function download() {
   const get = async (path: string, init?: RequestInit) => {
     const r = await fetch(path, init);
@@ -107,20 +113,23 @@ async function download() {
     const batch = next.splice(0, 8);
     const found = await Promise.all(
       batch.map(async (f) => {
-        let r = await files.match(f);
+        let r = await files.match(f, ANY);
         if (!r) {
           r = await get(f);
-          await files.put(f, r.clone());
+          await files.put(f, await plain(r.clone()));
         }
         return /\.(js|css)$/.test(f) ? filesIn(await r.text(), f) : [];
       }),
     );
     want(found.flat());
   }
-  await Promise.all(EXTRAS.map(async (f) => files.put(f, await get(f, { cache: "no-cache" }))));
+  await Promise.all(EXTRAS.map(async (f) => files.put(f, await plain(await get(f, { cache: "no-cache" })))));
   // Everything is here: switch to this version, and drop files only older ones used.
   const cache = await caches.open(PAGE_CACHE);
-  await Promise.all(pages.map(([p, r]) => cache.put(p, r)));
+  await Promise.all(pages.map(async ([p, r]) => cache.put(p, await plain(r))));
+  // Make sure it can be read back: a browser that saves but can't find it again is no use offline.
+  for (const [c, list] of [[cache, PAGES], [files, [...wanted, ...EXTRAS]]] as const)
+    for (const f of list) if (!(await c.match(f, ANY))) throw new Error(`${f} was saved but can't be read back`);
   const keep = new Set([...wanted, ...EXTRAS]);
   for (const r of await files.keys()) if (!keep.has(new URL(r.url).pathname)) await files.delete(r);
 }
@@ -179,7 +188,7 @@ export async function dropAmp(slug: string) {
 /** The copy of a catalog amp on this device, if it was kept. */
 export async function getAmpCopy(slug: string): Promise<LiveAmp | null> {
   if (!("caches" in window)) return null;
-  const r = await caches.match(`/amps/${encodeURIComponent(slug)}`, { cacheName: AMP_CACHE });
+  const r = await caches.match(`/amps/${encodeURIComponent(slug)}`, { cacheName: AMP_CACHE, ...ANY });
   return r ? ((await r.json()) as LiveAmp) : null;
 }
 
