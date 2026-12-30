@@ -168,11 +168,19 @@ export const SYMBOLS: Record<PartKind, SymbolDef> = {
     pins: { P1: [-20, -40], P2: [20, -40], F1: [-10, 40], F2: [10, 40] },
     pinLabels: { P1: "plate 1", P2: "plate 2", F1: "filament", F2: "filament / B+ out" },
     extent: 40,
-    draw: () => (
+    // With a separate cathode, the filament is only a heater under it
+    resolve: (p) => {
+      const { pins, pinLabels, extent } = SYMBOLS.rectifier;
+      return p.cathode
+        ? { name: "Rectifier tube (separate cathode)", pins: { ...pins, K: [-40, 0] }, pinLabels: { P1: "plate 1", P2: "plate 2", K: "cathode / B+ out", F1: "heater", F2: "heater" }, extent }
+        : { pins, pinLabels: pinLabels!, extent };
+    },
+    draw: (p) => (
       <>
         <circle r={27} />
         <path d="M-20,-40 L-20,-14 M-28,-14 L-12,-14 M20,-40 L20,-14 M12,-14 L28,-14" />
-        <path d="M-10,40 L-10,14 L0,4 L10,14 L10,40" />
+        {p.cathode && <path d="M-40,0 L14,0 L14,5" />}
+        <path d={p.cathode ? "M-10,40 L-10,17 L0,8 L10,17 L10,40" : "M-10,40 L-10,14 L0,4 L10,14 L10,40"} />
       </>
     ),
     label: () => ({ x: 34, y: 2, anchor: "start" }),
@@ -659,9 +667,12 @@ export function symbolFor(p: Part): SymbolDef {
  * one. The center-tapped transformers are each a "Transformer (any windings)" with the
  * windings filled in, the same as the catalog's amps use.
  */
-export type Placeable = PartKind | "ot-ct" | "pt-hct" | "pot-2" | "pot-3";
+export type Placeable = PartKind | "ot-ct" | "pt-hct" | "pot-2" | "pot-3" | "ef86" | "el84" | "rectifier-k";
 
 const READY_MADE: Record<Exclude<Placeable, PartKind>, { kind: PartKind; name: string; defaults: Partial<Part> }> = {
+  ef86: { kind: "pentode", name: "Pentode, small-signal (EF86)", defaults: { ref: "V1", value: "EF86" } },
+  el84: { kind: "pentode", name: "Pentode, power (EL84)", defaults: { ref: "V2", value: "EL84" } },
+  "rectifier-k": { kind: "rectifier", name: "Rectifier tube with cathode (EZ81)", defaults: { ref: "V3", value: "EZ81", cathode: true } },
   "pot-2": { kind: "pot", name: "Potentiometer (dual)", defaults: { ref: "VR", value: "1M audio", gangs: 2 } },
   "pot-3": { kind: "pot", name: "Potentiometer (triple)", defaults: { ref: "VR", value: "1M audio", gangs: 3 } },
   "ot-ct": {
@@ -695,7 +706,7 @@ const READY_MADE: Record<Exclude<Placeable, PartKind>, { kind: PartKind; name: s
 
 export function placeable(k: Placeable): { kind: PartKind; name: string; defaults: Partial<Part> } {
   if (k === "mswitch") return { kind: k, name: SYMBOLS[k].name, defaults: { ...SYMBOLS[k].defaults, poles: 2, throws: 2 } };
-  return k === "ot-ct" || k === "pt-hct" || k === "pot-2" || k === "pot-3" ? READY_MADE[k] : { kind: k, name: SYMBOLS[k].name, defaults: SYMBOLS[k].defaults };
+  return k in READY_MADE ? READY_MADE[k as keyof typeof READY_MADE] : { kind: k as PartKind, name: SYMBOLS[k as PartKind].name, defaults: SYMBOLS[k as PartKind].defaults };
 }
 
 export const PALETTE: Placeable[] = [
@@ -708,7 +719,10 @@ export const PALETTE: Placeable[] = [
   "diode",
   "triode",
   "pentode",
+  "ef86",
+  "el84",
   "rectifier",
+  "rectifier-k",
   "ot",
   "ot-ct",
   "pt",

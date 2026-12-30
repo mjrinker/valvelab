@@ -20,6 +20,7 @@ import type { Part, Rotation, Schematic, Wire } from "@/lib/schematic/types";
 import { MAX_POLES, MAX_THROWS, asMultiSwitch, canLink, generalPin, linkParts, linkedName, linkedParts, linksWith, matchPositions, potGangs, potValues, switchShape, unlinkPart } from "@/lib/schematic/gangs";
 import { PALETTE, SYMBOLS, placeable, symbolFor, type Placeable } from "@/lib/schematic/symbols";
 import { orthoPath, pinNames, resolvePin, snap, spliceJunction, splitRef, type Pt } from "@/lib/schematic/geometry";
+import { otherPins, retube, tubePins } from "@/lib/schematic/tube-pins";
 import { buildBom } from "@/lib/knowledge";
 import { newId, type Design } from "@/lib/designs";
 import { useAuth, useDesignStore } from "./AuthProvider";
@@ -46,7 +47,10 @@ export const SHORTCUTS: Record<string, Placeable | "wire"> = {
   V: "triode",
   VT: "triode",
   VP: "pentode",
+  VF: "ef86",
+  VE: "el84",
   VD: "rectifier",
+  VK: "rectifier-k",
   D: "diode",
   J: "jack",
   JS: "jacksw",
@@ -329,6 +333,8 @@ export default function Editor({
       rating: newPartRating({ kind }, doc.ratings, prefs.ratings, d.rating),
       label: d.label,
       ...(d.windings && { windings: structuredClone(d.windings) }),
+      ...(tubePins({ kind, value: d.value }) && { pinNums: { ...tubePins({ kind, value: d.value }) } }),
+      ...(d.cathode && { cathode: true }),
       ...(d.gangs && { gangs: d.gangs }),
       ...(d.poles && { poles: d.poles, throws: d.throws }),
     };
@@ -906,7 +912,7 @@ export default function Editor({
             selectedWire={selectedWire?.id}
             highlightParts={groupSet}
             showPins={tool.t === "wire"}
-            showVoltages={false}
+            showVoltages={prefs.showVoltages}
             overlay={overlay}
             onDown={onDown}
             onMove={onMove}
@@ -1132,6 +1138,69 @@ function Linked({ part, parts, onLink, onUnlink, onSelect }: { part: Part; parts
   );
 }
 
+/** Pin numbers and typical voltages, pin by pin */
+function PinTable({ part, onChange }: { part: Part; onChange: (patch: Partial<Part>) => void }) {
+  const tube = ["triode", "pentode", "rectifier"].includes(part.kind);
+  const label = part.kind === "netlabel";
+  const pins = label ? ["net"] : pinNames(part);
+  const sym = symbolFor(part);
+  const set = (key: "pinNums" | "voltages", pin: string, text: string) => {
+    if (text.trim() === (part[key]?.[pin] ?? "")) return;
+    const next = { ...part[key], [pin]: text.trim() };
+    if (!next[pin]) delete next[pin];
+    onChange({ [key]: Object.keys(next).length ? next : undefined });
+  };
+  const box = (key: "pinNums" | "voltages", pin: string, what: string) => (
+    <input
+      key={`${part.id}-${key}-${pin}-${part[key]?.[pin] ?? ""}`}
+      defaultValue={part[key]?.[pin] ?? ""}
+      aria-label={`${what}, ${sym.pinLabels?.[pin] ?? pin}`}
+      onBlur={(e) => set(key, pin, e.target.value)}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      className="w-full rounded-md border border-stone-300 px-2 py-0.5"
+    />
+  );
+  const any = Object.keys(part.voltages ?? {}).length > 0;
+  const usual = otherPins(part);
+  return (
+    <details key={part.id} open={tube || any || undefined}>
+      <summary className="cursor-pointer text-xs font-bold uppercase tracking-wide text-stone-500">{tube ? "Pins and voltages" : "Voltages"}</summary>
+      <table className="mt-1 w-full text-left">
+        {!label && (
+          <thead className="text-xs text-stone-500">
+            <tr>
+              <th className="font-normal">Connection</th>
+              {tube && <th className="w-16 font-normal">Pin no.</th>}
+              <th className="w-24 font-normal">Voltage</th>
+            </tr>
+          </thead>
+        )}
+        <tbody>
+          {pins.map((pin) => (
+            <tr key={pin}>
+              <td className="pr-2">{label ? "Voltage here" : (sym.pinLabels?.[pin] ?? pin)}</td>
+              {tube && <td className="py-0.5 pr-1.5">{box("pinNums", pin, "Pin number")}</td>}
+              <td className="py-0.5">{box("voltages", pin, "Voltage")}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="mt-1 flex flex-wrap gap-1.5">
+        {usual && (
+          <button onClick={() => onChange({ pinNums: { ...usual } })} className="rounded-md border border-stone-300 px-2 py-0.5 text-xs">
+            Use the {part.value}’s pin numbers
+          </button>
+        )}
+        {any && (
+          <button onClick={() => onChange({ voltages: undefined })} className="rounded-md border border-stone-300 px-2 py-0.5 text-xs">
+            Clear voltages
+          </button>
+        )}
+      </div>
+    </details>
+  );
+}
+
 function PartProps({ part, onChange, onReshape, children }: { part: Part; onChange: (patch: Partial<Part>) => void; onReshape: (make: (p: Part) => Part) => void; children?: React.ReactNode }) {
   const sym = symbolFor(part);
   const field = (key: "ref" | "value" | "rating" | "label" | "panel", label: string, placeholder?: string) => (
@@ -1141,7 +1210,7 @@ function PartProps({ part, onChange, onReshape, children }: { part: Part; onChan
         key={`${part.id}-${key}-${part[key] ?? ""}`}
         defaultValue={part[key] ?? ""}
         placeholder={placeholder}
-        onBlur={(e) => e.target.value !== (part[key] ?? "") && onChange({ [key]: e.target.value })}
+        onBlur={(e) => e.target.value !== (part[key] ?? "") && onChange(key === "value" ? retube(part, e.target.value) : { [key]: e.target.value })}
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
         className="mt-0.5 w-full rounded-md border border-stone-300 px-2 py-1"
       />
@@ -1151,7 +1220,10 @@ function PartProps({ part, onChange, onReshape, children }: { part: Part; onChan
     <div className="space-y-3 text-sm">
       <p className="font-semibold">{sym.name}</p>
       {part.kind === "netlabel" ? (
-        field("label", "Net name")
+        <>
+          {field("label", "Net name")}
+          <PinTable part={part} onChange={onChange} />
+        </>
       ) : ["ground", "junction"].includes(part.kind) ? (
         <p className="text-stone-500">No properties.</p>
       ) : (
@@ -1182,6 +1254,13 @@ function PartProps({ part, onChange, onReshape, children }: { part: Part; onChan
               ))}
             </div>
           )}
+          {part.kind === "rectifier" && (
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={!!part.cathode} onChange={(e) => onReshape((p) => ({ ...p, cathode: e.target.checked || undefined }))} />
+              Separate cathode (EZ80, EZ81, 6X4…)
+            </label>
+          )}
+          <PinTable part={part} onChange={onChange} />
           {children}
           {field(
               "panel",

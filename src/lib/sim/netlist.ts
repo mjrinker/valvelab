@@ -487,7 +487,7 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
       removed.add(p.id);
       // B+ comes off one filament pin; both also go to the 5V winding.
       const others = (net: string) => (pinsOfNet.get(net) ?? []).filter((x) => x.part.id !== p.id && !pts.some((t) => t.part.id === x.part.id)).length;
-      const out = ["F1", "F2"].map((pin) => netOf(p, pin)).sort((a, b) => others(b) - others(a))[0];
+      const out = p.cathode ? netOf(p, "K") : ["F1", "F2"].map((pin) => netOf(p, pin)).sort((a, b) => others(b) - others(a))[0];
       addSupply(out, 1, rs, drop);
     } else if (p.kind === "diode") {
       const a = netOf(p, "a");
