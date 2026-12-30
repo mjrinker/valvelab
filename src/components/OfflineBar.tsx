@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { offlineReady, refreshAmps, refreshApp } from "@/lib/offline/app";
-import { useOnline } from "@/lib/offline/net";
+import { forceOnline, useOnline } from "@/lib/offline/net";
 import { syncAll } from "@/lib/offline/store";
 import { useAuth } from "./AuthProvider";
 
@@ -37,10 +37,15 @@ export default function OfflineBar() {
   if (online) return null;
   return (
     <div role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-center text-sm text-amber-900">
-      You’re offline.{" "}
+      {navigator.onLine ? "Your connection isn’t responding, or is very slow, so you’re working offline." : "You’re offline."}{" "}
       {ready
         ? `Designs and amps you’ve made available offline still work, and design changes are saved on this device${id ? " until they can go to your account" : ""}.`
         : "Pages you haven’t opened yet won’t load until you’re back online."}
+      {navigator.onLine && (
+        <button onClick={forceOnline} title="Keep trying, however slow it is" className="ml-2 rounded-md border border-amber-400 bg-white px-2 py-0.5 font-semibold">
+          I’m online
+        </button>
+      )}
     </div>
   );
 }

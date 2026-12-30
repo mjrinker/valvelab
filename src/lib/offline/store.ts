@@ -2,7 +2,7 @@
 
 import { accountDesignStore as account, newId, type Design, type DesignInput, type DesignStore } from "../designs";
 import { changeCopy, getCopy, listCopies, type Copy } from "./copies";
-import { isNetworkError, online, OfflineError } from "./net";
+import { isNetworkError, isOnline, online, OfflineError } from "./net";
 import { keepsAll, offlineReady } from "./app";
 
 /** Key order doesn't survive the database, so compare without it. */
@@ -69,7 +69,7 @@ export function syncPending(user: string): Promise<void> {
 
 /** Send what's waiting, then bring the copies on this device up to date. */
 export async function syncAll(user: string): Promise<void> {
-  if (!navigator.onLine) return;
+  if (!isOnline()) return;
   await syncPending(user);
   const copies = await listCopies(user);
   if (copies.length || keepsAll()) await storeFor(user).list();
@@ -94,8 +94,13 @@ function make(user: string): DesignStore {
   /** The account's version of each design this tab last saw: what an offline edit starts from */
   const seen = new Map<string, string>();
   const saw = (d: Design) => void seen.set(d.id, d.updatedAt);
+  /** Opened from the copy on this device, not knowing if the account has a newer version: what that copy started from */
+  const unchecked = new Map<string, string | null>();
   return {
     kind: "account",
+    async onDevice() {
+      return (await copiesOf(user)).map(shown).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    },
     async list() {
       let theirs: Design[] | null = null;
       try {
@@ -123,12 +128,16 @@ function make(user: string): DesignStore {
       if (copy?.dirty) return shown(copy);
       try {
         // With a copy to fall back on, there's no need to wait long.
-        const d = await online(() => account.get(id), copy ? 5000 : undefined);
+        const d = await online(() => account.get(id), copy ? 3000 : undefined);
+        unchecked.delete(id);
         if (d) saw(d);
         if (d && copy) await refresh(user, d).catch(console.error);
         return d;
       } catch (e) {
-        if (copy && isNetworkError(e)) return shown(copy);
+        if (copy && isNetworkError(e)) {
+          unchecked.set(id, copy.base);
+          return shown(copy);
+        }
         throw e;
       }
     },
@@ -136,9 +145,9 @@ function make(user: string): DesignStore {
       const copy = await getCopy(user, input.id).catch(() => undefined);
       let saved: Design | null = null;
       // Changes already waiting go through the queue, which checks for edits made elsewhere.
-      if (!copy?.dirty)
+      if (!copy?.dirty && !unchecked.has(input.id))
         try {
-          saved = await online(() => account.save(input), 15000);
+          saved = await online(() => account.save(input), 8000);
         } catch (e) {
           if (!isNetworkError(e)) throw e;
         }
@@ -156,15 +165,15 @@ function make(user: string): DesignStore {
         design,
         keep: c?.keep ?? offlineReady(),
         dirty: true,
-        base: c ? c.base : (seen.get(design.id) ?? null),
+        base: c?.dirty ? c.base : unchecked.has(design.id) ? unchecked.get(design.id)! : c ? c.base : (seen.get(design.id) ?? null),
       }));
-      if (navigator.onLine) void syncPending(user);
+      if (isOnline()) void syncPending(user);
       return { ...design, pending: true };
     },
     async remove(id) {
       const copy = await getCopy(user, id).catch(() => undefined);
       // Never reached the account, so there's nothing to delete there.
-      if (!(copy?.dirty && copy.base === null && !navigator.onLine)) await online(() => account.remove(id));
+      if (!(copy?.dirty && copy.base === null && !isOnline())) await online(() => account.remove(id));
       if (copy) await changeCopy(user, id, () => null);
     },
   };

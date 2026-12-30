@@ -26,6 +26,8 @@ export type DesignInput = Omit<Design, "createdAt" | "updatedAt"> & { createdAt?
 export interface DesignStore {
   kind: "browser" | "account";
   list(): Promise<Design[]>;
+  /** Those kept on this device, at once: something to show while `list` waits for the account */
+  onDevice?(): Promise<Design[]>;
   get(id: string): Promise<Design | undefined>;
   save(d: DesignInput): Promise<Design>;
   remove(id: string): Promise<void>;

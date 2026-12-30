@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { LiveAmp } from "@/data/catalog";
 import { getAmpCopy } from "@/lib/offline/app";
+import { forceOnline } from "@/lib/offline/net";
 import { copyWithMods } from "@/lib/schematic/mods";
 import AmpView from "./AmpView";
 import DesignsPage from "@/app/designs/page";
@@ -47,6 +48,17 @@ export default function OfflineShell() {
       {!["/designs", "/offline"].includes(url.pathname) && (
         <p className="max-w-4xl rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           {url.pathname === "/" ? "The full catalog needs a connection." : slug ? "That amp isn’t kept on this device, so it needs a connection." : "That page needs a connection."} What you’ve kept offline is here:
+          {navigator.onLine && (
+            <button
+              onClick={() => {
+                forceOnline();
+                location.reload();
+              }}
+              className="ml-2 rounded-md border border-amber-400 bg-white px-2 py-0.5 font-semibold"
+            >
+              I’m online: load the page
+            </button>
+          )}
         </p>
       )}
       <DesignsPage />

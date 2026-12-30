@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncPrefs } from "@/lib/prefs";
-import { isNetworkError } from "@/lib/offline/net";
+import { isNetworkError, isOnline } from "@/lib/offline/net";
 import { forgetPresets, syncPresets, waitingPresets } from "@/lib/sim/saved";
 import { clearCopies, storeFor, syncPending } from "@/lib/offline/store";
 import { listCopies } from "@/lib/offline/copies";
@@ -69,7 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     let settled = false;
     // Offline, the check below can take a long time to give up.
-    const giveUp = setTimeout(() => !settled && remembered() && settle(remembered()), navigator.onLine ? 5000 : 0);
+    const giveUp = setTimeout(() => !settled && remembered() && settle(remembered()), isOnline() ? 1500 : 0);
     supabase.auth
       .getUser()
       .then(({ data, error }) => {
@@ -115,7 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     if (user) {
-      if (!navigator.onLine) return window.alert("You’re offline. Connect to the internet to sign out.");
+      if (!isOnline()) return window.alert("You’re offline. Connect to the internet to sign out.");
       await Promise.all([syncPending(user.id).catch(console.error), syncPresets(user.id)]);
       const waiting = (await listCopies(user.id).catch(() => [])).filter((c) => c.dirty);
       const names = [...waiting.map((c) => c.design.name), ...waitingPresets()];

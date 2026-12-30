@@ -7,6 +7,7 @@ import { getAmpSummary } from "@/data/catalog-client";
 import { useAuth, useDesignStore } from "@/components/AuthProvider";
 import OfflinePanel, { KeepOffline } from "@/components/OfflinePanel";
 import { onCopiesChange } from "@/lib/offline/copies";
+import { isOnline, useOnline } from "@/lib/offline/net";
 
 const NEW_FOLDER = "\u0000new";
 
@@ -15,6 +16,8 @@ export default function DesignsPage() {
   const { configured, user, signIn, migrated } = useAuth();
   const [designs, setDesigns] = useState<Design[] | null>(null);
   const [error, setError] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const online = useOnline();
   const [authError, setAuthError] = useState(false);
 
   useEffect(() => {
@@ -25,17 +28,32 @@ export default function DesignsPage() {
   useEffect(() => {
     if (!ready) return;
     let active = true;
+    let done = false;
+    // The account can take a while to answer, or never do: show what's on this device meanwhile.
+    store
+      .onDevice?.()
+      .then((d) => {
+        if (!active || done || !d.length) return;
+        setDesigns((now) => now ?? d);
+        setChecking(true);
+      })
+      .catch(console.error);
     store
       .list()
-      .then((d) => active && (setDesigns(d), setError(false)))
+      // With no connection the list is only what's on this device: don't take away one that's already complete.
+      .then((d) => active && (setDesigns((now) => (now && !isOnline() ? now : d)), setError(false)))
       .catch((e) => {
         console.error(e);
         if (active) setError(true);
+      })
+      .finally(() => {
+        done = true;
+        if (active) setChecking(false);
       });
     return () => {
       active = false;
     };
-  }, [store, ready, migrated]);
+  }, [store, ready, migrated, online]);
 
   // Changes made offline have been sent, or another tab changed something.
   useEffect(() => {
@@ -50,7 +68,7 @@ export default function DesignsPage() {
       setDesigns(await store.list());
     } catch (e) {
       console.error(e);
-      alert(navigator.onLine ? "Couldn't delete that design. Please try again." : "You're offline. Connect to the internet to delete a design from your account.");
+      alert(isOnline() ? "Couldn't delete that design. Please try again." : "You're offline. Connect to the internet to delete a design from your account.");
     }
   };
 
@@ -154,6 +172,7 @@ export default function DesignsPage() {
       </p>
 
       <OfflinePanel />
+      {checking && designs && <p className="text-sm text-stone-500">Showing the designs on this device while your account loads…</p>}
 
       {error ? (
         <p className="text-red-700">Couldn’t load your designs. Check your connection and refresh.</p>
