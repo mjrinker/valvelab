@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { newerAmps } from "@/app/actions/schematics";
 import type { LiveAmp } from "@/data/catalog";
+import { CATALOG_INDEX } from "@/data/catalog-client";
 
 /**
  * The app itself, saved on this device: the pages in PAGES and every script, style,
@@ -15,6 +16,11 @@ const FILE_CACHE = "valvelab-offline-files";
 const AMP_CACHE = "valvelab-offline-amps";
 /** "/offline" stands in for My designs, any one design, and the editor (see OfflineShell). */
 const PAGES = ["/offline", "/compare", "/compare/sound", "/tools/bias", "/safety", "/settings"];
+/**
+ * Pages that "/offline" stands in for. They aren't saved themselves, but their code is: when the
+ * connection drops with the app open, a link can go to one the app has already looked up.
+ */
+const STOOD_FOR = ["/", "/designs", "/designs/any", "/editor", `/amps/${CATALOG_INDEX[0].slug}`];
 const EXTRAS = ["/amp-live-worklet.js", "/logo.png", "/icon-192.png", "/icon-512.png", "/manifest.webmanifest"];
 const BUILD = process.env.NEXT_PUBLIC_BUILD || "local";
 const KEY = "valvelab.offline.v1";
@@ -109,6 +115,7 @@ async function download() {
       }
   };
   for (const [p, r] of pages) want(filesIn(await r.clone().text(), p));
+  await Promise.all(STOOD_FOR.map(async (p) => want(filesIn(await (await get(p, { cache: "no-cache" })).text(), p))));
   while (next.length) {
     const batch = next.splice(0, 8);
     const found = await Promise.all(
