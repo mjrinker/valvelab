@@ -35,6 +35,7 @@ interface Props {
   onDown?: (t: Target, pt: Pt, mods: PointerMods) => boolean;
   onMove?: (pt: Pt) => void;
   onUp?: (pt: Pt) => void;
+  onCancel?: () => void;
   onTap?: (t: Target, pt: Pt, mods: PointerMods) => void;
   cursor?: string;
   className?: string;
@@ -76,6 +77,7 @@ export default function SchematicCanvas({
   onDown,
   onMove,
   onUp,
+  onCancel,
   onTap,
   cursor,
   className,
@@ -114,6 +116,7 @@ export default function SchematicCanvas({
       onDown={onDown && ((h, pt, m) => onDown(toTarget(h), pt, m))}
       onMove={onMove}
       onUp={onUp}
+      onCancel={onCancel}
       onTap={onTap && ((h, pt, m) => onTap(toTarget(h), pt, m))}
     >
         {/* annotations */}

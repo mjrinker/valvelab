@@ -21,6 +21,8 @@ interface Props {
   onDown?: (hit: Hit, pt: Pt, mods: PointerMods) => boolean;
   onMove?: (pt: Pt) => void;
   onUp?: (pt: Pt) => void;
+  /** A second finger landed: the gesture is now a pinch, and `onUp` won't follow */
+  onCancel?: () => void;
   onTap?: (hit: Hit, pt: Pt, mods: PointerMods) => void;
   /** When this point changes and is out of view (or near the edge), glide it to the centre. */
   focus?: Pt | null;
@@ -51,7 +53,7 @@ function resolveHit(el: EventTarget | null): Hit {
 /** Height of a drawing on the page: the same in the viewer and the editors. */
 export const CANVAS_HEIGHT = "h-[60vh] lg:h-[72vh]";
 
-export default function PanZoomSvg({ bounds, children, background, cursor, className, backdrop, onDown, onMove, onUp, onTap, focus, focusWidth, focusKey }: Props) {
+export default function PanZoomSvg({ bounds, children, background, cursor, className, backdrop, onDown, onMove, onUp, onCancel, onTap, focus, focusWidth, focusKey }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [vb, setVb] = useState<Box>(bounds);
   const minW = bounds.w / 12;
@@ -120,7 +122,9 @@ export default function PanZoomSvg({ bounds, children, background, cursor, class
   const gesture = useRef<{
     mode: "none" | "pan" | "item" | "pinch";
     hit: Hit;
+    start?: { x: number; y: number };
     last: { x: number; y: number };
+    /** Farthest it has been from where it began, in screen pixels */
     moved: number;
     pinchDist?: number;
     pinchMid?: { x: number; y: number };
@@ -135,6 +139,7 @@ export default function PanZoomSvg({ bounds, children, background, cursor, class
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     svgRef.current?.setPointerCapture(e.pointerId);
     if (pointers.current.size === 2) {
+      onCancel?.();
       const [a, b] = [...pointers.current.values()];
       gesture.current = {
         ...gesture.current,
@@ -148,7 +153,7 @@ export default function PanZoomSvg({ bounds, children, background, cursor, class
     const hit = resolveHit(e.target);
     const mods = { shift: e.shiftKey, panKey: e.altKey || e.ctrlKey || e.metaKey, pointer: e.pointerType };
     const captured = !middle && (onDown?.(hit, toSvg(e.clientX, e.clientY), mods) ?? false);
-    gesture.current = { mode: captured ? "item" : "pan", hit, last: { x: e.clientX, y: e.clientY }, moved: middle ? 999 : 0, mods };
+    gesture.current = { mode: captured ? "item" : "pan", hit, start: { x: e.clientX, y: e.clientY }, last: { x: e.clientX, y: e.clientY }, moved: middle ? 999 : 0, mods };
   };
 
   const handleMove = (e: React.PointerEvent) => {
@@ -166,7 +171,7 @@ export default function PanZoomSvg({ bounds, children, background, cursor, class
       g.pinchMid = mid;
       return;
     }
-    if (g.mode !== "none") g.moved += Math.hypot(e.clientX - g.last.x, e.clientY - g.last.y);
+    if (g.mode !== "none" && g.start) g.moved = Math.max(g.moved, Math.hypot(e.clientX - g.start.x, e.clientY - g.start.y));
     if (g.mode === "pan") {
       const ctm = svgRef.current?.getScreenCTM();
       if (ctm) {
@@ -174,7 +179,8 @@ export default function PanZoomSvg({ bounds, children, background, cursor, class
         const dy = (e.clientY - g.last.y) / ctm.d;
         setVb((v) => ({ ...v, x: v.x - dx, y: v.y - dy }));
       }
-    } else {
+    } else if (g.mode === "none" || g.mods?.pointer !== "touch" || g.moved >= 6) {
+      // (a finger never rests quite still, so a tap or a hold mustn't drag)
       onMove?.(toSvg(e.clientX, e.clientY));
     }
     g.last = { x: e.clientX, y: e.clientY };
@@ -202,8 +208,9 @@ export default function PanZoomSvg({ bounds, children, background, cursor, class
         viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
         preserveAspectRatio="xMidYMid meet"
         className="w-full h-full select-none"
-        style={{ touchAction: "none", cursor: cursor ?? "grab", background: background ?? "var(--sch-bg)" }}
+        style={{ touchAction: "none", WebkitTouchCallout: "none", cursor: cursor ?? "grab", background: background ?? "var(--sch-bg)" }}
         onPointerDown={handleDown}
+        onContextMenu={(e) => gesture.current.mods?.pointer === "touch" && e.preventDefault()}
         onMouseDown={(e) => e.button === 1 && e.preventDefault()}
         onPointerMove={handleMove}
         onPointerUp={handleUp}

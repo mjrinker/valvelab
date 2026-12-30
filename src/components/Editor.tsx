@@ -30,9 +30,12 @@ import { Menu, MenuItem, MenuTitle, Tool, ToolGroup } from "./EditorToolbar";
 import RatingFields from "./RatingFields";
 import { cleanRatings, newPartRating, ratingFor } from "@/lib/schematic/ratings";
 
-type Tool = { t: "select" } | { t: "hand" } | { t: "wire" } | { t: "place"; kind: Placeable };
+/** "several": drag a box from anywhere, tap parts to add or remove them. Made for touch screens, which have no Shift key. */
+type Tool = { t: "select" } | { t: "several" } | { t: "hand" } | { t: "wire" } | { t: "place"; kind: Placeable };
 
 const SEQ_MS = 650;
+/** How long to hold a finger on a part to start selecting several */
+const HOLD_MS = 450;
 /** Keyboard shortcuts: reference-designator letters → what to place. */
 export const SHORTCUTS: Record<string, Placeable | "wire"> = {
   W: "wire",
@@ -345,8 +348,19 @@ export default function Editor({
   };
 
   /* ---------- canvas events ---------- */
+  const holding = useRef<number | undefined>(undefined);
+  const held = useRef(false); // the press became a hold, so letting go isn't a tap
+  const tapped = useRef(false); // the press was a tap, so its box means nothing
+  useEffect(() => () => clearTimeout(holding.current), []);
   const onDown = (t: Target, pt: Pt, mods: PointerMods) => {
-    if (tool.t !== "select") return false;
+    held.current = false;
+    tapped.current = false;
+    if (tool.t === "several" && !(t.type === "part" && selectedIds().includes(t.id))) {
+      if (mods.panKey) return false;
+      setBox({ a: pt, b: pt, add: true });
+      return true;
+    }
+    if (tool.t !== "select" && tool.t !== "several") return false;
     if (t.type === "part") {
       if (mods.shift) return true; // shift-click toggles in onTap; no drag
       const ids = groupSet.has(t.id) ? group : [t.id];
@@ -361,6 +375,16 @@ export default function Editor({
         ids.length > 1 ? doc.wires.filter((w) => w.via && inside.has(pid(w.a)) && inside.has(pid(w.b))).map((w) => [w.id, w.via!]) : [],
       );
       drag.current = { ids, start: pt, orig, vias, started: false };
+      if (mods.pointer === "touch" && tool.t === "select") {
+        clearTimeout(holding.current);
+        holding.current = window.setTimeout(() => {
+          if (!drag.current || drag.current.started) return;
+          drag.current = null;
+          held.current = true;
+          setTool({ t: "several" });
+          selectIds(ids);
+        }, HOLD_MS);
+      }
       return true;
     }
     // Drag on empty canvas with a mouse draws a selection box (touch still pans).
@@ -403,10 +427,18 @@ export default function Editor({
     dr.started = true;
   };
 
+  /** A second finger came down, so it's a pinch: drop the box or drag the first one began */
+  const onCancel = () => {
+    clearTimeout(holding.current);
+    drag.current = null;
+    setBox(null);
+  };
+
   const onUp = () => {
+    clearTimeout(holding.current);
     drag.current = null;
     if (box) {
-      const moved = Math.abs(box.a.x - box.b.x) + Math.abs(box.a.y - box.b.y) > 4;
+      const moved = !tapped.current && Math.abs(box.a.x - box.b.x) + Math.abs(box.a.y - box.b.y) > 4;
       if (moved) {
         const hit = partsIn(doc, box.a, box.b);
         const base = box.add ? selectedIds() : [];
@@ -423,6 +455,8 @@ export default function Editor({
 
   const onTap = (t: Target, pt: Pt, mods: PointerMods) => {
     if (tool.t === "hand") return; // the hand only pans
+    tapped.current = true;
+    if (held.current) return;
     if (tool.t === "place") {
       // A junction dropped on a wire splits it there, so the junction is really connected.
       if (tool.kind === "junction" && t.type === "wire") {
@@ -453,8 +487,9 @@ export default function Editor({
       }
       return;
     }
-    // select tool
-    if (t.type === "part" && mods.shift) {
+    if (tool.t === "several" && t.type !== "part") return; // an empty tap keeps the selection
+    // select tools
+    if (t.type === "part" && (mods.shift || tool.t === "several")) {
       const cur = selectedIds();
       selectIds(cur.includes(t.id) ? cur.filter((x) => x !== t.id) : [...cur, t.id]);
       return;
@@ -514,6 +549,10 @@ export default function Editor({
         const now = Date.now();
         const keys = now - seq.current.at < SEQ_MS ? seq.current.keys + k : k;
         const hit = SHORTCUTS[keys] ? keys : SHORTCUTS[k] ? k : null;
+        if (!hit && k === "M") {
+          setPending(null);
+          setTool((t) => (t.t === "several" ? { t: "select" } : { t: "several" }));
+        }
         if (!hit) return;
         seq.current = { keys: hit, at: now };
         const action = SHORTCUTS[hit];
@@ -726,7 +765,9 @@ export default function Editor({
         ? `Click the canvas to place: ${placeable(tool.kind).name}`
         : tool.t === "hand"
           ? "Hand: drag to move around the drawing. Press H again (or Esc) to go back to selecting."
-          : "Drag parts to move them, or drag on empty space to select several. Every key is listed under Shortcuts.";
+          : tool.t === "several"
+            ? "Drag a box around parts, or tap them one at a time. Drag a selected part to move them all. Use two fingers to move around the drawing."
+            : "Drag parts to move them, or drag on empty space to select several (on a touch screen, touch and hold a part). Every key is listed under Shortcuts.";
 
   return (
     <div className="flex flex-col gap-3">
@@ -813,7 +854,8 @@ export default function Editor({
                 <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Esc</kbd> select ·{" "}
                 <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Ctrl+Z</kbd> undo ·{" "}
                 <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Ctrl+C</kbd>/<kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">X</kbd>/<kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">V</kbd> copy, cut, paste ·{" "}
-                <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Ctrl+A</kbd> select all
+                <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">Ctrl+A</kbd> select all ·{" "}
+                <kbd className="rounded border border-stone-300 bg-stone-50 px-1 font-mono">M</kbd> select several
               </p>
               <p className="mt-1 text-stone-600">
               Drag on empty space to select a group; Shift adds to it. To pan, use the Hand tool (H), middle-drag, or hold Alt/Ctrl while dragging; the scroll wheel zooms.
@@ -871,6 +913,7 @@ export default function Editor({
           <div role="toolbar" aria-label="Drawing tools" className="flex flex-wrap items-center gap-x-1 gap-y-1 rounded-t-lg border border-b-0 sm:gap-x-2 border-stone-300 bg-white px-2 py-1.5">
             <ToolGroup label="Tool">
               <Tool icon="select" name="Select" keys="Esc" text active={tool.t === "select"} onClick={() => { setTool({ t: "select" }); setPending(null); }} />
+              <Tool icon="several" name="Select several" keys="M" active={tool.t === "several"} onClick={() => { setTool(tool.t === "several" ? { t: "select" } : { t: "several" }); setPending(null); }} />
               <Tool icon="hand" name="Hand" keys="H" text active={tool.t === "hand"} onClick={() => { setTool(tool.t === "hand" ? { t: "select" } : { t: "hand" }); setPending(null); }} />
               <Tool icon="wire" name="Wire" keys="W" text active={tool.t === "wire"} onClick={() => setTool({ t: "wire" })} />
               <select
@@ -905,6 +948,18 @@ export default function Editor({
               <Tool icon="trash" name="Delete" keys="Del" disabled={!sel && !group.length} onClick={deleteSel} />
             </ToolGroup>
           </div>
+          <div className="relative">
+            {(tool.t === "several" || group.length > 1) && (
+              <span className="absolute left-2 top-2 z-10 flex items-center gap-1 rounded-md border border-stone-300 bg-white/90 px-2 text-sm shadow-sm">
+                <span className="whitespace-nowrap text-stone-600">{selectedIds().length} selected</span>
+                <button onClick={selectAll} className="rounded-md px-1.5 py-1 font-medium underline hover:bg-stone-100">
+                  All
+                </button>
+                <button onClick={() => selectIds([])} disabled={!selectedIds().length} className="rounded-md px-1.5 py-1 font-medium underline hover:bg-stone-100 disabled:opacity-30">
+                  None
+                </button>
+              </span>
+            )}
           <SchematicCanvas
             schematic={doc}
             className={`${CANVAS_HEIGHT} rounded-b-lg border border-stone-300 shadow-inner`}
@@ -917,9 +972,11 @@ export default function Editor({
             onDown={onDown}
             onMove={onMove}
             onUp={onUp}
+            onCancel={onCancel}
             onTap={onTap}
             cursor={tool.t === "select" ? "default" : tool.t === "hand" ? "grab" : "crosshair"}
           />
+          </div>
           <p className="mt-1.5 text-xs text-stone-500">{hint}</p>
         </div>
 

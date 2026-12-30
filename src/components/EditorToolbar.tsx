@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 /** Line icons for the editor's tools, on a 20 × 20 grid */
 const ICONS = {
   select: <path d="M5 3l10 7-4.6.9L13 16l-2 .9-2.5-5L5 15z" />,
+  several: <path d="M3.5 6.5v-3h3M9 3.5h2M13.5 3.5h3v3M3.5 9v2M3.5 13.5v3h3M9.5 9l7.5 4.2-3.2.7-1.6 2.9z" />,
   hand: <path d="M6 11V5.5a1.2 1.2 0 012.4 0V9 4.2a1.2 1.2 0 012.4 0V9 5a1.2 1.2 0 012.4 0v5-2.5a1.2 1.2 0 012.3 0V12c0 3-2 5-4.7 5-2.2 0-3.3-.8-4.3-2.4L3.8 11.4a1.2 1.2 0 012-1.3z" />,
   wire: <path d="M5.5 15.5H10v-11h4.5M4 14a1.5 1.5 0 100 3 1.5 1.5 0 000-3zM16 3a1.5 1.5 0 100 3 1.5 1.5 0 000-3z" />,
   undo: <path d="M7.5 4L4 7.5 7.5 11M4 7.5h7.5a4.25 4.25 0 010 8.5H8" />,
