@@ -1,0 +1,397 @@
+/**
+ * Gibson GA-20: transcribed from Gibson's one-page schematic, Amps1/Gibson/GA/GA-20.pdf.
+ * The sheet numbers no parts, so every reference designator is ours.
+ */
+import type { Part, PartKind, Rotation, Schematic, Wire } from "@/lib/schematic/types";
+import type { AmpEntry } from "../../types";
+import { standardBiasing, standardBuildGuide, standardHardware } from "../../guides";
+
+/* ======================= Schematic ======================= */
+
+let wn = 0;
+const p = (kind: PartKind, id: string, x: number, y: number, rot: Rotation, extra: Partial<Part> = {}): Part => ({ id, kind, x, y, rot, ...extra });
+const w = (a: string, b: string, ...via: [number, number][]): Wire => ({ id: `w${++wn}`, a, b, ...(via.length ? { via } : {}) });
+const gnd = (id: string, x: number, y: number, rot: Rotation = 0) => p("ground", id, x, y, rot);
+const jn = (id: string, x: number, y: number) => p("junction", id, x, y, 0);
+const nl = (id: string, x: number, y: number, rot: Rotation, label: string) => p("netlabel", id, x, y, rot, { label });
+/** Any part with a ref, value and role (rating only where the sheet prints one) */
+const c = (kind: PartKind, id: string, x: number, y: number, rot: Rotation, value: string, role: string, extra: Partial<Part> = {}) =>
+  p(kind, id, x, y, rot, { ref: id, value, role, ...extra });
+const flip = { mirror: true }; // with rot 180: upside down; with rot 270 on a pot: wiper left, hot lug on top
+
+const sj7 = { pinNums: { P: "8", G1: "4", G2: "6", K: "5" } };
+const sl7a = { pinNums: { P: "2", G: "1", K: "3" } };
+const sl7b = { pinNums: { P: "5", G: "4", K: "6" } };
+const v6 = { pinNums: { P: "3", G1: "5", G2: "4", K: "8" } };
+
+const parts: Part[] = [
+  /* ---- Channel 1 ---- */
+  c("jacksw", "J1", 60, 160, 0, "Input", "Input of the first channel. Its switch grounds the tip with no plug."),
+  gnd("GJ1s", 120, 140, 180),
+  gnd("GJ1", 90, 200),
+  c("capacitor", "C1", 220, 160, 0, ".05", "Grid coupling cap. With the 10 meg grid leak it lets V1 bias itself by grid current."),
+  jn("JG1", 310, 160),
+  c("resistor", "R1", 310, 220, 90, "10 meg", "V1 grid leak (grid-leak bias: the cathode is grounded)."),
+  gnd("GR1", 310, 260),
+  c("pentode", "V1", 420, 160, 0, "6SJ7", "First channel's pentode gain stage. Suppressor grid (pin 3) tied to the cathode, as drawn.", sj7),
+  gnd("GV1", 420, 210),
+  jn("JP1", 420, 90),
+  c("resistor", "R2", 420, 30, 90, "470K", "V1 plate load."),
+  jn("JD1", 420, -20),
+  nl("ND1", 420, -40, 270, "C"),
+  jn("JS1", 520, 150),
+  c("resistor", "R3", 520, 30, 90, "1 meg", "V1 screen supply resistor."),
+  c("capacitor", "C2", 520, 200, 90, ".05", "V1 screen bypass."),
+  gnd("GC2", 520, 240),
+  c("capacitor", "C3", 600, 90, 0, ".05", "V1 coupling cap to the volume control."),
+  c("pot", "VR1", 720, 150, 270, ".5 meg", "Volume, first channel. The signal comes in on the wiper and leaves by the top lug, so the two volumes interact.", { ...flip, panel: "Volume 1" }),
+  gnd("GVR1", 720, 190),
+
+  /* ---- Channel 2 ---- */
+  c("jacksw", "J2", 60, 500, 0, "Input", "Second channel input, one of three. Its switch grounds the tip with no plug."),
+  gnd("GJ2s", 120, 480, 180),
+  gnd("GJ2", 90, 540),
+  c("resistor", "R4", 180, 500, 0, "100K", "Mixing resistor for J2."),
+  c("jacksw", "J3", 60, 640, 0, "Input", "Second channel input, one of three. Its switch grounds the tip with no plug."),
+  gnd("GJ3s", 120, 620, 180),
+  gnd("GJ3", 90, 680),
+  c("resistor", "R5", 180, 640, 0, "100K", "Mixing resistor for J3."),
+  c("jacksw", "J4", 60, 780, 0, "Input", "Second channel input, one of three. Its switch grounds the tip with no plug."),
+  gnd("GJ4s", 120, 760, 180),
+  gnd("GJ4", 90, 820),
+  c("resistor", "R6", 180, 780, 0, "100K", "Mixing resistor for J4."),
+  jn("JIN", 220, 640),
+  c("capacitor", "C4", 260, 640, 0, ".05", "Grid coupling cap. With the 10 meg grid leak it lets V2 bias itself by grid current."),
+  jn("JG2", 310, 640),
+  c("resistor", "R7", 310, 700, 90, "10 meg", "V2 grid leak (grid-leak bias: the cathode is grounded)."),
+  gnd("GR7", 310, 740),
+  c("pentode", "V2", 420, 640, 0, "6SJ7", "Second channel's pentode gain stage. Suppressor grid (pin 3) tied to the cathode, as drawn.", sj7),
+  gnd("GV2", 420, 690),
+  jn("JP2", 420, 570),
+  c("resistor", "R8", 420, 510, 90, "470K", "V2 plate load."),
+  jn("JD2", 420, 460),
+  nl("ND2", 420, 440, 270, "C"),
+  jn("JS2", 520, 630),
+  c("resistor", "R9", 520, 510, 90, "1 meg", "V2 screen supply resistor."),
+  c("capacitor", "C5", 520, 680, 90, ".05", "V2 screen bypass."),
+  gnd("GC5", 520, 720),
+  c("capacitor", "C6", 600, 570, 0, ".05", "V2 coupling cap to the volume control."),
+  c("pot", "VR2", 720, 630, 270, ".5 meg", "Volume, second channel, wired backwards like the other one.", { ...flip, panel: "Volume 2" }),
+  gnd("GVR2", 720, 670),
+
+  /* ---- Mix and tone ---- */
+  jn("JMX", 800, 90),
+  jn("JTN", 870, 90),
+  c("capacitor", "C7", 870, 200, 90, ".002", "Tone cap."),
+  c("pot", "VR3", 910, 310, 270, ".5 meg", "Tone control: a variable resistor in series with the tone cap to ground. One end lug is unused.", { ...flip, panel: "Tone" }),
+  gnd("GVR3", 910, 350),
+
+  /* ---- Phase inverter ---- */
+  c("triode", "V3a", 1080, 160, 0, "6SL7", "Second gain stage; also drives V4.", sl7a),
+  c("triode", "V3b", 1080, 520, 180, "6SL7", "Phase inverter (paraphase): amplifies a small part of the signal at V4's grid and drives V5 with it, inverted.", { ...flip, ...sl7b }),
+  jn("JK2", 1080, 320),
+  c("resistor", "R10", 1150, 370, 90, "1500", "Cathode resistor shared by both halves of V3, unbypassed."),
+  gnd("GR10", 1150, 410),
+  jn("JP3", 1080, 90),
+  c("resistor", "R11", 1080, 30, 90, "220K", "V3A plate load."),
+  nl("ND3", 1080, -20, 270, "C"),
+  jn("JP4", 1080, 590),
+  c("resistor", "R12", 1080, 650, 90, "220K", "V3B plate load."),
+  nl("ND4", 1080, 700, 90, "C"),
+  c("capacitor", "C8", 1200, 90, 0, ".05", "Coupling cap to V4."),
+  jn("JG3", 1310, 90),
+  c("resistor", "R13", 1310, 160, 90, "220K", "V4 grid leak, and the upper part of the divider that feeds V3B."),
+  jn("JTP", 1310, 230),
+  c("resistor", "R14", 1310, 290, 90, "4700", "Lower part of the divider that feeds V3B: sets how closely V5's drive matches V4's."),
+  jn("JGG", 1310, 360),
+  gnd("GGG", 1350, 360, 270),
+  c("resistor", "R15", 1310, 480, 90, "220K", "V5 grid-leak resistor."),
+  jn("JG4", 1310, 590),
+  c("capacitor", "C9", 1200, 590, 0, ".05", "Coupling cap to V5."),
+
+  /* ---- Power stage ---- */
+  c("pentode", "V4", 1500, 160, 0, "6V6GT", "One of two push-pull power tubes, cathode bias. Lettered so that it could read 6Y6GT on the schematic; the chassis sketch says 6V6GT.", v6),
+  c("pentode", "V5", 1500, 520, 180, "6V6GT", "One of two push-pull power tubes, cathode bias.", { ...flip, ...v6 }),
+  jn("JK3", 1500, 330),
+  jn("JK3b", 1550, 330),
+  nl("NH1", 1460, 330, 180, "HTR CT"),
+  c("resistor", "R16", 1550, 380, 90, "220", "Cathode bias resistor shared by V4 and V5."),
+  gnd("GR16", 1550, 420),
+  c("ecap", "C10", 1630, 380, 90, "20", "Power tube cathode bypass."),
+  gnd("GC10", 1630, 420),
+  jn("JSC", 1730, 290),
+  nl("NB1", 1760, 290, 0, "B"),
+  c("xfmr", "T2", 1950, 340, 0, "Output", "Output transformer. The sheet gives no part number, impedances or lead colors.", { windings: [{ side: "L", pins: ["P1", "CT", "P2"], label: "Primary" }, { side: "R", pins: ["S1", "S2"], label: "Sec." }] }),
+  nl("NA1", 1890, 340, 180, "A"),
+  c("speaker", "SPK", 2110, 350, 0, "Speaker", "Speaker, wired straight to the output transformer. No size or impedance on the sheet, and neither side is grounded."),
+
+  /* ---- Mains and power transformer ---- */
+  c("block", "AC", 80, 1080, 0, "Plug", "Original 2-prong AC cord. Use a 3-prong cord or IEC inlet with earth bonded to the chassis in any build.", { blockPins: [{ name: "L", side: "R", label: "" }, { name: "N", side: "R", label: "" }] }),
+  c("switch", "S1", 260, 1010, 0, "Switch", "Power switch."),
+  c("fuse", "F1", 260, 1150, 0, "Fuse", "In the other side of the line. No rating on the sheet."),
+  c("xfmr", "T1", 520, 1080, 0, "Power", "Power transformer: primary; 5V rectifier winding; HV secondary with grounded center tap; heater winding whose center tap goes to the power tubes' cathodes. A shield between the windings is grounded. The sheet gives no part number or lead colors.", { windings: [{ side: "L", pins: ["P1", "P2"], label: "Primary" }, { side: "L", pins: ["SH"], label: "Shield" }, { side: "R", pins: ["F1", "F2"], label: "5V" }, { side: "R", pins: ["HV1", "HVCT", "HV2"], label: "HV" }, { side: "R", pins: ["H1", "HCT", "H2"], label: "Heaters" }] }),
+  gnd("GSH", 440, 1150),
+  gnd("GCT", 620, 1070, 270),
+  nl("NH2", 620, 1140, 0, "HTR CT"),
+  nl("NHa", 620, 1110, 0, "HTR a"),
+  nl("NHb", 620, 1170, 0, "HTR b"),
+
+  /* ---- Rectifier and filter string ---- */
+  c("rectifier", "V6", 790, 1010, 180, "5Y3GT", "Full-wave rectifier.", { pinNums: { P1: "4", P2: "6", F1: "8", F2: "2" } }),
+  jn("JR", 800, 930),
+  jn("JNA", 930, 930),
+  nl("NAs", 930, 910, 270, "A"),
+  c("ecap", "C11", 930, 980, 90, "20", "Node A filter cap (output transformer)."),
+  gnd("GC11", 930, 1020),
+  c("resistor", "R17", 1020, 930, 0, "10K", "Dropping resistor from node A to node B."),
+  jn("JNB", 1110, 930),
+  nl("NBs", 1110, 910, 270, "B"),
+  c("ecap", "C12", 1110, 980, 90, "10", "Node B filter cap (screens)."),
+  gnd("GC12", 1110, 1020),
+  c("resistor", "R18", 1200, 930, 0, "47K", "Dropping resistor from node B to node C."),
+  jn("JNC", 1290, 930),
+  nl("NCs", 1290, 910, 270, "C"),
+  c("ecap", "C13", 1290, 980, 90, "10", "Node C filter cap (preamp and phase inverter)."),
+  gnd("GC13", 1290, 1020),
+];
+
+wn = 0;
+const wires: Wire[] = [
+  // Channel 1
+  w("J1.SW", "GJ1s.g"),
+  w("J1.S", "GJ1.g"),
+  w("J1.T", "C1.1"),
+  w("C1.2", "JG1.j"),
+  w("JG1.j", "R1.1"),
+  w("R1.2", "GR1.g"),
+  w("JG1.j", "V1.G1"),
+  w("V1.K", "GV1.g"),
+  w("V1.P", "JP1.j"),
+  w("JP1.j", "R2.2"),
+  w("R2.1", "JD1.j"),
+  w("JD1.j", "ND1.n"),
+  w("JD1.j", "R3.1", [520, -20]),
+  w("R3.2", "JS1.j"),
+  w("V1.G2", "JS1.j"),
+  w("JS1.j", "C2.1"),
+  w("C2.2", "GC2.g"),
+  w("JP1.j", "C3.1"),
+  w("C3.2", "VR1.w", [660, 90], [660, 150]),
+  w("VR1.ccw", "GVR1.g"),
+  w("VR1.cw", "JMX.j", [720, 90]),
+  // Channel 2
+  w("J2.SW", "GJ2s.g"),
+  w("J2.S", "GJ2.g"),
+  w("J2.T", "R4.1"),
+  w("J3.SW", "GJ3s.g"),
+  w("J3.S", "GJ3.g"),
+  w("J3.T", "R5.1"),
+  w("J4.SW", "GJ4s.g"),
+  w("J4.S", "GJ4.g"),
+  w("J4.T", "R6.1"),
+  w("R4.2", "JIN.j", [220, 500]),
+  w("R5.2", "JIN.j"),
+  w("R6.2", "JIN.j", [220, 780]),
+  w("JIN.j", "C4.1"),
+  w("C4.2", "JG2.j"),
+  w("JG2.j", "R7.1"),
+  w("R7.2", "GR7.g"),
+  w("JG2.j", "V2.G1"),
+  w("V2.K", "GV2.g"),
+  w("V2.P", "JP2.j"),
+  w("JP2.j", "R8.2"),
+  w("R8.1", "JD2.j"),
+  w("JD2.j", "ND2.n"),
+  w("JD2.j", "R9.1", [520, 460]),
+  w("R9.2", "JS2.j"),
+  w("V2.G2", "JS2.j"),
+  w("JS2.j", "C5.1"),
+  w("C5.2", "GC5.g"),
+  w("JP2.j", "C6.1"),
+  w("C6.2", "VR2.w", [660, 570], [660, 630]),
+  w("VR2.ccw", "GVR2.g"),
+  w("VR2.cw", "JMX.j", [720, 570], [800, 570]),
+  // Mix and tone
+  w("JMX.j", "JTN.j"),
+  w("JTN.j", "C7.1"),
+  w("C7.2", "VR3.w", [870, 310]),
+  w("VR3.ccw", "GVR3.g"),
+  // Phase inverter
+  w("JTN.j", "V3a.G", [980, 90], [980, 160]),
+  w("V3a.K", "JK2.j"),
+  w("JK2.j", "V3b.K"),
+  w("JK2.j", "R10.1", [1150, 320]),
+  w("R10.2", "GR10.g"),
+  w("V3a.P", "JP3.j"),
+  w("JP3.j", "R11.2"),
+  w("R11.1", "ND3.n"),
+  w("V3b.P", "JP4.j"),
+  w("JP4.j", "R12.1"),
+  w("R12.2", "ND4.n"),
+  w("JP3.j", "C8.1"),
+  w("C8.2", "JG3.j"),
+  w("JG3.j", "R13.1"),
+  w("R13.2", "JTP.j"),
+  w("JTP.j", "R14.1"),
+  w("R14.2", "JGG.j"),
+  w("JGG.j", "GGG.g"),
+  w("JGG.j", "R15.1"),
+  w("R15.2", "JG4.j"),
+  w("JP4.j", "C9.1"),
+  w("C9.2", "JG4.j"),
+  w("JTP.j", "V3b.G", [1240, 230], [1240, 440], [980, 440], [980, 520]),
+  // Power stage
+  w("JG3.j", "V4.G1", [1420, 90], [1420, 160]),
+  w("JG4.j", "V5.G1", [1420, 590], [1420, 520]),
+  w("V4.K", "JK3.j"),
+  w("JK3.j", "V5.K"),
+  w("JK3.j", "NH1.n"),
+  w("JK3.j", "JK3b.j"),
+  w("JK3b.j", "R16.1"),
+  w("R16.2", "GR16.g"),
+  w("JK3b.j", "C10.+", [1630, 330]),
+  w("C10.-", "GC10.g"),
+  w("V4.G2", "JSC.j", [1730, 150]),
+  w("V5.G2", "JSC.j", [1730, 530]),
+  w("JSC.j", "NB1.n"),
+  w("V4.P", "T2.P1", [1500, 60], [1840, 60], [1840, 320]),
+  w("V5.P", "T2.P2", [1500, 620], [1840, 620], [1840, 360]),
+  w("NA1.n", "T2.CT"),
+  w("T2.S1", "SPK.+"),
+  w("T2.S2", "SPK.-", [2040, 350], [2040, 370]),
+  // Mains and power transformer
+  w("AC.L", "S1.1", [160, 1070], [160, 1010]),
+  w("AC.N", "F1.1", [160, 1090], [160, 1150]),
+  w("S1.2", "T1.P1", [400, 1010], [400, 1040]),
+  w("F1.2", "T1.P2", [400, 1150], [400, 1060]),
+  w("T1.SH", "GSH.g", [440, 1090]),
+  w("T1.HVCT", "GCT.g"),
+  w("T1.H1", "NHa.n", [590, 1120], [590, 1110]),
+  w("T1.HCT", "NH2.n"),
+  w("T1.H2", "NHb.n", [590, 1160], [590, 1170]),
+  // Rectifier and filter string
+  w("T1.HV1", "V6.P2", [770, 1050]),
+  w("T1.HV2", "V6.P1", [810, 1090]),
+  w("T1.F1", "JR.j", [640, 1000], [640, 930]),
+  w("JR.j", "V6.F1"),
+  w("T1.F2", "V6.F2", [670, 1020], [670, 950], [780, 950]),
+  w("JR.j", "JNA.j"),
+  w("JNA.j", "NAs.n"),
+  w("JNA.j", "C11.+"),
+  w("C11.-", "GC11.g"),
+  w("JNA.j", "R17.1"),
+  w("R17.2", "JNB.j"),
+  w("JNB.j", "NBs.n"),
+  w("JNB.j", "C12.+"),
+  w("C12.-", "GC12.g"),
+  w("JNB.j", "R18.1"),
+  w("R18.2", "JNC.j"),
+  w("JNC.j", "NCs.n"),
+  w("JNC.j", "C13.+"),
+  w("C13.-", "GC13.g"),
+];
+
+const schematic: Schematic = {
+  title: "Gibson GA-20",
+  parts,
+  wires,
+  annotations: [
+    { id: "a1", x: 20, y: 90, width: 120, text: "Channel 1" },
+    { id: "a2", x: 20, y: 430, width: 120, text: "Channel 2" },
+    { id: "a3", x: 1420, y: 900, width: 560, text: "The sheet numbers nothing: every reference designator, the letters A, B and C, the channel numbers and the tube pin numbers are ours. It prints no voltages or cap units (µF)." },
+    { id: "a4", x: 1420, y: 990, width: 560, text: "HTR a and HTR b go to every tube heater except the 5Y3GT: 6SJ7 pins 2 and 7, 6SL7 pins 7 and 8, 6V6GT pins 2 and 7. The winding's center tap sits on the 6V6GT cathodes, which lifts the heaters above ground to cut hum." },
+    { id: "a5", x: 1420, y: 1090, width: 560, text: "Tube placement on the sheet's chassis sketch, left to right: 5Y3GT, 6V6GT, 6V6GT, 6SL7, 6SJ7, 6SJ7." },
+  ],
+};
+
+const entry: AmpEntry = {
+  slug: "gibson-ga-20",
+  name: "GA-20",
+  maker: "Gibson",
+  family: "GA-20",
+  code: "GA-20",
+  years: "early 1950s",
+  era: "Early 50s GA series",
+  summary:
+    "A two-channel octal-tube Gibson combo: two 6SJ7 pentode preamps, a 6SL7 paraphase inverter and two cathode-biased 6V6GTs with a 5Y3GT. One channel has a single input and the other has three, each has its own interactive volume, and they share a tone control. There is no negative feedback.",
+  verification: "needs-review",
+  verificationNote:
+    "Transcribed from Gibson's one-page GA-20 schematic, which is clear except in a few places. Check first: V3's cathode resistor R10 is 1500 as read (its second digit is broken up in the scan). The upper power tube is lettered so that it could be 6Y6GT, but the other one and the chassis sketch say 6V6GT. The sheet names no controls, prints no cap units, voltages, fuse rating or speaker details. The year is an estimate from the tube types.",
+  sources: [{ file: "Amps1/Gibson/GA/GA-20.pdf", pages: "1", contains: ["schematic"] }],
+  specs: {
+    power: "≈ 12–14W (not on the sheet)",
+    preamp: "2 × 6SJ7, 1 × 6SL7",
+    powerTubes: "2 × 6V6GT (push-pull, cathode biased)",
+    rectifier: "5Y3GT",
+    bias: "cathode",
+    controls: "Volume 1, Volume 2, Tone. Power switch",
+    speaker: "One speaker (size and impedance not on the sheet)",
+    difficulty: 2,
+    buildHours: "15–25",
+    approxCost: "$500–800",
+  },
+  buildGuide: standardBuildGuide({
+    rectifier: "tube",
+    rectifierTube: "5Y3GT",
+    bias: "cathode",
+    powerTube: "6V6GT",
+    powerTubeCount: 2,
+    board: "tagstrip",
+    extraSteps: [
+      {
+        title: "Heater center tap goes to the cathodes",
+        body: "The heater winding's center tap connects to the 6V6GT cathodes, not to ground. Don't also ground it: that would short out the bias resistor R16.",
+      },
+      {
+        title: "Interactive volume wiring",
+        body: "Each channel's signal goes into its volume pot's wiper, and the mix is taken from the two hot outer lugs joined together at V3A's grid. Wire it exactly like the drawing.",
+      },
+      {
+        title: "Paraphase inverter",
+        body: "V3B gets its signal from the junction of R13 (220K) and R14 (4700). Measure those two before fitting them: their ratio sets the balance between the power tubes.",
+      },
+    ],
+    finalNotes: "There is no negative feedback loop, and the speaker is wired straight to the output transformer: never run the amp without it.",
+  }),
+  biasing: standardBiasing({
+    method: "cathode",
+    tube: "6V6GT",
+    tubeCount: 2,
+    platePin: "3",
+    cathodePin: "8",
+    cathodeResistor: 220,
+    sharedCathodeResistor: true,
+  }),
+  mods: [
+    {
+      title: "Grounded cord",
+      body: "Fit a 3-prong cord or IEC inlet and bond earth to the chassis. This is a safety upgrade, not a tone mod: do it on every build.",
+    },
+    {
+      title: "Bypass the inverter's cathodes",
+      body: "Add a 25µF / 25V cap across R10 for more gain and an earlier, thicker breakup.",
+      patch: {
+        addParts: [
+          { id: "mod-CK", kind: "ecap", x: 1200, y: 370, rot: 90, ref: "C14", value: "25µF", rating: "25V", role: "Added cathode bypass for V3." },
+          { id: "mod-GCK", kind: "ground", x: 1200, y: 410, rot: 0 },
+        ],
+        addWires: [
+          { id: "mod-w1", a: "R10.1", b: "mod-CK.+" },
+          { id: "mod-w2", a: "mod-CK.-", b: "mod-GCK.g" },
+        ],
+      },
+    },
+  ],
+  extraBom: standardHardware({
+    board: "tagstrip",
+    octal: 6,
+    knobs: 3,
+    extra: [
+      { item: "Input jacks, switched", qty: 4 },
+      { item: "Power switch (SPST)", qty: 1 },
+    ],
+  }),
+  schematic,
+};
+
+export default entry;
