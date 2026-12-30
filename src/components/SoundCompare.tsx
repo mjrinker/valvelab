@@ -81,6 +81,7 @@ export default function SoundCompare() {
   const [runs, setRuns] = useState<Record<number, Run>>({});
   const [active, setActive] = useState(1);
   const workers = useRef(new Set<Worker>());
+  const waiting = useRef(new Set<ReturnType<typeof setTimeout>>());
 
   useEffect(() => {
     // Runs each time the page is shown: it's kept, hidden, when you go elsewhere.
@@ -100,9 +101,12 @@ export default function SoundCompare() {
       return session.clip;
     });
     const all = workers.current;
+    const later = waiting.current;
     return () => {
       all.forEach((w) => w.terminate());
       all.clear();
+      later.forEach(clearTimeout);
+      later.clear();
       setRuns({});
     };
   }, []);
@@ -216,9 +220,12 @@ export default function SoundCompare() {
     setRuns(Object.fromEntries(jobs.map((j) => [j.uid, { pct: 0 }])));
     const next = () => {
       const job = jobs.shift();
-      if (!job) return;
+      if (job) start(job, 6);
+    };
+    const start = (job: (typeof jobs)[number], tries: number) => {
       const w = new Worker(new URL("../lib/sim/sim.worker.ts", import.meta.url), { type: "module" });
       workers.current.add(w);
+      let began = false;
       const end = (run: Run | null) => {
         w.terminate();
         workers.current.delete(w);
@@ -227,6 +234,7 @@ export default function SoundCompare() {
       };
       w.onmessage = (e: MessageEvent<SimMessage>) => {
         const m = e.data;
+        began = true;
         if (m.type === "progress") setRuns((r) => (r[job.uid] ? { ...r, [job.uid]: { pct: m.done / m.total } } : r));
         else if (m.type === "error") end({ error: m.message });
         else if (m.type === "done") {
@@ -235,8 +243,18 @@ export default function SoundCompare() {
           end(null);
         }
       };
-      w.onerror = () => end({ error: "The simulator stopped unexpectedly." });
-      w.postMessage(job.req, [job.req.samples.buffer]);
+      w.onerror = () => {
+        // Offline, Safari can't load the simulator for several amps at the same moment: only the first gets it, so try again.
+        if (began || !tries) return end({ error: "The simulator stopped unexpectedly." });
+        w.terminate();
+        workers.current.delete(w);
+        const again = setTimeout(() => {
+          waiting.current.delete(again);
+          start(job, tries - 1);
+        }, 200 + Math.random() * 600);
+        waiting.current.add(again);
+      };
+      w.postMessage(job.req); // copied, not handed over, in case it has to be sent again
     };
     // Side by side, leaving the computer something to run the page with.
     const atOnce = Math.max(1, Math.min(MAX_AMPS, (navigator.hardwareConcurrency || 2) - 1));
@@ -245,6 +263,8 @@ export default function SoundCompare() {
   const stop = () => {
     workers.current.forEach((w) => w.terminate());
     workers.current.clear();
+    waiting.current.forEach(clearTimeout);
+    waiting.current.clear();
     setRuns({});
   };
 

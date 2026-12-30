@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Schematic, SchematicMod } from "@/lib/schematic/types";
 import { localDesignStore, type Design } from "@/lib/designs";
 import { CATALOG_INDEX, getAmpSummary } from "@/data/catalog-client";
+import { useOfflineApp } from "@/lib/offline/app";
+import { isNetworkError, useOnline } from "@/lib/offline/net";
 import { loadCatalogSchematic } from "@/lib/offline/catalog";
 import { useDesignStore } from "./AuthProvider";
 
@@ -20,7 +22,7 @@ export type Named = {
 };
 /** "design:<id>", "amp:<slug>" or "file:<n>" (files live only in the page) */
 export type SourceKey = string;
-export type Loaded = { status: "none" | "loading" | "missing" | "error" } | ({ status: "ok" } & Named);
+export type Loaded = { status: "none" | "loading" | "missing" | "error" | "offline" } | ({ status: "ok" } & Named);
 
 const NONE: Loaded = { status: "none" };
 const LOADING: Loaded = { status: "loading" };
@@ -36,6 +38,8 @@ export function useSources(keys: SourceKey[], files: Named[]): Loaded[] {
   const from = (key: SourceKey) => (key.startsWith("design:") ? store : null);
   const find = (key: SourceKey) => got.find((g) => g.key === key && g.store === from(key));
 
+  // Whatever needed a connection is asked for again when there is one.
+  const online = useOnline();
   const asked = useRef<{ key: SourceKey; store: unknown }[]>([]);
   useEffect(() => {
     for (const key of new Set(wanted.split("\n"))) {
@@ -56,11 +60,11 @@ export function useSources(keys: SourceKey[], files: Named[]): Loaded[] {
           console.error(e);
           // Try again the next time it's chosen.
           asked.current = asked.current.filter((x) => x.key !== key);
-          return { status: "error" };
+          return { status: isNetworkError(e) ? "offline" : "error" };
         })
         .then((result) => setGot((all) => [...all.filter((g) => g.key !== key), { key, store: by, result }]));
     }
-  }, [wanted, store, ready]);
+  }, [wanted, store, ready, online]);
 
   const fileResults = useMemo(() => files.map((f): Loaded => ({ status: "ok", ...f })), [files]);
   return keys.map((key) => {
@@ -79,9 +83,18 @@ export function useDesignList(): Design[] {
   useEffect(() => {
     if (!ready) return;
     let active = true;
+    let done = false;
+    // What's on this device first: the account can take a while to answer
+    store
+      .onDevice?.()
+      .then((d) => active && !done && setDesigns(d))
+      .catch(console.error);
     store
       .list()
-      .then((d) => active && setDesigns(d))
+      .then((d) => {
+        done = true;
+        if (active) setDesigns(d);
+      })
       .catch((e) => console.error(e));
     return () => {
       active = false;
@@ -109,6 +122,9 @@ export function SourcePicker({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [bad, setBad] = useState<string | null>(null);
+  // Offline, only the catalog amps kept on this device can be chosen
+  const online = useOnline();
+  const kept = useOfflineApp().amps;
   const makers = useMemo(() => {
     const m = new Map<string, typeof CATALOG_INDEX>();
     for (const x of CATALOG_INDEX) m.set(x.maker, [...(m.get(x.maker) ?? []), x]);
@@ -130,7 +146,7 @@ export function SourcePicker({
     (value.startsWith("amp:") && CATALOG_INDEX.some((x) => `amp:${x.slug}` === value)) ||
     designs.some((d) => `design:${d.id}` === value) ||
     (value.startsWith("file:") && !!files[Number(value.slice(5))]);
-  const problem = bad ?? (state.status === "missing" ? "That schematic wasn't found." : state.status === "error" ? "Couldn't load that schematic. Please try again." : null);
+  const problem = bad ?? (state.status === "missing" ? "That schematic wasn't found." : state.status === "offline" ? "That one isn’t kept on this device, so it needs a connection. To have it next time, use “Keep offline” on its page while you’re online." : state.status === "error" ? "Couldn't load that schematic. Please try again." : null);
   return (
     <div className="min-w-0">
       <div className="mb-1 text-xs font-bold uppercase tracking-wide text-stone-500">{label}</div>
@@ -163,7 +179,7 @@ export function SourcePicker({
           {makers.map(([maker, list]) => (
             <optgroup key={maker} label={maker}>
               {list.map((x) => (
-                <option key={x.slug} value={`amp:${x.slug}`}>{x.name}</option>
+                <option key={x.slug} value={`amp:${x.slug}`} disabled={!online && kept?.[x.slug] === undefined}>{x.name}{!online && kept?.[x.slug] !== undefined ? " ✓ offline" : ""}</option>
               ))}
             </optgroup>
           ))}
