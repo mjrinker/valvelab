@@ -69,7 +69,7 @@ function body(p: Part): [number, number, number, number] {
     case "resistor":
       return [-20, -7, 40, 14];
     case "capacitor":
-      return [-6, -12, 12, 24];
+      return p.low ? [-15, -16, 30, 32] : [-6, -12, 12, 24];
     case "ecap":
       return [-9, -13, 18, 26];
     case "diode":

@@ -210,7 +210,7 @@ export default function AmpListen({
           {pots.length > 0 && (
             <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
               {pots.map((p) => (
-                <Knob key={p.id} label={p.label} value={knobs[p.id] ?? 5} onChange={(v) => setKnobs((k) => ({ ...k, [p.id]: v }))} />
+                <Knob key={p.id} label={p.label} farads={p.farads} value={knobs[p.id] ?? 5} onChange={(v) => setKnobs((k) => ({ ...k, [p.id]: v }))} />
               ))}
             </div>
           )}

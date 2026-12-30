@@ -78,6 +78,8 @@ export interface Part {
   pinNums?: Record<string, string>;
   /** Typical DC voltages keyed by symbol pin name (or "net" for labels) */
   voltages?: Record<string, string>;
+  /** kind "capacitor": it's variable, from this value up to `value`, and turns with a knob in the simulator */
+  low?: string;
   /** kind "rectifier": it has a cathode (pin "K") apart from its heater, as an EZ81 does. F1 and F2 are then only the heater */
   cathode?: boolean;
   /** kind "xfmr": windings, primaries usually on the left */

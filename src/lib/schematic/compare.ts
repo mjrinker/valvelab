@@ -108,6 +108,8 @@ export function sameValue(a: Part, b: Part): boolean {
     const one = (value: string | undefined): Part => ({ ...a, value, values: undefined });
     return Array.from({ length: Math.max(x.length, y.length) }, (_, i) => sameValue(one(x[i] ?? x[0]), one(y[i] ?? y[0]))).every(Boolean);
   }
+  if (a.kind === "capacitor" && b.kind === "capacitor" && (a.low || b.low))
+    return !!a.low && !!b.low && sameValue({ ...a, low: undefined }, { ...b, low: undefined }) && sameValue({ ...a, value: a.low, low: undefined }, { ...b, value: b.low, low: undefined });
   if (plain(a.value) === plain(b.value)) return true;
   if (!a.value || !b.value) return false;
   if (a.kind === "resistor" || a.kind === "pot") {

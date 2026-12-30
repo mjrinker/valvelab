@@ -13,7 +13,7 @@
  */
 import { asMultiSwitch, linkedParts, ownPin, potGangs, potPins, potValues, switchPositions, switchShape } from "../schematic/gangs";
 import { computeNets, pinGroups, pinNames, splitRef } from "../schematic/geometry";
-import { parseFarads, parseOhms } from "../schematic/format";
+import { capAt, capRange, parseFarads, parseOhms } from "../schematic/format";
 import { panelLabel } from "../schematic/panel";
 import { tapOhms } from "./taps";
 import type { Part, Schematic } from "../schematic/types";
@@ -48,6 +48,8 @@ export interface SimControl {
   value: number | boolean;
   /** kind "select": its positions */
   options?: string[];
+  /** A variable capacitor: its range in farads */
+  farads?: [number, number];
 }
 
 /** A circuit element between named nodes ("0" is ground). */
@@ -720,7 +722,9 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
       case "capacitor":
       case "ecap": {
         const [a, b] = p.kind === "ecap" ? ["+", "-"] : ["1", "2"];
-        const f = parseFarads(p.value ?? "", p.kind === "ecap");
+        const range = capRange(p);
+        if (range) controls.push({ id: p.id, kind: "pot", label, value: 5, farads: range });
+        const f = range ? capAt(range, settings.knobs?.[p.id] ?? 5) : parseFarads(p.value ?? "", p.kind === "ecap");
         if (!f) warnings.push(`${p.ref ?? p.id}: couldn't read "${p.value ?? ""}", using ${p.kind === "ecap" ? "10µF" : ".01µF"}.`);
         C(name("C", p), pn(p, a), pn(p, b), f ?? (p.kind === "ecap" ? 10e-6 : 1e-8));
         break;

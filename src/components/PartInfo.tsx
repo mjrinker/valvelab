@@ -6,13 +6,13 @@ import { panelLabel } from "@/lib/schematic/panel";
 import type { Part, Schematic } from "@/lib/schematic/types";
 import { linkedName, linkedParts } from "@/lib/schematic/gangs";
 import { symbolFor } from "@/lib/schematic/symbols";
-import { KIND_INFO, supplierLinks, tubeInfo } from "@/lib/knowledge";
+import { KIND_INFO, VARIABLE_CAP, supplierLinks, tubeInfo } from "@/lib/knowledge";
 import { computeNets, describePin, pinNames } from "@/lib/schematic/geometry";
 
 export function PartInfo({ part, schematic }: { part: Part; schematic: Schematic }) {
   const prefs = usePrefs();
   const sym = symbolFor(part);
-  const info = KIND_INFO[part.kind];
+  const info = part.kind === "capacitor" && part.low ? VARIABLE_CAP : KIND_INFO[part.kind];
   const mates = linkedParts(part, schematic.parts);
   const tube = ["triode", "pentode", "rectifier"].includes(part.kind) ? tubeInfo(part.value) : undefined;
   const { nets, netOfPin } = computeNets(schematic);
@@ -28,7 +28,7 @@ export function PartInfo({ part, schematic }: { part: Part; schematic: Schematic
           {part.value && <span className="font-semibold text-amber-700">{displayValue(part, prefs)}</span>}
         </h3>
         {part.rating && <div className="text-stone-500">{displayRating(part.rating, prefs)}</div>}
-        {part.value && displayValue(part, prefs) !== part.value && <div className="text-xs text-stone-500">Printed on the drawing as “{part.value}”</div>}
+        {part.value && !part.low && displayValue(part, prefs) !== part.value && <div className="text-xs text-stone-500">Printed on the drawing as “{part.value}”</div>}
         {panelLabel(part) && <div className="mt-0.5 text-xs font-bold uppercase tracking-wide text-stone-600">Panel: {panelLabel(part)}</div>}
       </div>
 

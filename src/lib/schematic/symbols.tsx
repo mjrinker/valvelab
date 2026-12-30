@@ -66,7 +66,13 @@ export const SYMBOLS: Record<PartKind, SymbolDef> = {
     category: "Passive",
     pins: { "1": [-30, 0], "2": [30, 0] },
     extent: 30,
-    draw: () => <path d="M-30,0 L-4,0 M-4,-10 L-4,10 M4,-10 L4,10 M4,0 L30,0" />,
+    resolve: (p) => ({ ...(p.low && { name: "Variable capacitor" }), pins: SYMBOLS.capacitor.pins, pinLabels: {}, extent: 30 }),
+    draw: (p) => (
+      <>
+        <path d="M-30,0 L-4,0 M-4,-10 L-4,10 M4,-10 L4,10 M4,0 L30,0" />
+        {p.low && <path d="M-12,13 L11,-11 M4.5,-10.5 L11,-11 L10.5,-4.5" strokeWidth={1.4} />}
+      </>
+    ),
     label: twoTermLabel,
     defaults: { ref: "C", value: "0.022µF", rating: "400V" },
   },
@@ -667,9 +673,10 @@ export function symbolFor(p: Part): SymbolDef {
  * one. The center-tapped transformers are each a "Transformer (any windings)" with the
  * windings filled in, the same as the catalog's amps use.
  */
-export type Placeable = PartKind | "ot-ct" | "pt-hct" | "pot-2" | "pot-3" | "ef86" | "el84" | "rectifier-k";
+export type Placeable = PartKind | "ot-ct" | "pt-hct" | "pot-2" | "pot-3" | "varcap" | "ef86" | "el84" | "rectifier-k";
 
 const READY_MADE: Record<Exclude<Placeable, PartKind>, { kind: PartKind; name: string; defaults: Partial<Part> }> = {
+  varcap: { kind: "capacitor", name: "Variable capacitor", defaults: { ref: "C", value: "0.01µF", low: "100pF" } },
   ef86: { kind: "pentode", name: "Pentode, small-signal (EF86)", defaults: { ref: "V1", value: "EF86" } },
   el84: { kind: "pentode", name: "Pentode, power (EL84)", defaults: { ref: "V2", value: "EL84" } },
   "rectifier-k": { kind: "rectifier", name: "Rectifier tube with cathode (EZ81)", defaults: { ref: "V3", value: "EZ81", cathode: true } },
@@ -712,6 +719,7 @@ export function placeable(k: Placeable): { kind: PartKind; name: string; default
 export const PALETTE: Placeable[] = [
   "resistor",
   "capacitor",
+  "varcap",
   "ecap",
   "pot",
   "pot-2",

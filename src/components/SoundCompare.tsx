@@ -472,7 +472,7 @@ function AmpCard({
   const controls = (list: ControlRole[]) => (
     <div className="space-y-2">
       {list.filter((r) => r.control.kind === "pot").map((r) => (
-        <Knob key={r.control.id} label={r.label} mark={mark(r)} value={Number(valueOf(slot, r))} onChange={(v) => onValue(r, v)} />
+        <Knob key={r.control.id} label={r.label} farads={r.control.farads} mark={mark(r)} value={Number(valueOf(slot, r))} onChange={(v) => onValue(r, v)} />
       ))}
       <div className="flex flex-wrap gap-2 text-sm empty:hidden">
         {list.filter((r) => r.control.kind !== "pot").map((r) => r.control.options ? (

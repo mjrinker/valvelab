@@ -20,6 +20,7 @@ import type { Part, Rotation, Schematic, Wire } from "@/lib/schematic/types";
 import { MAX_POLES, MAX_THROWS, asMultiSwitch, canLink, generalPin, linkParts, linkedName, linkedParts, linksWith, matchPositions, potGangs, potValues, switchShape, unlinkPart } from "@/lib/schematic/gangs";
 import { PALETTE, SYMBOLS, placeable, symbolFor, type Placeable } from "@/lib/schematic/symbols";
 import { orthoPath, pinNames, resolvePin, snap, spliceJunction, splitRef, type Pt } from "@/lib/schematic/geometry";
+import { capAt, capRange, formatFarads, parseFarads } from "@/lib/schematic/format";
 import { otherPins, retube, tubePins } from "@/lib/schematic/tube-pins";
 import { buildBom } from "@/lib/knowledge";
 import { newId, type Design } from "@/lib/designs";
@@ -41,6 +42,7 @@ export const SHORTCUTS: Record<string, Placeable | "wire"> = {
   W: "wire",
   R: "resistor",
   C: "capacitor",
+  CV: "varcap",
   CE: "ecap",
   E: "ecap",
   VR: "pot",
@@ -337,6 +339,7 @@ export default function Editor({
       label: d.label,
       ...(d.windings && { windings: structuredClone(d.windings) }),
       ...(tubePins({ kind, value: d.value }) && { pinNums: { ...tubePins({ kind, value: d.value }) } }),
+      ...(d.low && { low: d.low }),
       ...(d.cathode && { cathode: true }),
       ...(d.gangs && { gangs: d.gangs }),
       ...(d.poles && { poles: d.poles, throws: d.throws }),
@@ -1195,6 +1198,17 @@ function Linked({ part, parts, onLink, onUnlink, onSelect }: { part: Part; parts
   );
 }
 
+/** Makes a capacitor variable, ten times either way of its value, or fixed again at the middle of its range */
+function varyCap(p: Part, on: boolean): Part {
+  const write = (f: number) => formatFarads(f, "vintage");
+  if (on) {
+    const f = parseFarads(p.value ?? "", false) ?? 1e-9;
+    return { ...p, low: write(f / 10), value: write(f * 10) };
+  }
+  const range = capRange(p);
+  return { ...p, low: undefined, ...(range && { value: write(capAt(range, 5)) }) };
+}
+
 /** Pin numbers and typical voltages, pin by pin */
 function PinTable({ part, onChange }: { part: Part; onChange: (patch: Partial<Part>) => void }) {
   const tube = ["triode", "pentode", "rectifier"].includes(part.kind);
@@ -1260,7 +1274,7 @@ function PinTable({ part, onChange }: { part: Part; onChange: (patch: Partial<Pa
 
 function PartProps({ part, onChange, onReshape, children }: { part: Part; onChange: (patch: Partial<Part>) => void; onReshape: (make: (p: Part) => Part) => void; children?: React.ReactNode }) {
   const sym = symbolFor(part);
-  const field = (key: "ref" | "value" | "rating" | "label" | "panel", label: string, placeholder?: string) => (
+  const field = (key: "ref" | "low" | "value" | "rating" | "label" | "panel", label: string, placeholder?: string) => (
     <label className="block">
       <span className="text-xs font-bold uppercase tracking-wide text-stone-500">{label}</span>
       <input
@@ -1286,7 +1300,17 @@ function PartProps({ part, onChange, onReshape, children }: { part: Part; onChan
       ) : (
         <>
           {field("ref", "Reference")}
-          {field("value", "Value")}
+          {part.low !== undefined && field("low", "Lowest value")}
+          {field("value", part.low !== undefined ? "Highest value" : "Value")}
+          {part.kind === "capacitor" && (
+            <>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={part.low !== undefined} onChange={(e) => onReshape((p) => varyCap(p, e.target.checked))} />
+                Variable: gives it a knob in the sound simulator
+              </label>
+              {part.low !== undefined && !capRange(part) && <p className="text-xs text-red-700">Give both values, such as 100pF and 0.01µF.</p>}
+            </>
+          )}
           {field("rating", "Rating (wattage / voltage)")}
           {["pot", "switch", "spdt", "mswitch"].includes(part.kind) && <Sections part={part} onChange={onChange} onReshape={onReshape} />}
           {part.kind === "pot" && potGangs(part) > 1 && (

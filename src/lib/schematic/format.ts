@@ -28,7 +28,7 @@ function num(n: number): string {
   return String(Number(n.toPrecision(3)));
 }
 
-function formatFarads(f: number, style: DisplayPrefs["caps"] = "engineering"): string {
+export function formatFarads(f: number, style: DisplayPrefs["caps"] = "engineering"): string {
   // Below 1nF is pF either way (1000pF counts as pF in vintage style too).
   if (f < 1e-9 || (style === "vintage" && f < 1.0001e-9)) return `${num(f * 1e12)}pF`;
   if (f < 1e-6 && style === "engineering") return `${num(f * 1e9)}nF`;
@@ -105,14 +105,25 @@ export function formatResistance(value: string, style: DisplayPrefs["ohms"] = "K
   return formatOhms(n * mult, style) + taper + suffix(m[4]);
 }
 
+/** The range of a variable capacitor in farads, or null for a fixed one (or one that can't be read) */
+export function capRange(p: Pick<Part, "kind"> & Partial<Pick<Part, "value" | "low">>): [number, number] | null {
+  if (p.kind !== "capacitor" || !p.low) return null;
+  const [a, b] = [parseFarads(p.low, false), parseFarads(p.value ?? "", false)];
+  return a && b ? [Math.min(a, b), Math.max(a, b)] : null;
+}
+
+/** What a variable capacitor is set to with its knob at 0–10: each step changes it by the same proportion */
+export const capAt = ([low, high]: [number, number], knob: number) => low * (high / low) ** (Math.min(10, Math.max(0, knob)) / 10);
+
 /** A part's value in standard notation (unchanged for kinds it doesn't know). */
-export function displayValue(p: Pick<Part, "kind" | "value"> & Partial<Pick<Part, "gangs" | "values">>, prefs: DisplayPrefs = DEFAULT_DISPLAY): string | undefined {
+export function displayValue(p: Pick<Part, "kind" | "value"> & Partial<Pick<Part, "gangs" | "values" | "low">>, prefs: DisplayPrefs = DEFAULT_DISPLAY): string | undefined {
   if (p.kind === "pot" && p.values?.length) {
     // Sections of different values, first to last: "1M audio / 250K linear"
     const each = potValues(p).map((v) => displayValue({ kind: "pot", value: v }, prefs) ?? "");
     return new Set(each).size > 1 ? each.join(" / ") : each[0];
   }
   if (!p.value) return p.value;
+  if (p.kind === "capacitor" && p.low) return [p.low, p.value].map((v) => formatCapacitance(v, false, prefs.caps)).join("–");
   if (CAP_KINDS.has(p.kind)) return formatCapacitance(p.value, p.kind === "ecap", prefs.caps);
   if (RES_KINDS.has(p.kind)) return formatResistance(p.value, prefs.ohms);
   return p.value;

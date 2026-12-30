@@ -10,6 +10,12 @@ export interface KindInfo {
   danger?: string;
 }
 
+export const VARIABLE_CAP: KindInfo = {
+  what: "A capacitor you can adjust. In the sound simulator it has a knob, so you can hear what different values do and then fit a fixed one.",
+  buying: "Real variable capacitors stop at about 500pF, and most aren't made for tube plate voltages. To try values in an amp, use fixed 600V caps on a rotary switch, or solder in one at a time. Once you've chosen, order that value as a film or silver mica cap.",
+  danger: "On a tube's plate its frame and shaft can be at full B+ voltage.",
+};
+
 export const KIND_INFO: Partial<Record<PartKind, KindInfo>> = {
   resistor: {
     what: "Resistors set operating voltages and currents: plate loads set a gain stage's gain, cathode resistors set bias, grid-leak resistors give the grid a DC path to ground, and dropping resistors split the power supply into stages.",
