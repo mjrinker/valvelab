@@ -2,13 +2,19 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useOfflineApp } from "@/lib/offline/app";
+import { useOnline } from "@/lib/offline/net";
 import { KeepAmpOffline } from "./OfflinePanel";
 import type { AmpSummary } from "@/data/types";
 
 const ORDER = ["Fender", "Marshall", "Vox", "Weber", "Gibson"];
 const rank = (m: string) => (ORDER.includes(m) ? ORDER.indexOf(m) : ORDER.length);
 
-export default function CatalogBrowser({ amps }: { amps: AmpSummary[] }) {
+/** The catalog. Without a connection, only the amps kept on this device. */
+export default function CatalogBrowser({ amps: all, saved = false }: { amps: AmpSummary[]; /** This page came from the device, as the site couldn't be reached */ saved?: boolean }) {
+  const online = useOnline() && !saved;
+  const kept = useOfflineApp().amps;
+  const amps = useMemo(() => (online ? all : all.filter((a) => kept?.[a.slug] !== undefined)), [all, online, kept]);
   const [q, setQ] = useState("");
   const [maker, setMaker] = useState<string>("All");
 
@@ -59,7 +65,12 @@ export default function CatalogBrowser({ amps }: { amps: AmpSummary[] }) {
         <span className="text-sm text-stone-500">{total} circuit{total === 1 ? "" : "s"}</span>
       </div>
 
-      {groups.length === 0 && <p className="text-stone-500">No circuits match that search.</p>}
+      {!online && amps.length > 0 && <p className="text-sm text-stone-500">Only the amps kept on this device are shown while you’re offline.</p>}
+      {groups.length === 0 && (
+        <p className="text-stone-500">
+          {!online && !amps.length ? "No catalog amps are kept on this device. When you’re online, use “Keep offline” on the ones you want." : "No circuits match that search."}
+        </p>
+      )}
 
       {groups.map((g) => (
         <section key={g.maker}>

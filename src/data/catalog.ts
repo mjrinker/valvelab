@@ -1,6 +1,7 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
 import { AMPS } from "./registry";
+import { summarize } from "./summarize";
 import type { AmpEntry, AmpSummary } from "./types";
 import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigured } from "@/lib/supabase/config";
 
@@ -21,25 +22,6 @@ export interface LiveAmp {
 
 /** Plain client without cookies: catalog reads are public and must be cacheable. */
 const db = () => (supabaseConfigured ? createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } }) : null);
-
-export function summarize(a: AmpEntry): AmpSummary {
-  return {
-    slug: a.slug,
-    name: a.name,
-    maker: a.maker,
-    family: a.family,
-    code: a.code,
-    years: a.years,
-    era: a.era,
-    summary: a.summary,
-    power: a.specs.power,
-    powerTubes: a.specs.powerTubes,
-    bias: a.specs.bias,
-    difficulty: a.specs.difficulty,
-    verification: a.verification === "verified" ? "verified" : "needs-review",
-    hasLayout: Boolean(a.layout),
-  };
-}
 
 const bundled = () => AMPS.map(summarize);
 

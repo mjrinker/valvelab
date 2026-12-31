@@ -1,10 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import type { LiveAmp } from "@/data/catalog";
 import { wholeAmp } from "@/app/actions/schematics";
-import { getAmpSummary } from "@/data/catalog-client";
 import type { Design } from "@/lib/designs";
 import { dropAmp, getAmpCopy, offlineSupported, putAmp, removeApp, saveApp, setKeepsAll, useOfflineApp } from "@/lib/offline/app";
 import { getCopy, onCopiesChange } from "@/lib/offline/copies";
@@ -31,7 +29,6 @@ export default function OfflinePanel() {
   if (!supported || loading) return null;
   const ready = !!app.build;
   const saving = app.status === "saving";
-  const amps = Object.keys(app.amps ?? {}).map((slug) => ({ slug, name: getAmpSummary(slug)?.name ?? slug })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 
   const all = async (on: boolean) => {
     if (!user) return;
@@ -65,19 +62,6 @@ export default function OfflinePanel() {
         </span>
         {ready && <span className="block text-xs text-stone-500">On an iPhone or iPad, add ValveLab to your Home Screen and turn this on there: Safari clears saved sites you haven’t opened for a while.</span>}
       </div>
-      {ready && (
-        <div className="order-last basis-full text-stone-600">
-          <strong className="text-stone-900">Catalog amps kept offline:</strong>{" "}
-          {amps.length
-            ? amps.map((a, i) => (
-                <span key={a.slug}>
-                  {i > 0 && ", "}
-                  <Link href={`/amps/${a.slug}`} className="underline">{a.name}</Link>
-                </span>
-              ))
-            : "none yet. Use “Keep offline” in the catalog or on an amp’s page."}
-        </div>
-      )}
       {user ? (
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={!!app.all} disabled={saving || (!online && !app.all)} onChange={(e) => all(e.target.checked)} />
@@ -167,7 +151,10 @@ export function KeepAmpOffline({ slug, name, live }: { slug: string; name: strin
   const toggle = async () => {
     setBusy(true);
     try {
-      if (on) await dropAmp(slug);
+      if (on) {
+        if (!online && !window.confirm(`Stop keeping the ${name} on this device? You’ll need a connection to get it back.`)) return;
+        await dropAmp(slug);
+      }
       else if (app.build || (await saveApp())) {
         const whole = live ?? (await wholeAmp(slug));
         if (!whole) throw new Error("No such amp");
