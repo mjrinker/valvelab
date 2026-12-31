@@ -18,12 +18,12 @@ const c = (kind: PartKind, id: string, x: number, y: number, rot: Rotation, valu
 
 const parts: Part[] = [
   /* ---- Normal channel ---- */
-  c("jacksw", "J1", 70, 200, 0, "Normal 1", "Normal channel input 1. With no plug, its switch joins it to input 2."),
-  c("jacksw", "J2", 70, 360, 0, "Normal 2", "Normal channel input 2. Its switch grounds the tip with no plug."),
+  c("jacksw", "J1", 70, 200, 0, "Normal 1", "Normal channel input 1. With no plug, its switch joins it to the contact on J2."),
+  c("jack", "J2", 70, 360, 0, "Normal 2", "Normal channel input 2."),
+  c("switch", "J2S", 160, 270, 90, "On J2", "Separate switch contact on J2: closed with no plug, open with one. In series with J1's switch, it grounds input 1 only when both jacks are empty.", { panel: "" }),
   gnd("GJ1", 100, 240),
-  gnd("GJ2s", 120, 340, 270),
+  gnd("GJ2s", 160, 320),
   gnd("GJ2", 100, 400),
-  jn("JJ2", 160, 360),
   jn("JM1", 320, 200),
   jn("JG1", 450, 200),
   gnd("GR3", 450, 340),
@@ -115,12 +115,12 @@ const parts: Part[] = [
   c("speaker", "O1", 3190, 280, 0, "12\", 8Ω", "Speaker, on a plug."),
 
   /* ---- Reverb channel ---- */
-  c("jacksw", "J3", 70, 720, 0, "Reverb 1", "Reverb channel input 1. With no plug, its switch joins it to input 2."),
-  c("jacksw", "J4", 70, 880, 0, "Reverb 2", "Reverb channel input 2. Its switch grounds the tip with no plug."),
+  c("jacksw", "J3", 70, 720, 0, "Reverb 1", "Reverb channel input 1. With no plug, its switch joins it to the contact on J4."),
+  c("jack", "J4", 70, 880, 0, "Reverb 2", "Reverb channel input 2."),
+  c("switch", "J4S", 160, 790, 90, "On J4", "Separate switch contact on J4: closed with no plug, open with one. In series with J3's switch, it grounds input 1 only when both jacks are empty.", { panel: "" }),
   gnd("GJ3", 100, 760),
-  gnd("GJ4s", 120, 860, 270),
+  gnd("GJ4s", 160, 840),
   gnd("GJ4", 100, 920),
-  jn("JJ4", 160, 880),
   jn("JM2", 320, 720),
   jn("JG2", 450, 720),
   gnd("GR22", 450, 860),
@@ -340,9 +340,8 @@ const wires: Wire[] = [
   // Normal channel
   ...run("J1.T", "R1", "JM1", "C1", "JG1", "V1b.G"),
   ...run("J1.S", "GJ1"),
-  ...run("J1.SW", [160, 180], "JJ2"),
-  ...run("J2.T", "JJ2", "R2", [320, 360], "JM1"),
-  ...run("J2.SW", "GJ2s"),
+  ...run("J1.SW", [160, 180], "J2S", "GJ2s"),
+  ...run("J2.T", "R2", [320, 360], "JM1"),
   ...run("J2.S", "GJ2"),
   ...run("JG1", "R3", "GR3"),
   ...run("V1b.K", "JK1", "R4", "GR4"),
@@ -390,9 +389,8 @@ const wires: Wire[] = [
   // Reverb channel
   ...run("J3.T", "R20", "JM2", "C14", "JG2", "V1a.G"),
   ...run("J3.S", "GJ3"),
-  ...run("J3.SW", [160, 700], "JJ4"),
-  ...run("J4.T", "JJ4", "R21", [320, 880], "JM2"),
-  ...run("J4.SW", "GJ4s"),
+  ...run("J3.SW", [160, 700], "J4S", "GJ4s"),
+  ...run("J4.T", "R21", [320, 880], "JM2"),
   ...run("J4.S", "GJ4"),
   ...run("JG2", "R22", "GR22"),
   ...run("V1a.K", "JK3", "R23", "GR23"),
@@ -503,7 +501,7 @@ const entry: AmpEntry = {
     "A two-channel combo with reverb and tremolo, two cathode-biased 6BQ5s, a 12-inch speaker and a solid-state rectifier. A driver transformer takes the place of a phase inverter. Each channel has its own bass and treble controls and a fixed mid-scoop network, and the driver has another. The reverb and the lamp-and-photocell tremolo work on the Reverb channel only.",
   verification: "needs-review",
   verificationNote:
-    "Transcribed from a clear scan of the factory schematic, which is titled only \"GA-20RVT\"; Minuteman comes from the file name. The scan is small, so check first: the numbers of R36 (10K, 7W) and R56 (4.7M), which are smudged and read by sequence, C23B's letter, and the transformer part numbers (T1 could be TF-105P-1 or TF-1C5P-1; the diodes' type looks like DI-404). In the reverb unit, the lower input lead and the output's ground are joined on the sheet. The capacitors carry no voltage ratings or polarity: those of 5µF and up are drawn as electrolytics here. Years and output power are not on the sheet. There is no layout, only a tube placement chart.",
+    "Transcribed from a clear scan of the factory schematic, which is titled only \"GA-20RVT\"; Minuteman comes from the file name. The scan is small, so check first: the numbers of R36 (10K, 7W) and R56 (4.7M), which are smudged and read by sequence, C23B's letter, and the transformer part numbers (T1 could be TF-105P-1 or TF-1C5P-1; the diodes' type looks like DI-404). The second input jack of each channel is read as having a separate switch contact. In the reverb unit, the lower input lead and the output's ground are joined on the sheet. The capacitors carry no voltage ratings or polarity: those of 5µF and up are drawn as electrolytics here. Years and output power are not on the sheet. There is no layout, only a tube placement chart.",
   sources: [{ file: "Amps1/Gibson/GA/GA-20rvt Minuteman.pdf", pages: "1", contains: ["schematic", "voltages", "parts-list"] }],
   specs: {
     power: "≈ 14W (not on the sheet)",
@@ -568,7 +566,8 @@ const entry: AmpEntry = {
     reverbTank: true,
     footswitch: true,
     extra: [
-      { item: "Input jack, switched", qty: 4 },
+      { item: "Input jack, switched", qty: 2 },
+      { item: "Input jack with a separate (insulated) switch contact", qty: 2 },
       { item: "Push-pull driver transformer", qty: 1 },
       { item: "Reverb driver transformer", qty: 1 },
       { item: "5-pin foot pedal socket and plug", qty: 1 },
