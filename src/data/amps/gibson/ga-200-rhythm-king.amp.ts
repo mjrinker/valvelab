@@ -26,7 +26,7 @@ const pwr = { pinNums: beam, voltages: { P: "570V", G1: "-33V", G2: "300V", K: "
 const M = 300; // middle of the push-pull stages
 const Y = 1550; // power transformer
 const F = 1400; // filter string
-const names = ["Off", "On", "Standby"];
+const names = ["Off", "Standby", "On"];
 
 /** Two inputs, each with its own half of a 12AX7, and their plate loads */
 interface Channel {
@@ -125,7 +125,7 @@ const parts: Part[] = [
   jn("JG3", 1540, 80),
   c("resistor", "R10", 1540, 200, 90, "470K", "V3 grid leak."),
   jn("JST", 1540, M),
-  c("resistor", "R11", 1540, 370, 90, "22K", "V3 cathode load, equal to the plate load. Its top is marked * on the sheet, with no explanation."),
+  c("resistor", "R11", 1540, 370, 90, "22K", "V3 cathode load, equal to the plate load. Its top is marked * on the sheet, for a second grid voltage reading in the chart."),
   gnd("GR11", 1540, 420),
   c("triode", "V3", 1680, 80, 0, "12AY7", "Phase splitter (split load, or cathodyne): equal and opposite signals from its plate and cathode. The other half isn't drawn.", { pinNums: ta, voltages: { P: "200V", K: "69V" } }),
   c("resistor", "R12", 1680, 200, 90, "470Ω", "Sets V3's bias."),
@@ -187,7 +187,7 @@ const parts: Part[] = [
 
   /* ---- Driver ---- */
   jn("JSg", 2100, 0),
-  c("mswitch", "S1A", 2100, 200, 90, "Off-On-Stby", "Mains and standby switch (S1), first section: in Off and Standby it joins the two driver grids, so their signals cancel and the amp is silent.", { link: "s1", poles: 1, throws: 3, throwNames: names, panel: "" }),
+  c("mswitch", "S1A", 2100, 200, 90, "Off-Stby-On", "Mains and standby switch (S1), first section: in Off and Standby it joins the two driver grids, so their signals cancel and the amp is silent.", { link: "s1", poles: 1, throws: 3, throwNames: names, panel: "" }),
   jn("JSj", 2100, 270),
   jn("JSh", 2100, 600),
   jn("JG6", 2240, 0),
@@ -241,7 +241,7 @@ const parts: Part[] = [
   /* ---- Mains ---- */
   c("acin", "AC", 120, Y, 0, "117V AC", "AC cord, 50-60 cycles, drawn with two wires: fit a 3-prong cord with its earth on the chassis, as drawn here."),
   gnd("GAC", 110, Y + 50),
-  c("mswitch", "S1B", 430, Y - 10, 0, "Off-On-Stby", "Mains and standby switch (S1), second section: mains on in On and Standby. It is on the preamp chassis.", { link: "s1", poles: 1, throws: 3, throwNames: names, panel: "" }),
+  c("mswitch", "S1B", 430, Y - 10, 0, "Off-Stby-On", "Mains and standby switch (S1), second section: mains on in Standby and On. It is on the preamp chassis.", { link: "s1", poles: 1, throws: 3, throwNames: names, panel: "" }),
   jn("JS1", 520, Y - 10),
   c("fuse", "F1", 430, Y + 80, 0, "Fuse", "Mains fuse, drawn without a value."),
   c("xfmr", "T1", 720, Y, 0, "Power", "Power transformer, with a grounded shield: primary; 5V rectifier winding; HV secondary with a grounded center tap and a tap for the bias supply; 6.3V winding with its center tap on the bias supply; a separate winding (X) for V10's heater. The sheet gives no part number, HV or lead colors.", { windings: [{ side: "L", pins: ["P1", "P2"], label: "117V" }, { side: "R", pins: ["R1", "R2"], label: "Rect." }, { side: "R", pins: ["HV1", "HVCT", "HVT", "HV2"], label: "HV" }, { side: "R", pins: ["H1", "HCT", "H2"], label: "6.3V" }, { side: "R", pins: ["X1", "X2"], label: "X" }] }),
@@ -409,8 +409,8 @@ const wires: Wire[] = [
   ...run("JX4", [2500, 740], [2190, 740], [2190, M], "JC"),
   // Driver
   ...run("JSg", "S1A.A"),
-  ...run("S1A.A1", [2120, 270], "JSj", "JSh"),
-  ...run("S1A.A3", [2080, 270], "JSj"),
+  ...run("S1A.A2", "JSj", "JSh"),
+  ...run("S1A.A1", [2120, 270], "JSj"),
   ...run("JG6", "R29", "JC", "R30", "JG7"),
   ...run("JC", "R31", "JGm", "R32", "JK6"),
   ...run("JGm", "GGm"),
@@ -499,7 +499,7 @@ const entry: AmpEntry = {
     "A big two-channel amp with a built-in compressor: a pair of 6550s on 570V, a 6V6 that regulates their screens, and two 6SK7 drivers that turn themselves down when a pair of 6BJ8s senses loud playing. Each of the four inputs has its own 12AX7 half.",
   verification: "needs-review",
   verificationNote:
-    "Transcribed from a one-page factory schematic titled only \"GA 200\"; it has no date, and the 50s are our guess. The lettering is thick and several values are filled in. Check first: R33 (150K, could be 130K); R40 and R41 (100K, could be 120K or 180K; they must be equal to give V10's 285V grid); R45 (3.3K, could be 2.3K); C6 (.0005) and C10 (.001); C4 (.02); R32 (220Ω); V2's plate (120V), V4's (100V) and V5's (110V). V3's grid voltage and the rectifier's AC voltage (about 430V or 470V RMS) are unreadable and left out. V3 is read as a 12AY7, V4 and V5 as 6BJ8s. S1 is drawn with its positions unnamed: Off, On and Standby are read from its contacts. The sheet doesn't name the tone and volume controls or S2, and gives no tube pin numbers (the standard ones are used, none for the 6BJ8), cap polarities, fuse value or diode type. It has tube location sketches but no wiring layout.",
+    "Transcribed from a one-page factory schematic titled only \"GA 200\"; it has no date, and the 50s are our guess. The lettering is thick and several values are filled in. Check first: R33 (150K); R40 and R41 (100K, filled in); R45 (3.3K); C6 (.0005) and C10 (.001); C4 (.02); R32 (220Ω); V2's plate (120V), V4's (100V) and V5's (110V). V3's grid voltage and the rectifier's AC voltage (470V RMS on the GA-400's sheet) are unreadable and left out. V3 is read as a 12AY7, V4 and V5 as 6BJ8s. S1 is drawn with its positions unnamed: Off, Standby and On are read from its contacts. Gibson's clearer GA-400 sheet, which has the same power amp, compressor and switch, was used to check those contacts and R33, R40, R41 and R45; it shows the same values. The sheet doesn't name the tone and volume controls or S2, and gives no tube pin numbers (the standard ones are used, none for the 6BJ8), cap polarities, fuse value or diode type. It has tube location sketches but no wiring layout.",
   sources: [{ file: "Amps1/Gibson/GA/GA-200 Rhythm King.pdf", pages: "1", contains: ["schematic", "voltages"] }],
   specs: {
     power: "≈ 60–70W (not on the sheet)",
@@ -507,7 +507,7 @@ const entry: AmpEntry = {
     powerTubes: "2 × 6550 (push-pull, fixed bias)",
     rectifier: "GZ34",
     bias: "fixed",
-    controls: "Each channel: Treble, Bass, Volume. Compressor switch, Off-On-Standby switch",
+    controls: "Each channel: Treble, Bass, Volume. Compressor switch, Off-Standby-On switch",
     speaker: "4Ω (size not on the sheet)",
     difficulty: 5,
     buildHours: "45–70",
