@@ -169,7 +169,7 @@ const parts: Part[] = [
   gnd("GSW3", 650, 1760),
   c("capacitor", "C20", 850, 1500, 0, ".02", "Tremolo phase-shift network."),
   jn("JF2", 940, 1500),
-  c("resistor", "R39", 940, 1570, 90, "330K", "Tremolo phase-shift network."),
+  c("resistor", "R39", 940, 1570, 90, "510K", "Tremolo phase-shift network."),
   gnd("GR39", 940, 1620),
   c("capacitor", "C21", 1020, 1500, 0, ".02", "Tremolo phase-shift network."),
   jn("JF3", 1100, 1500),
@@ -378,7 +378,7 @@ const entry: AmpEntry = {
     "A stereo combo: two complete amps in one, each with two 6EU7 stages, a Tone and a Volume control, a split-load inverter and a cathode-biased pair of 6BQ5s with its own speaker. A stereo input feeds both channels, a Stereo-Mono switch joins them, and phono jacks let a record player in. The tremolo works on channel 1 only.",
   verification: "needs-review",
   verificationNote:
-    "Transcribed from a one-page factory schematic, a grainy low-resolution scan. Check first: R38 (22K, too smudged to be sure), R39 (330K) and R40 (1.3M, could be 1.5M); R31 (1.5K, could be 1.3K) is read to match channel 1's R12. The lines joining R15 and R16 to the tremolo, and R11 to V6A's cathode resistors, are partly faded. The chart gives V6's grids as 28V against cathodes at 47V: a meter loads the grid, which explains it. The input jacks are read as having separate switch contacts that lead to the Stereo jack, and which of its contacts is the tip isn't clear. The control names Tone and Volume and the years are ours. The sheet has no speaker or transformer details.",
+    "Transcribed from a one-page factory schematic, a grainy low-resolution scan. Check first: R38 (22K, too smudged to be sure) and R40 (1.3M, could be 1.5M); R39 is smudged here and read as 510K, which Gibson's GA-79 sheet, a cleaner print of the same drawing, shows clearly; R31 (1.5K, could be 1.3K) is read to match channel 1's R12. The lines joining R15 and R16 to the tremolo, and R11 to V6A's cathode resistors, are partly faded. The chart gives V6's grids as 28V against cathodes at 47V: a meter loads the grid, which explains it. The input jacks are read as having separate switch contacts that lead to the Stereo jack, and which of its contacts is the tip isn't clear. The control names Tone and Volume and the years are ours. The sheet has no speaker or transformer details.",
   sources: [{ file: "Amps1/Gibson/GA/GA-78.pdf", pages: "1", contains: ["schematic", "voltages"] }],
   specs: {
     power: "≈ 2 × 12W (not on the sheet)",
