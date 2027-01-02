@@ -150,6 +150,8 @@ export interface Group {
   model: SpeakerModel;
   back: Box["back"];
   port: number;
+  /** Open back: how many speakers the cabinet holds, which its size goes by (otherwise 1) */
+  size: number;
   /**
    * Their part of the amp's power. Cabinets plugged in together are taken to have the same
    * impedance, so each gets as much as the next, however many speakers it has.
@@ -164,8 +166,10 @@ export function groups(c: Cab): Group[] {
     const port = b.back === "ported" ? portTuning(b) : 0;
     for (const id of b.speakers) {
       const model = speakerModel(id);
-      const key = `${model.id} ${b.back} ${port}`;
-      const g = found.get(key) ?? { model, back: b.back, port, share: 0 };
+      // Each speaker has the same air to itself however many there are, so size only matters to an open back
+      const size = b.back === "open" ? b.speakers.length : 1;
+      const key = `${model.id} ${b.back} ${port} ${size}`;
+      const g = found.get(key) ?? { model, back: b.back, port, size, share: 0 };
       g.share += 1 / (b.speakers.length * all.length);
       found.set(key, g);
     }
@@ -173,7 +177,7 @@ export function groups(c: Cab): Group[] {
   return [...found.values()];
 }
 
-/** How much stiffer the air in a cabinet makes the cone's suspension (1 = twice as stiff) */
+/** How much stiffer the air in a cabinet makes the cone's suspension (1 = twice as stiff). The cabinet grows with the number of speakers. */
 const AIR: Record<SpeakerSize, number> = { 6: 0.5, 8: 0.6, 10: 0.8, 12: 0.9, 15: 1 };
 /** Q of a port, from the air leaking and rubbing in it */
 const PORT_Q = 8;
@@ -247,8 +251,9 @@ export function cabFilters(c: Cab, fs: number): { serial: Biquad[]; branches: Bi
     const m = group.model;
     const stages = [
       ...bassEnd(group, fs),
-      // With no back, sound from behind the cone cancels some of the bass
-      ...(group.back === "open" ? [biquad("lowshelf", 160, 0.5, fs, -6)] : []),
+      // With no back, sound from behind the cone cancels some of the bass. In a bigger cabinet it
+      // has further to come round, so that starts lower: with four speakers, twice as far.
+      ...(group.back === "open" ? [biquad("lowshelf", 160 / Math.sqrt(group.size), 0.5, fs, -6)] : []),
       ...m.voice.map(([f, vq, db]) => biquad("peak", f, vq, fs, db)),
       biquad("lp", m.top, 0.7, fs),
       biquad("lp", m.top * 1.3, 0.6, fs),
