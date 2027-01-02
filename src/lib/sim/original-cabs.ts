@@ -108,6 +108,7 @@ const CABS: [RegExp, Cab | null, How?][] = [
   [/^gibson-ga-17rvt/, open(1, "c10r"), "fitted"],
   [/^gibson-ga-18t/, TWEED_12, "fitted"],
   [/^gibson-falcon$/, open(1, "c12q"), "fitted"], // 12 inches on the sheet
+  [/^gibson-reverb-12$/, open(1, "c12q"), "guess"],
   [/^gibson-ga-(19rvt|20rvt|35rvt)/, open(1, "c12q"), "fitted"],
   [/^gibson-ga-20/, TWEED_12, "fitted"],
   [/^gibson-ga-25rvt/, open(1, "c10q"), "guess"],
