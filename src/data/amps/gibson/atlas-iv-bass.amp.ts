@@ -1,6 +1,6 @@
 /**
  * Gibson Atlas IV: transcribed from the owner's sheet Amps1/Gibson/Bass/Atlas IV Bass.pdf
- * (schematic, parts list, tube placement chart). Part numbers and tube pins are the sheet's.
+ * (schematic, parts list, tube placement chart) and a clearer copy of the same drawing, Amps1/Gibson/Medalist/Atlas Medalist.pdf. Part numbers and tube pins are the sheet's.
  */
 import type { Part, PartKind, Rotation, Schematic, Wire } from "@/lib/schematic/types";
 import type { AmpEntry } from "../../types";
@@ -61,9 +61,9 @@ const parts: Part[] = [
   c("pot", "R8B", 860, 110, 270, "500K linear", "Bass tone control, middle section.", { ...bass, panel: "" }),
   gnd("GR8B", 810, 140),
   c("pot", "R8C", 1020, 110, 270, "1M linear", "Bass tone control, third section.", { ...bass, panel: "" }),
-  c("resistor", "R9", 720, 220, 0, "390K", "Bass network: with R10 and C6, passes only the lows."),
+  c("resistor", "R9", 720, 220, 0, "330K", "Bass network: with R10 and C6, passes only the lows."),
   jn("JC6", 800, 220),
-  c("resistor", "R10", 880, 220, 0, "390K", "Bass network: with R9 and C6, passes only the lows."),
+  c("resistor", "R10", 880, 220, 0, "330K", "Bass network: with R9 and C6, passes only the lows."),
   c("capacitor", "C6", 800, 280, 90, ".01", "Bass network: takes the highs and mids in the low-frequency path to ground."),
   gnd("GC6", 800, 320),
 
@@ -376,7 +376,7 @@ const schematic: Schematic = {
 
 const entry: AmpEntry = {
   slug: "gibson-atlas-iv-bass",
-  name: "Atlas IV Bass",
+  name: "Atlas IV Bass / Atlas Medalist",
   maker: "Gibson",
   family: "Atlas",
   code: "Atlas IV",
@@ -386,8 +386,11 @@ const entry: AmpEntry = {
     "A piggyback bass head with its own 15-inch speaker cabinet. Two inputs share one channel with Volume, Bass and Treble controls. The Bass control is a triple pot in a T-shaped filter. A 6C4 splits the phase, a 6EU7 drives it on, and a pair of fixed-bias 6L6s makes the power from a solid-state rectifier.",
   verification: "needs-review",
   verificationNote:
-    "Transcribed from a one-page Gibson owner's sheet titled \"Atlas IV\", with a parts list and a tube placement chart; it has no date, and the 1960s are our guess from its tubes. The scan is small and some digits are broken. Check first: R9 and R10 (390K); R17 (470K); R2 (1M) and R6 (3M); R7 (150K); V2's type, smudged in the chart and read as 6C4, which fits its pin numbers; and the positions of the switch S1. The drawing marks the mains fuse 2A SB and the outlet's fuse 3A, while the text below says the amp's fuse is a type 3AG of three amperes. The electrolytics' polarity isn't marked. The speaker is drawn in its own cabinet with a cable, and is shown connected here. Which end of each tone pot is clockwise is our choice. The sheet gives no output power.",
-  sources: [{ file: "Amps1/Gibson/Bass/Atlas IV Bass.pdf", pages: "1", contains: ["schematic", "voltages", "parts-list"] }],
+    "Transcribed from a one-page Gibson owner's sheet titled \"Atlas IV\", with a parts list and a tube placement chart; it has no date, and the 1960s are our guess from its tubes. The scan is small and some digits are broken. A larger scan titled \"Atlas Medalist\" is the same drawing with the same values and a new title, so it is a second source here and not an amp of its own. It corrected R9 and R10, which were first read as 390K and are 330K, and confirmed V2 as a 6C4. Check first: R17 (470K); R2 (1M) and R6 (3M); R7 (150K); and the positions of the switch S1. The drawing marks the mains fuse 2A SB and the outlet's fuse 3A, while the text below says the amp's fuse is a type 3AG of three amperes. The electrolytics' polarity isn't marked. The speaker is drawn in its own cabinet with a cable, and is shown connected here. Which end of each tone pot is clockwise is our choice. The sheet gives no output power.",
+  sources: [
+    { file: "Amps1/Gibson/Bass/Atlas IV Bass.pdf", pages: "1", contains: ["schematic", "voltages", "parts-list"] },
+    { file: "Amps1/Gibson/Medalist/Atlas Medalist.pdf", pages: "1", contains: ["schematic", "voltages", "parts-list"] },
+  ],
   specs: {
     power: "≈ 50W (not on the sheet)",
     preamp: "2 × 6EU7, 6C4 (inverter)",
