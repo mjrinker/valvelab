@@ -75,7 +75,7 @@ Already done (usage tests): Harvard 5F10 and 6G10, Bronco, Musicmaster Bass, Stu
 
 ## Ampeg
 - `AC` folder (`Amps2/Ampeg/AC`): done AC-12 (one page, a 1997 redraw, no layout; the feedback resistor has no value). Folder finished.
-- `J` folder (`Amps2/Ampeg/J`): done J-12-A Jet (one page, a 1996 redraw, no layout; the feedback resistor is a range, 5-10K). Still to do: J-12-b Jet, J-12-d Jet, M-12 Mercury [6V6], M-12-A Mercury [7591], M-15 Mercury [6L6].
+- `J` folder (`Amps2/Ampeg/J`): done J-12-A Jet (one page, a 1996 redraw, no layout; the feedback resistor is a range, 5-10K); J-12-B Jet (one page, the same redraw with 6V6s and five other values). Still to do: J-12-d Jet, M-12 Mercury [6V6], M-12-A Mercury [7591], M-15 Mercury [6L6].
 - Then the other folders: `B`, `E`, `G`, `Random`, `Rocket`, `SB`, `SVT`, `V`.
 
 ## Then, in order
