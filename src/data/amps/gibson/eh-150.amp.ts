@@ -1,5 +1,6 @@
 /**
- * Gibson EH-150: transcribed from the one-page schematic Amps1/Gibson/EH/EH-150.pdf.
+ * Gibson EH-150 / EH-185: transcribed from the one-page schematic Amps1/Gibson/EH/EH-150.pdf.
+ * EH-185.pdf is a cleaner copy of the same drawing under the other model number.
  *
  * The sheet numbers no parts: every reference designator is ours. It writes thousands as "M" (100M = 100K).
  */
@@ -65,7 +66,7 @@ const parts: Part[] = [
   jn("JP2", 1040, 130),
   jn("JP3", 1130, 130),
   c("resistor", "R5", 1130, 200, 90, "100K", "Plate load shared by V2 and V3 (100M on the sheet)."),
-  c("capacitor", "C4", 1130, 70, 90, ".1µF", "Passes the full range to the tone control. Its decimal point is faint on the sheet."),
+  c("capacitor", "C4", 1130, 70, 90, ".1µF", "Passes the full range to the tone control. Its decimal point is faint on one copy of the sheet."),
   c("pot", "VR3", 1200, 20, 180, "1 MEG", "Tone control, wired as a variable resistor with one end left open: with no resistance the full range reaches the grid through C4; turned up, only the highs get through C5. The sheet doesn't name it.", flip),
   c("capacitor", "C5", 1210, 130, 0, ".00075µF", "Small coupling cap (750pF): passes only the highs."),
   jn("JG0", 1290, 130),
@@ -84,8 +85,8 @@ const parts: Part[] = [
   jn("JPB", 1530, 330),
   c("resistor", "R9", 1530, 400, 90, "100K", "V4B plate load (100M on the sheet)."),
   jn("JP5", 1530, 570),
-  c("capacitor", "C6", 1630, 90, 0, ".1µF", "Coupling cap to V5. Its decimal point is faint on the sheet."),
-  c("capacitor", "C7", 1630, 570, 0, ".1µF", "Coupling cap to V6. Its decimal point is faint on the sheet."),
+  c("capacitor", "C6", 1630, 90, 0, ".1µF", "Coupling cap to V5. The sheet prints \"1\" with no decimal point."),
+  c("capacitor", "C7", 1630, 570, 0, ".1µF", "Coupling cap to V6. Its decimal point is faint on one copy of the sheet."),
 
   /* ---- Power stage ---- */
   jn("JG5", 1730, 90),
@@ -247,7 +248,7 @@ const wires: Wire[] = [
 ];
 
 const schematic: Schematic = {
-  title: "Gibson EH-150",
+  title: "Gibson EH-150 / EH-185",
   parts,
   wires,
   annotations: [
@@ -259,18 +260,18 @@ const schematic: Schematic = {
 
 const entry: AmpEntry = {
   slug: "gibson-eh-150",
-  name: "EH-150",
+  name: "EH-150 / EH-185",
   maker: "Gibson",
   family: "EH",
-  code: "EH-150",
+  code: "EH-150 / EH-185",
   years: "Around 1940",
   era: "40s EH series",
   summary:
-    "The best-known of Gibson's early amps, sold with its electric Hawaiian and Spanish guitars. This version has a microphone channel and two instrument inputs, each with its own volume, mixed in a pair of 6SQ7s that share a plate load. One tone control, a 6N7 paraphase inverter, two cathode-biased 6L6s and a 5U4. The speaker's 750Ω field coil is the filter choke.",
+    "The best-known of Gibson's early amps, sold with its electric Hawaiian and Spanish guitars. This version, whose drawing also turns up titled EH-185, has a microphone channel and two instrument inputs, each with its own volume, mixed in a pair of 6SQ7s that share a plate load. One tone control, a 6N7 paraphase inverter, two cathode-biased 6L6s and a 5U4. The speaker's 750Ω field coil is the filter choke.",
   verification: "needs-review",
   verificationNote:
-    "Transcribed from a small, slightly blurred scan of a one-page schematic with a handwritten \"EH-150\" and no date. Gibson built several different EH-150 circuits: this is one of the later ones, by its tubes, and the years are ours. Check first: the .1µF caps C4, C6 and C7, whose decimal points are faint or missing (\"1\" as printed); the tone control's small cap C5 (.00075); and R14 (100K, its first 0 is filled in). The circle in the mains lead is read as a fuse, and the arrow at the microphone jack as a contact that grounds the tip with no plug. The sheet doesn't name the controls, and which end of the tone control is clockwise is our choice. It has no dots at wire crossings, but draws a hop wherever wires pass without joining. Capacitor values are read as µF; only C10's polarity is marked. The sheet gives no voltages, pin numbers (the standard ones are used), output transformer or speaker size. There is no layout.",
-  sources: [{ file: "Amps1/Gibson/EH/EH-150.pdf", pages: "1", contains: ["schematic"] }],
+    "Transcribed from a small scan of a one-page schematic with a handwritten \"EH-150\" and no date, and checked against a sharper copy of the same drawing titled \"Gibson Model EH-185\". The two agree part for part, so which model it was drawn for isn't certain; an EH-185 may differ. Gibson built several different EH-150 circuits: this is one of the later ones, by its tubes, and the years are ours. Check first: C6, a coupling cap printed \"1\" with no decimal point on either copy and read as .1µF like C4 and C7; the tone control's small cap C5 (.00075); and R14 (100K, its first 0 is filled in). The circle in the mains lead is read as a fuse, and the arrow at the microphone jack as a contact that grounds the tip with no plug. The sheet doesn't name the controls, and which end of the tone control is clockwise is our choice. It has no dots at wire crossings, but draws a hop wherever wires pass without joining. Capacitor values are read as µF; only C10's polarity is marked. The sheet gives no voltages, pin numbers (the standard ones are used), output transformer or speaker size. There is no layout.",
+  sources: [{ file: "Amps1/Gibson/EH/EH-150.pdf", pages: "1", contains: ["schematic"] }, { file: "Amps1/Gibson/EH/EH-185.pdf", pages: "1", contains: ["schematic"] }],
   specs: {
     power: "≈ 15W (not on the sheet)",
     preamp: "3 × 6SQ7, 6N7 (phase inverter)",
