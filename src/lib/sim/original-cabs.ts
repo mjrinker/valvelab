@@ -150,6 +150,9 @@ const CABS: [RegExp, Cab | null, How?][] = [
   [/^marshall-(jcm800|2000|2001)/, MARSHALL_80s, "paired"],
   [/^marshall-/, MARSHALL_60s, "paired"],
 
+  /* ---------- Supro ---------- */
+  [/^supro-dual-tone-1624t$/, open(1, "c12q"), "guess"],
+
   /* ---------- Vox ---------- */
   [/^vox-ac4$/, open(1, "c8r"), "guess"],
   [/^vox-ac10$/, open(1, "g10gold"), "guess"],

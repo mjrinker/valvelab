@@ -2,12 +2,6 @@
 
 Work for the nightly agent runs (1am–5am). Take items from the top. When one is published, remove it here in the same commit.
 
-## Next up (first amp of the next run, asked for by the maintainer)
-- **Supro 1624T Dual-Tone**: `Amps8/Supro/1624T.pdf`. One-page redraw
-  (ClassicTubeAmps): 2× 12AX7 preamp with two channels (volume each, shared tone), 12AX7 tremolo
-  (speed, intensity, footswitch jack), 6973 push-pull, 5Y3, 250K 7W bias/cathode network. No layout.
-  Maker "Supro", family "Dual-Tone", code "1624T".
-
 ## Follow-ups on published entries
 - Layout pages not yet transcribed (schematic-only entries whose PDF has a layout):
   - fender-champ-aa764, fender-vibro-champ-aa764, fender-vibro-champ-ab764
@@ -82,7 +76,7 @@ The rest of Gibson, then everything else in Amps2–Amps9. (Weber's schematics a
 
 ## Bargain-bin brands (Supro, Silvertone, Danelectro, Valco and the like)
 When the run reaches these, start here:
-- Supro 1624T Dual-Tone: moved to "Next up" at the top.
+- `Amps8/Supro`: done 1624T Dual-Tone (one page, a modern redraw, no layout; it prints the output cathode resistor as 250K, shown as 250Ω).
 - Then the rest of `Amps8/Supro`, `Amps8/Silvertone`, and similar brands.
 
 ## Skipped on purpose
