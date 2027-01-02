@@ -114,7 +114,7 @@ const CABS: [RegExp, Cab | null, How?][] = [
   [/^gibson-tr-1000rvt$/, open(1, "c12q"), "fitted"], // a 12-inch Jensen C12P on the sheet
   [/^gibson-super-20-medalist$/, open(2, "c12q"), "fitted"], // two 12-inch on the sheet
   [/^gibson-duo-medalist$/, open(1, "c12q"), "fitted"], // one 12-inch on the sheet
-  [/^gibson-mercury-medalist$/, { ...mix("c15n", "c10q"), back: "closed" }, "fitted"], // a 15-inch and a 10-inch on the sheet, with a crossover
+  [/^gibson-(mercury|titan)-medalist$/, { ...mix("c15n", "c10q"), back: "closed" }, "fitted"], // a 15-inch and a 10-inch on the sheet, with a crossover
   [/^gibson-ga-(19rvt|20rvt|35rvt)/, open(1, "c12q"), "fitted"],
   [/^gibson-ga-20/, TWEED_12, "fitted"],
   [/^gibson-ga-25rvt/, open(1, "c10q"), "guess"],
