@@ -8,6 +8,7 @@ const OCTAL_FILAMENT: Pins = { P1: "4", P2: "6", F1: "2", F2: "8" };
 
 const PINS: [RegExp, Part["kind"], Pins][] = [
   [/^(EF86|6267)/, "pentode", { P: "6", G1: "9", G2: "1", K: "3" }],
+  [/^6SJ7/, "pentode", { P: "8", G1: "4", G2: "6", K: "5" }],
   [/^(EL84|6BQ5|7189)/, "pentode", { P: "7", G1: "2", G2: "9", K: "3" }],
   [/^(6V6|6L6|5881|6550|KT66|KT77|KT88|KT90|EL34|6CA7|6K6|6F6)/, "pentode", OCTAL_POWER],
   [/^(EZ80|EZ81|6V4|6CA4)/, "rectifier", NOVAL_CATHODE],
