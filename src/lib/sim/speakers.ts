@@ -73,14 +73,30 @@ export const SPEAKERS: SpeakerModel[] = [
 const BY_ID = new Map(SPEAKERS.map((s) => [s.id, s]));
 export const speakerModel = (id: string): SpeakerModel => BY_ID.get(id) ?? BY_ID.get("c12n")!;
 
-/** A cabinet: one entry in `speakers` for each speaker, in any mix. They're wired in parallel. */
-export interface Cab {
+/** One cabinet: one entry in `speakers` for each speaker, in any mix. They're wired in parallel. */
+export interface Box {
   speakers: string[];
-  back: "open" | "closed";
+  back: "open" | "closed" | "ported";
+  /** Ported: what the port is tuned to, Hz. Left out: `portTuning` */
+  port?: number;
+}
+
+/** What the amp plays through: a cabinet, and any others alongside it. */
+export interface Cab extends Box {
+  also?: Box[];
 }
 
 export const MAX_SPEAKERS = 8;
+export const MAX_CABS = 4;
+/** Hz */
+export const PORT_RANGE: [number, number] = [35, 130];
 export const DEFAULT_CAB: Cab = { speakers: ["c12n"], back: "open" };
+
+export const boxes = (c: Cab): Box[] => [{ speakers: c.speakers, back: c.back, port: c.port }, ...(c.also ?? [])];
+export const fromBoxes = ([first, ...also]: Box[]): Cab => ({ ...first, also: also.length ? also : undefined });
+
+/** A usual port tuning for a cabinet: a little under its largest speaker's own resonance. */
+export const portTuning = (b: Box): number => b.port ?? { 6: 110, 8: 100, 10: 80, 12: 70, 15: 55 }[Math.max(...b.speakers.map((id) => speakerModel(id).size)) as SpeakerSize];
 
 const cab = (n: number, id: string, back: Cab["back"] = "open"): Cab => ({ speakers: Array<string>(n).fill(id), back });
 
@@ -118,50 +134,127 @@ export function originalCab(slug: string | undefined): { cab: Cab; sure: boolean
   return m ? { cab: m[1], sure: m[2] } : null;
 }
 
-/** "4 × 10″ Jensen P10R (alnico), open back" */
+/** "4 × 10″ Jensen P10R (alnico), open back"; several cabinets are joined with "and" */
 export function cabName(c: Cab): string {
-  return `${groups(c).map(({ model, n }) => `${n} × ${model.id === "f6" ? "" : `${model.size}″ `}${model.name}`).join(" + ")}, ${c.back} back`;
+  const one = (b: Box) => {
+    const n = new Map<SpeakerModel, number>();
+    for (const id of b.speakers) n.set(speakerModel(id), (n.get(speakerModel(id)) ?? 0) + 1);
+    const back = b.back === "ported" ? `ported (${portTuning(b)}Hz)` : `${b.back} back`;
+    return `${[...n].map(([model, k]) => `${k} × ${model.id === "f6" ? "" : `${model.size}″ `}${model.name}`).join(" + ")}, ${back}`;
+  };
+  return boxes(c).map(one).join("; and ");
 }
 
-/** The different speakers in a cabinet and how many there are of each. */
-export function groups(c: Cab): { model: SpeakerModel; n: number }[] {
-  const n = new Map<SpeakerModel, number>();
-  for (const id of c.speakers) n.set(speakerModel(id), (n.get(speakerModel(id)) ?? 0) + 1);
-  return [...n].map(([model, count]) => ({ model, n: count }));
+/** Speakers that behave alike: the same model in the same sort of cabinet. */
+export interface Group {
+  model: SpeakerModel;
+  back: Box["back"];
+  port: number;
+  /**
+   * Their part of the amp's power. Cabinets plugged in together are taken to have the same
+   * impedance, so each gets as much as the next, however many speakers it has.
+   */
+  share: number;
 }
 
-/** Resonance and Q in the cabinet. Air sealed in behind the cone stiffens it, raising both. */
-export function mounted(m: SpeakerModel, back: Cab["back"]) {
-  const k = back === "closed" ? Math.sqrt(1 + { 6: 0.5, 8: 0.6, 10: 0.8, 12: 0.9, 15: 1 }[m.size]) : 1;
+export function groups(c: Cab): Group[] {
+  const all = boxes(c);
+  const found = new Map<string, Group>();
+  for (const b of all) {
+    const port = b.back === "ported" ? portTuning(b) : 0;
+    for (const id of b.speakers) {
+      const model = speakerModel(id);
+      const key = `${model.id} ${b.back} ${port}`;
+      const g = found.get(key) ?? { model, back: b.back, port, share: 0 };
+      g.share += 1 / (b.speakers.length * all.length);
+      found.set(key, g);
+    }
+  }
+  return [...found.values()];
+}
+
+/** How much stiffer the air in a cabinet makes the cone's suspension (1 = twice as stiff) */
+const AIR: Record<SpeakerSize, number> = { 6: 0.5, 8: 0.6, 10: 0.8, 12: 0.9, 15: 1 };
+/** Q of a port, from the air leaking and rubbing in it */
+const PORT_Q = 8;
+
+/**
+ * Resonance and Q in the cabinet. Air sealed in behind the cone stiffens it, raising both.
+ * A port lets that air move, so there it's left out here and added where it matters.
+ */
+function mounted(m: SpeakerModel, back: Box["back"]) {
+  const k = back === "closed" ? Math.sqrt(1 + AIR[m.size]) : 1;
   // Air load and cabinet losses damp a real cone more than its free-air figure
   const qms = 1 / (1 / (m.qms * k) + 1 / 12);
   return { fs: m.fs * k, qms, qes: m.qes * k };
 }
 
+/** s² + a·s + b pairs that multiply to s⁴ + c3·s³ + c2·s² + c1·s + c0 (Bairstow's method). */
+function quadratics([c3, c2, c1, c0]: number[]): [number, number][] {
+  let a = c3 / 2;
+  let b = Math.sqrt(c0);
+  for (let i = 0; i < 200; i++) {
+    // Divide out s² + a·s + b; what's left over is r1·s + r0
+    const p = c3 - a;
+    const q = c2 - b - a * p;
+    const r1 = c1 - a * q - b * p;
+    const r0 = c0 - b * q;
+    if (Math.abs(r1) + Math.abs(r0) < 1e-13) break;
+    // Newton step on (a, b)
+    const r1a = -q - a * (-p + a) + b;
+    const r1b = a - p;
+    const r0a = -b * (-p + a);
+    const r0b = -q + b;
+    const d = r1a * r0b - r1b * r0a;
+    if (!d) {
+      a *= 1.01;
+      continue;
+    }
+    a -= (r1 * r0b - r1b * r0) / d;
+    b -= (r1a * r0 - r1 * r0a) / d;
+  }
+  return [
+    [a, b],
+    [c3 - a, c2 - b - a * (c3 - a)],
+  ];
+}
+
+/**
+ * The bass end of a speaker in its cabinet, as high-pass filters. Open and closed backs roll
+ * off at 12dB an octave. With a port (Small's vented-box response) the port carries on below
+ * the cone's own range, then the two cancel and it drops at 24dB an octave.
+ */
+function bassEnd(g: Group, fs: number): Biquad[] {
+  const b = mounted(g.model, g.back);
+  const q = 1 / (1 / b.qms + 1 / b.qes);
+  if (g.back !== "ported") return [biquad("hp", b.fs, q, fs)];
+  const h = g.port / b.fs; // everything relative to the cone's resonance
+  const poly = [1 / q + h / PORT_Q, 1 + AIR[g.model.size] + h * h + h / (q * PORT_Q), (h * h) / q + h / PORT_Q, h * h];
+  return quadratics(poly).map(([a, w2]) => biquad("hp", b.fs * Math.sqrt(w2), Math.sqrt(w2) / a, fs));
+}
+
 const REFERENCE_SENS = 97;
 
 /**
- * How the cabinet sounds, given the voltage across it: `serial` filters for the whole
- * cabinet, then one chain per kind of speaker, added together.
+ * How the cabinets sound together, given the voltage across them: `serial` filters for
+ * everything, then one chain per kind of speaker, added together.
  */
 export function cabFilters(c: Cab, fs: number): { serial: Biquad[]; branches: Biquad[][] } {
-  const N = c.speakers.length;
-  const serial: Biquad[] = [];
-  // With no back, sound from behind the cone cancels some of the bass
-  if (c.back === "open") serial.push(biquad("lowshelf", 160, 0.5, fs, -6));
+  const N = boxes(c).reduce((n, b) => n + b.speakers.length, 0);
   // Speakers close together push on the same air, which helps the bass most
-  if (N > 1) serial.push(biquad("lowshelf", 350, 0.5, fs, 5 * Math.log10(N)));
-  const branches = groups(c).map(({ model: m, n }) => {
-    const b = mounted(m, c.back);
-    const q = 1 / (1 / b.qms + 1 / b.qes);
+  const serial = N > 1 ? [biquad("lowshelf", 350, 0.5, fs, 5 * Math.log10(N))] : [];
+  const branches = groups(c).map((group) => {
+    const m = group.model;
     const stages = [
-      biquad("hp", b.fs, q, fs),
+      ...bassEnd(group, fs),
+      // With no back, sound from behind the cone cancels some of the bass
+      ...(group.back === "open" ? [biquad("lowshelf", 160, 0.5, fs, -6)] : []),
       ...m.voice.map(([f, vq, db]) => biquad("peak", f, vq, fs, db)),
       biquad("lp", m.top, 0.7, fs),
       biquad("lp", m.top * 1.3, 0.6, fs),
     ];
     // The amp's power is shared out, so each speaker plays its part of the total
-    const g = (n / N) * Math.pow(10, (m.sens - REFERENCE_SENS) / 20);
+    const g = group.share * Math.pow(10, (m.sens - REFERENCE_SENS) / 20);
     const [b0, b1, b2, a1, a2] = stages[0];
     stages[0] = [b0 * g, b1 * g, b2 * g, a1, a2];
     return stages;
@@ -170,11 +263,16 @@ export function cabFilters(c: Cab, fs: number): { serial: Biquad[]; branches: Bi
 }
 
 /** Load of the same speakers together: values for a nominal `ohms`. */
-export function speakerLoad(m: SpeakerModel, back: Cab["back"], ohms: number) {
+export function speakerLoad({ model: m, back, port }: Group, ohms: number) {
   const k = ohms / 8;
   const re = 6.2 * k;
   const b = mounted(m, back);
   const w = 2 * Math.PI * b.fs;
+  const les = re / (w * b.qes);
+  // The air in a ported cabinet is a spring to the cone, and the plug of air in the port a
+  // weight on it: in series across the cone, they hold it still where the port is tuned.
+  const lair = les / AIR[m.size];
+  const wp = 2 * Math.PI * port;
   return {
     re,
     // Eddy currents make the treble rise gentler than a plain coil's
@@ -184,6 +282,7 @@ export function speakerLoad(m: SpeakerModel, back: Cab["back"], ohms: number) {
     // The moving cone, seen electrically
     res: (re * b.qms) / b.qes,
     ces: b.qes / (w * re),
-    les: re / (w * b.qes),
+    les,
+    port: back === "ported" ? { l: lair, c: 1 / (wp * wp * lair), r: (wp * lair) / PORT_Q } : null,
   };
 }

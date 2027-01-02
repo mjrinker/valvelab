@@ -617,8 +617,8 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
   }
   /** Speakers across a and b, making a nominal load of `ohms` between them */
   const speakers = (tag: string, a: string, b: string, ohms: number, c: Cab) =>
-    groups(c).forEach(({ model, n }, i) => {
-      const z = speakerLoad(model, c.back, (ohms * c.speakers.length) / n);
+    groups(c).forEach((g, i) => {
+      const z = speakerLoad(g, ohms / g.share);
       const t = `${tag}${i ? `_${i + 1}` : ""}`;
       const [m1, m2, m3] = [internal(), internal(), internal()];
       R(`R${t}`, a, m1, z.re);
@@ -628,6 +628,12 @@ export function buildCircuit(s: Schematic, settings: SimSettings = {}, flipOutpu
       R(`R${t}m`, m3, b, z.res);
       L(`L${t}m`, m3, b, z.les);
       C(`C${t}m`, m3, b, z.ces);
+      if (z.port) {
+        const [p1, p2] = [internal(), internal()];
+        L(`L${t}p`, m3, p1, z.port.l);
+        R(`R${t}p`, p1, p2, z.port.r);
+        C(`C${t}p`, p2, b, z.port.c);
+      }
     });
 
   /* Symbols linked as one part have one control: the first that can be set stands for them all. */
