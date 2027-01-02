@@ -87,7 +87,7 @@ const CABS: [RegExp, Cab | null, How?][] = [
   [/^fender-tonemaster$/, closed(4, "v30"), "paired"],
 
   /* ---------- Gibson ---------- */
-  [/^gibson-(ga-3rv|ga-4re|gav-1|lp-1-preamp)$/, null],
+  [/^gibson-(ga-3rv|ga-4re|gav-1|lp-1-preamp|eh-195)$/, null], // eh-195: only its vibrato circuit
   [/^gibson-ga-100/, closed(1, "p12n"), "fitted"],
   [/^gibson-ga-(200|400)/, open(2, "p12n"), "fitted"],
   [/^gibson-ga-300rvt/, open(2, "p12n"), "guess"],
