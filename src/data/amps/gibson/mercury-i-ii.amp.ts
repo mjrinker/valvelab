@@ -173,7 +173,7 @@ const parts: Part[] = [
   jn("JSG", 2810, 310),
   gnd("GT2", 2810, 350),
   jn("JSW", 2850, 310),
-  c("jacksw", "J5", 2910, 290, 0, "Out", "Speaker jack. With no plug in, its switch shorts the output transformer, which protects it.", { mirror: true }),
+  c("jacksw", "J5", 2910, 290, 0, "", "Speaker jack. With no plug in, its switch shorts the output transformer, which protects it.", { mirror: true }),
 
   /* ---- Mercury I cabinet ---- */
   c("block", "PL2", 2700, 500, 0, "Plug", "The Mercury I cabinet's plug: goes into J5.", { ref: "PL1", blockPins: [{ name: "T", side: "R", label: "tip" }, { name: "S", side: "R", label: "slv" }] }),
