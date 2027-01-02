@@ -94,7 +94,7 @@ const CABS: [RegExp, Cab | null, How?][] = [
   [/^gibson-br-[134]$/, open(1, "p12r"), "guess"], // mostly field-coil speakers, as are the next few
   [/^gibson-br-6/, open(1, "p10r"), "guess"],
   [/^gibson-br-9$/, open(1, "p8r"), "guess"],
-  [/^gibson-eh-1[05]0/, open(1, "p10r"), "guess"],
+  [/^gibson-eh-100/, open(1, "p10r"), "guess"],
   [/^gibson-eh-/, open(1, "p12r"), "guess"],
   [/^gibson-ga-1rv?t$/, open(1, "p8r"), "guess"],
   [/^gibson-ga-2rvt$/, open(1, "c12q"), "fitted"],
