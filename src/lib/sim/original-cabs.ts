@@ -111,6 +111,7 @@ const CABS: [RegExp, Cab | null, How?][] = [
   [/^gibson-reverb-12$/, open(1, "c12q"), "guess"],
   [/^gibson-keh(-r)?$/, open(1, "p10r"), "guess"], // field-coil speakers
   [/^gibson-clavioline$/, open(1, "p12r"), "guess"],
+  [/^gibson-tr-1000rvt$/, open(1, "c12q"), "fitted"], // a 12-inch Jensen C12P on the sheet
   [/^gibson-ga-(19rvt|20rvt|35rvt)/, open(1, "c12q"), "fitted"],
   [/^gibson-ga-20/, TWEED_12, "fitted"],
   [/^gibson-ga-25rvt/, open(1, "c10q"), "guess"],
