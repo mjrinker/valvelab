@@ -22,6 +22,7 @@ const { pinNames, pinPos, resolvePin, wirePoints, splitRef } = await import("../
 const { buildLayoutModel, terminalPos } = await import("../src/lib/layout/geometry");
 const { linkedParts, linksWith } = await import("../src/lib/schematic/gangs");
 const { TUBES } = await import("../src/lib/knowledge");
+const { findOriginalCab } = await import("../src/lib/sim/original-cabs");
 const { applyPatch } = await import("../src/lib/schematic/mods");
 type AmpEntry = import("../src/data/types").AmpEntry;
 
@@ -61,6 +62,7 @@ for (const amp of AMPS as AmpEntry[]) {
   if (checkSources) for (const src of amp.sources ?? []) if (!existsSync(join(sourcesRoot, src.file))) errs.push(`source file not found: ${src.file}`);
   if (!amp.buildGuide?.length) errs.push("empty build guide");
   if (!TUBES[amp.biasing.tube]) warns.push(`biasing.tube "${amp.biasing.tube}" has no entry in TUBES (bias calculator default won't match)`);
+  if (findOriginalCab(amp.slug) === undefined) warns.push("no original speakers: add a line to src/lib/sim/original-cabs.ts");
 
   // ---- mods with a schematic patch: must apply cleanly to the stock circuit ----
   for (const m of amp.mods ?? []) {

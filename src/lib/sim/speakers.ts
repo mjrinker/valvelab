@@ -59,6 +59,7 @@ export const SPEAKERS: SpeakerModel[] = [
   { id: "12t6", name: "Oxford 12T6", size: 12, fs: 82, qms: 8, qes: 1.2, le: 0.85, sens: 97, voice: [[450, 1, -2], [2200, 1.1, 3.5]], top: 4800, est: true },
   { id: "l1258", name: "Eminence Legend 1258", size: 12, fs: 94, qms: 6.15, qes: 1.18, le: 0.8, sens: 100.1, voice: [[480, 1, -2], [2500, 1.2, 4.5]], top: 4900 },
   { id: "g12m", name: "Celestion G12M Greenback", size: 12, fs: 75, qms: 9, qes: 1.2, le: 0.8, sens: 98, voice: [[1200, 0.9, 2], [2400, 1.4, 5]], top: 4700, est: true },
+  { id: "g12t", name: "Celestion G12T-75", size: 12, fs: 85, qms: 9, qes: 0.9, le: 0.9, sens: 97, voice: [[600, 0.9, -2.5], [3400, 1.3, 5.5]], top: 5300, est: true },
   { id: "v30", name: "Celestion Vintage 30", size: 12, fs: 75, qms: 9, qes: 0.6, le: 0.9, sens: 100, voice: [[400, 1, -1], [2300, 1.6, 7]], top: 5000, est: true },
   { id: "g12h", name: "Celestion G12H Anniversary", size: 12, fs: 85, qms: 9, qes: 0.8, le: 0.85, sens: 100, voice: [[450, 1, -1.5], [2700, 1.4, 5.5]], top: 5200, est: true },
   { id: "blue", name: "Celestion Alnico Blue", size: 12, fs: 75, qms: 8, qes: 0.8, le: 0.75, sens: 100, voice: [[1000, 1, 1], [2600, 1.3, 6.5]], top: 5600, est: true },
@@ -67,6 +68,7 @@ export const SPEAKERS: SpeakerModel[] = [
 
   { id: "p15n", name: "Jensen P15N (alnico)", size: 15, fs: 67, qms: 7, qes: 1.28, le: 0.9, sens: 97, voice: [[400, 1, -1], [2000, 1.1, 3.5]], top: 4200, est: true },
   { id: "c15n", name: "Jensen C15N (ceramic)", size: 15, fs: 73, qms: 6.8, qes: 1.33, le: 0.95, sens: 95.8, voice: [[400, 1, -1.5], [2200, 1.1, 4]], top: 4400 },
+  { id: "d130f", name: "JBL D130F (alnico)", size: 15, fs: 45, qms: 5, qes: 0.35, le: 0.6, sens: 102, voice: [[1500, 0.8, 2], [3200, 1.1, 5]], top: 5800, est: true },
   { id: "l1518", name: "Eminence Legend 1518", size: 15, fs: 82, qms: 10.12, qes: 1.02, le: 1, sens: 98, voice: [[400, 1, -1], [2000, 1.1, 3.5]], top: 4200, est: true },
 ];
 
@@ -97,42 +99,6 @@ export const fromBoxes = ([first, ...also]: Box[]): Cab => ({ ...first, also: al
 
 /** A usual port tuning for a cabinet: a little under its largest speaker's own resonance. */
 export const portTuning = (b: Box): number => b.port ?? { 6: 110, 8: 100, 10: 80, 12: 70, 15: 55 }[Math.max(...b.speakers.map((id) => speakerModel(id).size)) as SpeakerSize];
-
-const cab = (n: number, id: string, back: Cab["back"] = "open"): Cab => ({ speakers: Array<string>(n).fill(id), back });
-
-/**
- * What Fender fitted, by catalog slug. Fender bought what it could get, so the same amp
- * can turn up with others; `sure: false` marks a best guess rather than a documented fit.
- */
-const FENDER: [RegExp, Cab, boolean][] = [
-  [/^champ-(800|5b1|5c1|5d1)$/, cab(1, "f6"), false],
-  [/^(champ|vibro-champ|bronco)/, cab(1, "8ev"), true],
-  [/^princeton-5/, cab(1, "p8r"), false],
-  [/^princeton-6g2$/, cab(1, "10j4"), false],
-  [/^princeton/, cab(1, "10j4"), true],
-  [/^harvard/, cab(1, "p10r"), false],
-  [/^deluxe-26$/, cab(1, "p10r"), false], // a field-coil Jensen; the P10R is the nearest here
-  [/^deluxe-5/, cab(1, "p12r"), true],
-  [/^deluxe-reverb-sf$/, cab(1, "12k5"), false],
-  [/^deluxe-6g3$/, cab(1, "12k5"), false],
-  [/^deluxe/, cab(1, "12k5"), true],
-  [/^vibrolux-5/, cab(1, "p10r"), false],
-  [/^tremolux-6g9$/, cab(2, "10k5", "closed"), false],
-  [/^concert-6g12/, cab(4, "p10r"), false],
-  [/^concert/, cab(4, "10k5"), false],
-  [/^bassman-5b6$/, cab(1, "p15n", "closed"), false],
-  [/^bassman-5/, cab(4, "p10r"), true],
-  [/^bassman-6g6$/, cab(1, "12m6", "closed"), true],
-  [/^bassman-6g6/, cab(2, "12m6", "closed"), true],
-  [/^studio-bass$/, cab(1, "l1518", "closed"), false],
-  [/^musicmaster-bass$/, cab(1, "12k5"), false],
-];
-
-/** The speakers an amp came with, if known. */
-export function originalCab(slug: string | undefined): { cab: Cab; sure: boolean } | null {
-  const m = slug?.startsWith("fender-") ? FENDER.find(([re]) => re.test(slug.slice(7))) : undefined;
-  return m ? { cab: m[1], sure: m[2] } : null;
-}
 
 /** "4 × 10″ Jensen P10R (alnico), open back"; several cabinets are joined with "and" */
 export function cabName(c: Cab): string {

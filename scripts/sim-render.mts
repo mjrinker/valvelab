@@ -25,7 +25,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { AMPS } from "../src/data/registry";
 import { buildCircuit, toSpice } from "../src/lib/sim/netlist";
 import { buildPhased, renderCircuit } from "../src/lib/sim/render";
-import { cabFilters, cabName, DEFAULT_CAB, originalCab, SPEAKERS, type Cab } from "../src/lib/sim/speakers";
+import { cabFilters, cabName, DEFAULT_CAB, SPEAKERS, type Cab } from "../src/lib/sim/speakers";
+import { originalCab } from "../src/lib/sim/original-cabs";
 import { decodeWav, encodeWav, finish, peakOf } from "../src/lib/sim/dsp";
 import { testRiff } from "../src/lib/sim/test-signal";
 import { withMods } from "../src/lib/schematic/mods";
@@ -82,7 +83,7 @@ for (const kv of flags.get("--switch") ?? []) {
 const inKey = flags.get("--input")?.[0];
 const input = inKey ? (probe.inputs.find((i) => i.id === inKey || i.label.toLowerCase() === inKey.toLowerCase())?.id ?? findPart(inKey)?.id) : undefined;
 const stockCab = originalCab(amp.slug)?.cab ?? DEFAULT_CAB;
-const cab: Cab = { speakers: flags.get("--speakers")?.[0]?.split(",") ?? stockCab.speakers, back: (flags.get("--back")?.[0] as Cab["back"]) ?? stockCab.back };
+const cab: Cab = { ...stockCab, speakers: flags.get("--speakers")?.[0]?.split(",") ?? stockCab.speakers, back: (flags.get("--back")?.[0] as Cab["back"]) ?? stockCab.back };
 const unknown = cab.speakers.find((id) => !SPEAKERS.some((s) => s.id === id));
 if (unknown !== undefined) throw new Error(`No speaker "${unknown}". Try: ${SPEAKERS.map((s) => s.id).join(", ")}`);
 const circuit = await buildPhased(schematic, { knobs, switches, input, stockTubes: amp.specs.powerTubes, cab });

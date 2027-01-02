@@ -1,6 +1,7 @@
 "use client";
 
 import { boxes, cabName, fromBoxes, MAX_CABS, MAX_SPEAKERS, PORT_RANGE, portTuning, speakerModel, SPEAKERS, type Box, type Cab } from "@/lib/sim/speakers";
+import { ORIGINALLY, type OriginalCab } from "@/lib/sim/original-cabs";
 
 const SIZES = [...new Set(SPEAKERS.map((s) => s.size))];
 const describe = (c: Cab) =>
@@ -68,7 +69,7 @@ function CabinetFields({ cab, name, narrow, onChange }: { cab: Box; name: string
 }
 
 /** The cabinets the amp plays through. */
-export default function SpeakerPicker({ cab, original, onChange, narrow = false }: { cab: Cab; original: { cab: Cab; sure: boolean } | null; onChange: (c: Cab) => void; narrow?: boolean }) {
+export default function SpeakerPicker({ cab, original, onChange, narrow = false }: { cab: Cab; original: OriginalCab | null; onChange: (c: Cab) => void; narrow?: boolean }) {
   const all = boxes(cab);
   const several = all.length > 1;
   const set = (next: Box[]) => onChange(fromBoxes(next));
@@ -97,7 +98,7 @@ export default function SpeakerPicker({ cab, original, onChange, narrow = false 
       </div>
       {original && (
         <p className="text-stone-600">
-          {original.sure ? "Originally" : "Originally, as far as we know"}: {cabName(original.cab)}.{" "}
+          {ORIGINALLY[original.how]}: {cabName(original.cab)}.{" "}
           {!same(cab, original.cab) && (
             <button type="button" onClick={() => onChange(original.cab)} className="font-medium underline hover:text-stone-900">
               Use the original
