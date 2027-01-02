@@ -147,6 +147,7 @@ const CABS: [RegExp, Cab | null, How?][] = [
   [/^gibson-thor/, closed(2, "c10q"), "fitted"],
 
   /* ---------- Ampeg ---------- */
+  [/^ampeg-j-12-/, open(1, "c12q"), "guess"], // a 12-inch by its model number; the sheets say only 8 ohms
   [/^ampeg-ac-12$/, open(1, "c12q"), "guess"], // a 12-inch by its model number; the sheet says only 8 ohms
 
   /* ---------- Marshall ---------- */

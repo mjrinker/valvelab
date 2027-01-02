@@ -74,7 +74,9 @@ Already done (usage tests): Harvard 5F10 and 6G10, Bronco, Musicmaster Bass, Stu
 - `Medalist` folder (`Amps1/Gibson/Medalist`): done Super 20 Medalist (one page, no layout, only a tube placement chart; the sheet is titled "Super Medalist"); Duo Medalist (one page, no layout, only a tube placement chart; the sheet is titled "Duo-Medalist A"; it uses VR4 twice); Mercury Medalist (one page, no layout; the input jack switches are drawn with a stray link, left out); Titan Medalist (the right-hand page of two, no layout; most of the preamp is missing); Atlas Medalist (the Atlas IV Bass drawing with a new title, so it's a second source of that entry, now named Atlas IV Bass / Atlas Medalist, and not one of its own; it corrected two values there). Mercury I and II (one page, no layout, only a tube placement chart; one head with two cabinets, some values smudged). Titan 1, 3 and 5 (two sheets, one entry: `Titan 5.pdf` is the preamp half and `Titan 1,3,5.pdf` the power amp half of the same schematic; no layout, only a tube placement chart; four filter caps have no value). Folder finished, and with it all the Gibson folders.
 
 ## Ampeg
-- `AC` folder (`Amps2/Ampeg/AC`): done AC-12 (one page, a 1997 redraw, no layout; the feedback resistor has no value).
+- `AC` folder (`Amps2/Ampeg/AC`): done AC-12 (one page, a 1997 redraw, no layout; the feedback resistor has no value). Folder finished.
+- `J` folder (`Amps2/Ampeg/J`): done J-12-A Jet (one page, a 1996 redraw, no layout; the feedback resistor is a range, 5-10K). Still to do: J-12-b Jet, J-12-d Jet, M-12 Mercury [6V6], M-12-A Mercury [7591], M-15 Mercury [6L6].
+- Then the other folders: `B`, `E`, `G`, `Random`, `Rocket`, `SB`, `SVT`, `V`.
 
 ## Then, in order
 Gibson is finished. Next: everything else in Amps2–Amps9, starting with Ampeg (`Amps2/Ampeg`). (Weber's schematics are finished; its layouts are for later.)
